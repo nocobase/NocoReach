@@ -7985,6 +7985,8 @@
   "articleCard.publishedReadOnly": "記事は CMS に送信済みです。変更は CMS で行ってください。",
   "articles.agentWriting": "エージェントが{0}を書いています。その言語を変更するには、完了を待つか停止してください。",
   "articles.translationsCurrent": "翻訳はすでに現在の原稿に合っています。更新するものはありません。",
+  "articles.languagesMissing": "レビューに送る前に{0}を入力してください。",
+  "articles.nothingToTranslate": "すべての言語に本文があります。そのままレビューに送ってください。",
   "taskDetail.eventRestoreArticleVersion": "記事の下書きを以前のバージョンに戻しました",
   "taskDetail.editedArticleVersion": "記事の下書きを編集しました（バージョン {0}）",
   "taskDetail.unversionedEdits": "記事の下書きを編集しました。まだバージョンとして保存されていません",

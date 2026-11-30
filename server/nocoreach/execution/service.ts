@@ -1251,11 +1251,15 @@ export class TaskService {
       const task = await this.task(run.projectId, run.taskId, tx), w = projectWork(task);
       if (fresh.simulated) task.evidence = { ...task.evidence, simulated: true };
       const stale = !canApplyRun(w, fresh);
+      // An article run writes its languages over the version the task has now (article-flow.ts onto, 2026-11-30). A
+      // result that no longer fits it fails the run with the reason, so Try again writes it anew.
+      if (result?.article && fresh.mode === 'article' && !stale) {
+        try { result = { ...result, article: await this.articleFlow.onto(run.projectId, fresh, w, result.article, result.raw, tx) }; }
+        catch (e: any) { if (![400, 409, 422].includes(e?.status)) throw e; error = 'invalid_agent_result'; errorDetail = String(e.message).slice(0, 2000); result = undefined; }
+      }
       fresh.endedAt = now(); fresh.status = result ? 'succeeded' : 'failed';
       if (result) {
         const cards = result.cards ? await this.cardSet(run, w, result.cards, tx) : undefined;
-        // An article run writes its languages over the version the task has now (article-flow.ts onto, 2026-11-30).
-        if (result.article && fresh.mode === 'article' && !stale) result = { ...result, article: await this.articleFlow.onto(run.projectId, fresh, w, result.article, result.raw, tx) };
         // Preserve a late result as a candidate even if a human edited or replanned meanwhile.
         const artifact: Artifact = { id: randomUUID(), stepId: run.stepId, planVersion: run.planVersion, version: 1 + Math.max(0, ...(await this.list('artifact', run.projectId, run.taskId, tx)).filter(a => sameAttempt(a, run) && a.stepId === run.stepId && a.planVersion === run.planVersion).map(a => a.version)), content: text(result.content), createdAt: now(), createdBy: 'agent', runId: run.id , ...(result.pr ? { pr: result.pr } : {}), ...(result.report ? { report: result.report } : {}), ...(result.article ? { article: result.article } : {}), ...(cards ? { cards } : {}), ...attemptField(run) };
         await this.put(this.key('artifact', run.projectId, run.taskId, artifact.id), artifact, tx);
@@ -1264,7 +1268,7 @@ export class TaskService {
           const replaced = w.results[run.flowStage ?? w.step];
           w.results[run.flowStage ?? w.step] = artifact; w.boardState=undefined;
           // Changes a person kept unsaved on the version it replaces stay, without the languages the run wrote.
-          if (fresh.mode === 'article') { await this.articleEditing.carry(run.projectId, run.taskId, replaced?.id, artifact.id, runWrites(fresh), tx); this.articleFlow.settled(w); }
+          if (fresh.mode === 'article') { await this.articleEditing.carry(run.projectId, run.taskId, replaced?.id, artifact.id, runWrites(fresh), tx); this.articleFlow.settled(w); this.articleFlow.landed(w, fresh); }
         }
         else fresh.error = 'candidate_only_context_changed';
       } else {

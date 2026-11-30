@@ -7985,6 +7985,8 @@
   "articleCard.publishedReadOnly": "Der Artikel ist jetzt im CMS. Ändern Sie ihn dort.",
   "articles.agentWriting": "Der Agent schreibt gerade {0}. Warten Sie, bis er fertig ist, oder halten Sie ihn an, bevor Sie diese Sprache ändern.",
   "articles.translationsCurrent": "Die Übersetzungen entsprechen bereits dem aktuellen Entwurf; es gibt nichts anzupassen.",
+  "articles.languagesMissing": "Ergänzen Sie {0}, bevor Sie den Artikel zur Prüfung senden.",
+  "articles.nothingToTranslate": "Alle Sprachen haben bereits Text. Senden Sie den Artikel stattdessen zur Prüfung.",
   "taskDetail.eventRestoreArticleVersion": "Frühere Version des Artikelentwurfs wiederhergestellt",
   "taskDetail.editedArticleVersion": "Artikelentwurf bearbeitet, Version {0}",
   "taskDetail.unversionedEdits": "Artikelentwurf bearbeitet, noch nicht als Version gespeichert",

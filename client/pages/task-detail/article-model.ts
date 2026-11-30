@@ -167,18 +167,22 @@ export function againstPrevious(
 /**
  * How a task in several languages writes the ones after its primary (2026-10-28, T-53): those the article already has
  * are updated in place with the primary's changes, the others translated in full (article-flow.ts runInput).
- * `unchanged` lists the ones a version leaves as they were.
+ * `updating` adds the ones the task translated once Update translations for the changes asks for them (2026-11-30):
+ * updated with the changes too, but still new to the article, so not `update`. `unchanged` lists the ones a version
+ * leaves as they were.
  */
 export function otherLanguages(data: TaskData, a?: ArticleProposal) {
   const w = data.work,
     L = w?.delivery?.locales || [],
     write = L.slice(1),
-    update = inPlaceLocales(w?.delivery, w?.article?.locales);
+    update = inPlaceLocales(w?.delivery, w?.article?.locales),
+    updating = w?.delivery?.translateFrom?.update ?? update;
   return {
     primary: L[0] || '',
     write,
     update,
     translate: write.filter((l) => !update.includes(l)),
+    updating,
     unchanged: a
       ? write.filter((l) => !a.changes.some((c) => c.startsWith(`${l}.`)))
       : [],

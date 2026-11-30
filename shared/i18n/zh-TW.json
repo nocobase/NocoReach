@@ -7985,6 +7985,8 @@
   "articleCard.publishedReadOnly": "文章已推到 CMS，內容以 CMS 為準；要改請在 CMS 裡改。",
   "articles.agentWriting": "Agent 正在寫{0}，請等它寫完或先停下，再改這種語言。",
   "articles.translationsCurrent": "譯文已經是按目前稿件翻譯的，沒有要更新的地方。",
+  "articles.languagesMissing": "先補上{0}再送出審核。",
+  "articles.nothingToTranslate": "每種語言都已經有內容了，直接送出審核即可。",
   "taskDetail.eventRestoreArticleVersion": "恢復到文章稿以前的一版",
   "taskDetail.editedArticleVersion": "修改了文章稿，第 {0} 版",
   "taskDetail.unversionedEdits": "修改了文章稿，還沒存成版本",

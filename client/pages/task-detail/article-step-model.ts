@@ -79,13 +79,22 @@ export function articleProgress(
   const writing = writingLocales(data);
   // The other languages were written, or are being written, from the primary: it was approved.
   const started = Boolean(t && !t.published && others.length);
-  const since = started ? t?.text : undefined;
+  // What they were written from: while an Update translations for the changes has not landed, the text before it, so
+  // the page goes on saying the primary changed if that run fails or is stopped (article-flow.ts translationBasis).
+  const since = started ? (t?.pending ? t.since : t?.text) : undefined;
   const current = primary ? now(primary) : null;
   const changed =
     since && current
       ? ARTICLE_FIELDS.filter((f) => current[f] !== (since[f] || ''))
       : [];
   const translated = started ? others.filter((l) => hasText(now(l))) : [];
+  // A language a person updated by hand after the primary changed follows it already (article-flow.ts saveVersion), and
+  // one the Agent is updating now is said by the card's first line.
+  const behind = changed.length
+    ? translated.filter(
+        (l) => !t?.handUpdated?.includes(l) && !writing.includes(l),
+      )
+    : [];
   // The primary's own tag compares it with the version approved, which the translations need not have come from: a
   // language first filled in by hand is written from the primary as it is then (article-flow.ts editArticleDraft).
   const approvedVersion =
@@ -111,7 +120,7 @@ export function articleProgress(
     for (const l of others)
       if (writing.includes(l)) states[l] = 'translating';
       else if (!hasText(now(l))) states[l] = 'notTranslated';
-      else if (changed.length) states[l] = 'primaryChanged';
+      else if (behind.includes(l)) states[l] = 'primaryChanged';
   return {
     primary,
     others,
@@ -131,8 +140,10 @@ export function articleProgress(
             ),
           )
         : 0,
-    /** The other languages that have text: Update translations for the changes edits these. */
+    /** The other languages that have text. */
     translated,
+    /** The ones written from the primary before it changed: Update translations for the changes edits these. */
+    behind,
     since,
     current,
     /** When the primary was approved, or the translations last asked for. */

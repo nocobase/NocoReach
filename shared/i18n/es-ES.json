@@ -7985,6 +7985,8 @@
   "articleCard.publishedReadOnly": "El artículo ya está en el CMS. Para cambiarlo, edítalo allí.",
   "articles.agentWriting": "El agente está escribiendo {0}. Espera a que termine, o detenlo, antes de cambiar ese idioma.",
   "articles.translationsCurrent": "Las traducciones ya siguen el borrador actual; no hay nada que actualizar.",
+  "articles.languagesMissing": "Completa {0} antes de enviar el artículo a revisión.",
+  "articles.nothingToTranslate": "Todos los idiomas ya tienen su texto. Envía el artículo a revisión.",
   "taskDetail.eventRestoreArticleVersion": "Versión anterior del borrador del artículo restaurada",
   "taskDetail.editedArticleVersion": "Borrador del artículo editado, versión {0}",
   "taskDetail.unversionedEdits": "Borrador del artículo editado, aún sin guardar como versión",

@@ -7985,6 +7985,8 @@
   "articleCard.publishedReadOnly": "The article is in the CMS now. To change it, edit it there.",
   "articles.agentWriting": "The Agent is writing {0} now. Wait for it to finish, or stop it, before changing that language.",
   "articles.translationsCurrent": "The translations already follow the current draft; there is nothing to update.",
+  "articles.languagesMissing": "Fill in {0} before sending the article for review.",
+  "articles.nothingToTranslate": "Every language already has its text. Send the article for review instead.",
   "taskDetail.eventRestoreArticleVersion": "Restored an earlier version of the article draft",
   "taskDetail.editedArticleVersion": "Edited the article draft, version {0}",
   "taskDetail.unversionedEdits": "edited the article draft, not saved as a version yet",

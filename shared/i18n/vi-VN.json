@@ -7985,6 +7985,8 @@
   "articleCard.publishedReadOnly": "Bài viết đã ở trong CMS. Muốn thay đổi, hãy sửa ở đó.",
   "articles.agentWriting": "Tác nhân AI đang viết {0}. Hãy đợi xong, hoặc dừng lại, trước khi thay đổi ngôn ngữ đó.",
   "articles.translationsCurrent": "Bản dịch đã theo bản nháp hiện tại; không có gì để cập nhật.",
+  "articles.languagesMissing": "Hãy điền {0} trước khi gửi bài viết để duyệt.",
+  "articles.nothingToTranslate": "Mọi ngôn ngữ đều đã có nội dung. Hãy gửi bài viết để duyệt.",
   "taskDetail.eventRestoreArticleVersion": "Đã khôi phục một phiên bản trước của bản nháp bài viết",
   "taskDetail.editedArticleVersion": "Đã chỉnh sửa bản nháp bài viết, phiên bản {0}",
   "taskDetail.unversionedEdits": "Đã chỉnh sửa bản nháp bài viết, chưa lưu thành phiên bản",

@@ -479,22 +479,21 @@ export function translationDefault(
  * T-53): the other languages it writes that the article already has. They keep their own wording and get the changes
  * the primary got; the ones it lacks are translated in full. A new article and a translation of an article as published
  * (`translateFrom.published`) have none. `present` is the article's languages (articleLocales of its source).
- * Update translations for the changes (2026-11-30) names its own (`translateFrom.update`): the languages the task had
- * already translated when the primary changed afterwards, edited with those changes, new article or not.
+ * Languages the task translated itself stay new ones here, also once Update translations for the changes (2026-11-30)
+ * edits them in place (`translateFrom.update`, which only the run reads): the release note, the task's name and the
+ * header still say they were translated.
  */
 export function inPlaceLocales(
   d:
     | {
         articleId?: string | null;
         locales?: string[];
-        translateFrom?: { published?: boolean; update?: string[] } | null;
+        translateFrom?: { published?: boolean } | null;
       }
     | null
     | undefined,
   present: string[] | null | undefined,
 ) {
-  const own = d?.translateFrom?.update;
-  if (own) return (d?.locales || []).slice(1).filter((l) => own.includes(l));
   if (!d?.articleId || !present || d.translateFrom?.published) return [];
   return (d.locales || []).slice(1).filter((l) => present.includes(l));
 }

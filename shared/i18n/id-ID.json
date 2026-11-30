@@ -7985,6 +7985,8 @@
   "articleCard.publishedReadOnly": "Artikel sudah ada di CMS. Untuk mengubahnya, edit di sana.",
   "articles.agentWriting": "Agen sedang menulis {0}. Tunggu sampai selesai, atau hentikan, sebelum mengubah bahasa itu.",
   "articles.translationsCurrent": "Terjemahan sudah mengikuti draf saat ini; tidak ada yang perlu diperbarui.",
+  "articles.languagesMissing": "Isi {0} sebelum mengirim artikel untuk ditinjau.",
+  "articles.nothingToTranslate": "Setiap bahasa sudah memiliki teks. Kirim artikel untuk ditinjau saja.",
   "taskDetail.eventRestoreArticleVersion": "Versi sebelumnya dari draf artikel dipulihkan",
   "taskDetail.editedArticleVersion": "Draf artikel diedit, versi {0}",
   "taskDetail.unversionedEdits": "Draf artikel diedit, belum disimpan sebagai versi",

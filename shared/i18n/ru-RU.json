@@ -8003,6 +8003,8 @@
   "articleCard.publishedReadOnly": "Статья уже в CMS. Чтобы её изменить, редактируйте её там.",
   "articles.agentWriting": "Агент сейчас пишет {0}. Дождитесь окончания или остановите его, прежде чем менять этот язык.",
   "articles.translationsCurrent": "Переводы уже соответствуют текущему черновику; обновлять нечего.",
+  "articles.languagesMissing": "Заполните {0}, прежде чем отправлять статью на проверку.",
+  "articles.nothingToTranslate": "Во всех языках уже есть текст. Отправьте статью на проверку.",
   "taskDetail.eventRestoreArticleVersion": "Восстановлена предыдущая версия черновика статьи",
   "taskDetail.editedArticleVersion": "Черновик статьи изменен, версия {0}",
   "taskDetail.unversionedEdits": "Черновик статьи изменен, но еще не сохранен как версия",

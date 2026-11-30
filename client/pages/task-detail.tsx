@@ -530,8 +530,8 @@ function ArticleReviewCard({data,stage,out,article:a,session,act,busy,members,st
  const banner=<PrimaryChangedBanner progress={progress} busy={busy} onUpdate={changeable?()=>void versioned('updateTranslations',{}):undefined}/>;
  const foot=(l:string)=><LanguageFoot data={data} out={out} locale={l} progress={progress} who={who} onView={(v,locale)=>openVersion({artifact:v,locale})} onRestore={allowed&&!session.holder?restore:undefined}/>;
  // Approving without Update translations for the changes is allowed (2026-11-30): what it publishes is said beside it.
- const old=progress.changed.length>0&&progress.translated.length>0&&!step;
- const oldNote=old?$t('articleCard.approveOldTranslations',{0:languageNames(progress.translated),1:localeName(primary,getCurrentLocale())}):'';
+ const old=progress.behind.length>0&&!step;
+ const oldNote=old?$t('articleCard.approveOldTranslations',{0:languageNames(progress.behind),1:localeName(primary,getCurrentLocale())}):'';
  // One ⓘ beside Approve, holding both notes when there are two.
  const info=round.toCms?<InfoTip label={$t('taskDetail.aboutPublishing')}>{oldNote?<><span className="block">{oldNote}</span><span className="mt-1.5 block">{$t('articleTask.pushDraftHint')}</span></>:$t('articleTask.pushDraftHint')}</InfoTip>:oldNote?<InfoTip label={$t('articleCard.aboutOldTranslations')}>{oldNote}</InfoTip>:null;
  const body=<>
@@ -707,8 +707,10 @@ function CurrentCard({data,update,busy,list,members}:{data:Data;update:Update;bu
   const restarted=cur?.autoRetry?<p className={text.muted}>{$t('taskDetail.restartRetried')}</p>:null;
   // While the Agent writes the other languages after an approved primary (2026-10-24), the card says so: translating,
   // or updating in place the ones the article has (2026-10-28).
-  const plan=otherLanguages(data),translating=w.delivery?.translateFrom&&!w.release?plan.write:[],names=(l:string[])=>joinNames(l.map(x=>localeName(x,getCurrentLocale()))),from=localeName(plan.primary,getCurrentLocale());
-  const working=!translating.length?$t('taskDetail.agentWorking',{0:stage.name}):!plan.update.length?$t('articleTask.translating',{0:names(translating)}):plan.translate.length?$t('articleTask.updatingAndTranslating',{0:from,1:names(plan.update),2:names(plan.translate)}):$t('articleTask.updating',{0:from,1:names(plan.update)});
+  // The run names the languages it writes (2026-11-30: Try again leaves the ones filled in by hand).
+  const plan=otherLanguages(data),own=cur?.writes?.filter(l=>l!==plan.primary),translating=w.delivery?.translateFrom&&!w.release?(own?.length?own:plan.write):[],names=(l:string[])=>joinNames(l.map(x=>localeName(x,getCurrentLocale()))),from=localeName(plan.primary,getCurrentLocale());
+  const updating=plan.updating.filter(l=>translating.includes(l)),fresh=translating.filter(l=>!updating.includes(l));
+  const working=!translating.length?$t('taskDetail.agentWorking',{0:stage.name}):!updating.length?$t('articleTask.translating',{0:names(translating)}):fresh.length?$t('articleTask.updatingAndTranslating',{0:from,1:names(updating),2:names(fresh)}):$t('articleTask.updating',{0:from,1:names(updating)});
   // The article card on the article step (2026-11-30, T-98): from the first version on, the article stays whatever the
   // run is doing; its first line says what that is, and a failure no longer takes the article's place.
   if(art&&articleEdit){

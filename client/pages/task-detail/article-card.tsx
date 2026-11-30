@@ -100,8 +100,8 @@ export function PrimaryChangedBanner({
   onUpdate?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const { primary, changed, places, translated, since, current } = progress;
-  if (!changed.length || !translated.length || !since || !current) return null;
+  const { primary, changed, places, behind, since, current } = progress;
+  if (!changed.length || !behind.length || !since || !current) return null;
   const fields = changed.map((f) => $t(`articleTask.field.${f}`));
   return (
     <div
@@ -117,7 +117,7 @@ export function PrimaryChangedBanner({
             0: languageName(primary),
             1: places,
             2: joinNames(fields),
-            3: languageNames(translated),
+            3: languageNames(behind),
           },
         )}
       </p>
