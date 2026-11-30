@@ -20,7 +20,7 @@ import { CHECKPOINTS, EFFECT_RULE, compare, dateOf, pageKey, pageNumbers, rejudg
 import { pageIdentity, type PageIdentity } from '../../../shared/page-identity.js';
 import { findPages, ownLink } from '../../../shared/page-search.js';
 import { listResults, readResult, resultBoard } from './result-view.js';
-import { ArticleFlow } from './article-flow.js';
+import { ArticleFlow, articleStepIndex, runWrites } from './article-flow.js';
 import { ArticleEditing } from './article-edit.js';
 import { playbookTitle, retitle } from './task-title.js';
 import { KEEPS_SNOOZE, snoozeInstant } from './snooze.js';
@@ -212,7 +212,7 @@ export class TaskService {
     // The previous and next steps carry their number and where they stand too, as the opportunity's other tasks do.
     const site = await this.snapshot(`site-content:${project}`, tx), identity = pageIdentity(site);
     const related = [...(await Promise.all(linked.map(id => this.repo('nrTasks').findOne({ filter: { id, projectId: project }, transaction: tx })))).filter(Boolean).map((r: any) => ({ ...relatedTask(r), relation: String(r.get('id')) === String(work.nextTaskId) ? 'next' : 'prev' })), ...await this.siblings(project, task, identity, tx)];
-    return { task, content, work, runs: runs.map(({ input, transcript: _transcript, ...r }) => r), artifacts: artifacts.length ? artifacts : work.results.filter(Boolean), reviews, playbookDefault: work.playbookId || defaultPlaybookId(task), related, pageIdentity: identity, articleTargets: this.articleFlow.targets(project), articlePlaybookTargets: this.articleFlow.playbookTargets(project), articleBases: await this.articleFlow.bases(project, taskId, work, tx, artifacts), unversionedEdits: await this.articleEditing.unversioned(project, taskId, work, tx), adaptPage: adaptPage(task, work, site, identity) };
+    return { task, content, work, runs: runs.map(({ input, transcript: _transcript, ...r }) => (r.mode === 'article' ? { ...r, writes: runWrites({ input, mode: r.mode }) } : r)), artifacts: artifacts.length ? artifacts : work.results.filter(Boolean), reviews, playbookDefault: work.playbookId || defaultPlaybookId(task), related, pageIdentity: identity, articleTargets: this.articleFlow.targets(project), articlePlaybookTargets: this.articleFlow.playbookTargets(project), articleBases: await this.articleFlow.bases(project, taskId, work, tx, artifacts), unversionedEdits: await this.articleEditing.unversioned(project, taskId, work, tx), adaptPage: adaptPage(task, work, site, identity) };
   }
   // The other tasks handed off from the same opportunity (2026-10-22: one opportunity, a task per place to change), or
   // split off the same task for pages it leaves (2026-10-29: proposals sharing `group`, the first task's proposal or
@@ -920,6 +920,21 @@ export class TaskService {
         const { images, documents } = await this.linkMessageFiles(project, taskId, w, v, actor, tx);
         if (images.length) event.images = images;
         if (documents.length) event.documents = documents;
+      } else if (v.command === 'requestStageChanges' && w.stage === 'flow' && w.stageIndex === articleStepIndex(w) && w.flow?.stages[w.stageIndex]?.key === v.stageKey) {
+        // A change requested on the article step itself (2026-11-30): once its Agent stopped or failed, the version the
+        // task has is sent back to it with the request, the primary alone when the request is about the primary.
+        const index = w.stageIndex!, stage = w.flow!.stages[index], output = w.results[index];
+        if (!output?.article || output.id !== v.artifactId) return fail(systemMessageText('taskExecution.contentUpdatedRefreshBeforeReviewing'), 409);
+        if ((await this.list('run', project, taskId, tx) as Run[]).some(active)) return fail(systemMessageText('taskExecution.runInProgress'), 409);
+        const comment = text(v.comment, 3000);
+        event.comment = comment; event.artifactId = output.id;
+        const { images, documents } = await this.linkMessageFiles(project, taskId, w, v, actor, tx);
+        if (images.length) event.images = images;
+        if (documents.length) event.documents = documents;
+        this.articleFlow.aim(w, v.locale);
+        w.results[index] = { ...output, rejectedAt: at };
+        await this.put(this.key('review', project, taskId, randomUUID()), { kind: 'stage', stageKey: stage.key, stageIndex: index, artifactVersionId: output.id, decision: 'requestChanges', comment, ...(images.length ? { images } : {}), ...(documents.length ? { documents } : {}), reviewerId: actor, at, ...attemptField(w) }, tx);
+        await this.enterFlowStage(project, taskId, task, w, index, tx, actor, at);
       } else if (v.command === 'approveStage' || v.command === 'requestStageChanges' || v.command === 'changePrimary') {
         const { stage, index } = this.flowStage(w, v.stageKey, ['review']), producer = w.flow!.stages[index - 1], output = w.results[index - 1];
         if (!output || output.id !== v.artifactId || output.rejectedAt) return fail(systemMessageText('taskExecution.contentUpdatedRefreshBeforeReviewing'), 409);
@@ -938,6 +953,7 @@ export class TaskService {
           feedback = optional(v.comment, 3000) || systemMessageText('taskExecution.primaryChangedComment', { 0: locale });
         }
         if (v.command === 'approveStage') {
+          this.articleFlow.settled(w);
           // Review steps no longer have items to tick (2026-11-15): a stage snapshot that still lists them, and the
           // `checked` an older client sends, are ignored.
           // Changes outside the registered directories need an explicit yes before they can move on (SPEC §10).
@@ -993,6 +1009,8 @@ export class TaskService {
           if (images.length) event.images = images;
           if (documents.length) event.documents = documents;
           w.results[index - 1] = { ...output, rejectedAt: at };
+          // Asked about one language of an article with its others written (2026-11-30): the primary is rewritten alone.
+          if (!feedback) this.articleFlow.aim(w, v.locale);
           // Feedback is filed under the stage that redoes the work, so its next run reads it.
           await this.put(this.key('review', project, taskId, randomUUID()), { kind: 'stage', stageKey: producer.key, stageIndex: index - 1, artifactVersionId: output.id, decision: 'requestChanges', comment, ...(images.length ? { images } : {}), ...(documents.length ? { documents } : {}), reviewerId: actor, at, ...attemptField(w) }, tx);
           await this.enterFlowStage(project, taskId, task, w, index - 1, tx, actor, at);
@@ -1040,6 +1058,7 @@ export class TaskService {
         await this.enterFlowStage(project, taskId, task, w, index + 1, tx, actor, at);
       } else if (v.command === 'retryStage') {
         this.flowStage(w, v.stageKey, ['agent']);
+        await this.articleFlow.beforeRetry(w, tx);
         await this.queueAgentRun(project, taskId, task, w, tx, actor, at);
       } else if (v.command === 'cancelRun') {
         // A queued run is dropped at once; a running one is stopped by the Agent program, which pushes nothing. A stop is
@@ -1225,13 +1244,19 @@ export class TaskService {
       return fresh;
     });
   }
-  async finish(run: Run, result?: { content: string; usage?: any; pr?: any; report?: any; article?: any; cards?: { images: string[]; overflow?: number[] } }, error?: string, errorDetail?: string, restartedAt?: string, failure: { failureReason?: string; partial?: { content: string; report?: unknown } } = {}) {
+  async finish(run: Run, result?: { content: string; usage?: any; pr?: any; report?: any; article?: any; raw?: any; cards?: { images: string[]; overflow?: number[] } }, error?: string, errorDetail?: string, restartedAt?: string, failure: { failureReason?: string; partial?: { content: string; report?: unknown } } = {}) {
     return this.lock(run.projectId, run.taskId, async tx => {
       const key = this.key('run', run.projectId, run.taskId, run.id), fresh: Run = await this.snapshot(key, tx);
       if (!fresh || fresh.status !== 'running') return;
       const task = await this.task(run.projectId, run.taskId, tx), w = projectWork(task);
       if (fresh.simulated) task.evidence = { ...task.evidence, simulated: true };
       const stale = !canApplyRun(w, fresh);
+      // An article run writes its languages over the version the task has now (article-flow.ts onto, 2026-11-30). A
+      // result that no longer fits it fails the run with the reason, so Try again writes it anew.
+      if (result?.article && fresh.mode === 'article' && !stale) {
+        try { result = { ...result, article: await this.articleFlow.onto(run.projectId, fresh, w, result.article, result.raw, tx) }; }
+        catch (e: any) { if (![400, 409, 422].includes(e?.status)) throw e; error = 'invalid_agent_result'; errorDetail = String(e.message).slice(0, 2000); result = undefined; }
+      }
       fresh.endedAt = now(); fresh.status = result ? 'succeeded' : 'failed';
       if (result) {
         const cards = result.cards ? await this.cardSet(run, w, result.cards, tx) : undefined;
@@ -1239,7 +1264,12 @@ export class TaskService {
         const artifact: Artifact = { id: randomUUID(), stepId: run.stepId, planVersion: run.planVersion, version: 1 + Math.max(0, ...(await this.list('artifact', run.projectId, run.taskId, tx)).filter(a => sameAttempt(a, run) && a.stepId === run.stepId && a.planVersion === run.planVersion).map(a => a.version)), content: text(result.content), createdAt: now(), createdBy: 'agent', runId: run.id , ...(result.pr ? { pr: result.pr } : {}), ...(result.report ? { report: result.report } : {}), ...(result.article ? { article: result.article } : {}), ...(cards ? { cards } : {}), ...attemptField(run) };
         await this.put(this.key('artifact', run.projectId, run.taskId, artifact.id), artifact, tx);
         fresh.artifactId = artifact.id; fresh.usage = result.usage;
-        if (!stale) { w.results[run.flowStage ?? w.step] = artifact; w.boardState=undefined; }
+        if (!stale) {
+          const replaced = w.results[run.flowStage ?? w.step];
+          w.results[run.flowStage ?? w.step] = artifact; w.boardState=undefined;
+          // Changes a person kept unsaved on the version it replaces stay, without the languages the run wrote.
+          if (fresh.mode === 'article') { await this.articleEditing.carry(run.projectId, run.taskId, replaced?.id, artifact.id, runWrites(fresh), tx); this.articleFlow.settled(w); this.articleFlow.landed(w, fresh); }
+        }
         else fresh.error = 'candidate_only_context_changed';
       } else {
         // A failed run waits for a person (Needs you) even if the card was moved by hand before.
@@ -1418,7 +1448,7 @@ export class TaskService {
     // An article step's draft is checked against its target and base here; a mismatch is an invalid result.
     const article = r.mode === 'article' ? await this.articleFlow.proposal(r.projectId, JSON.parse(r.input), v.article) : undefined;
     if (v.cards) await this.validateAgentResult(r, v);
-    await this.finish(r, { content: text(v.content, 30000), ...(pr ? { pr } : {}), ...(v.report ? { report: v.report } : {}), ...(article ? { article } : {}), ...(v.cards ? { cards: v.cards } : {}) });
+    await this.finish(r, { content: text(v.content, 30000), ...(pr ? { pr } : {}), ...(v.report ? { report: v.report } : {}), ...(article ? { article, raw: v.article } : {}), ...(v.cards ? { cards: v.cards } : {}) });
     return { accepted: true };
   }
   // The merge result: merged at the reviewed commit (then the live check starts) or why it could not be merged.

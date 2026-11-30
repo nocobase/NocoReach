@@ -2,7 +2,7 @@ import {
   ARTICLE_FIELDS,
   type ArticleContent,
   type ArticleDraft,
-} from '../../../shared/article-publishing.js';
+} from './article-publishing.js';
 
 // How many places a person changed between two versions of an article (2026-11-04, reviewing is editing): the count in
 // a version's Activity line. Each language's title and summary is one place when it changed; a body is split into

@@ -94,6 +94,7 @@ export const TASK_COMMANDS = [
   'linkArticle',
   'editArticleDraft',
   'restoreArticleVersion',
+  'updateTranslations',
   'retryPublish',
   'repushDraft',
   'rebaseArticle',

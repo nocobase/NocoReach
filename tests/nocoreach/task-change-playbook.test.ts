@@ -207,8 +207,8 @@ test('a step\'s versions are those of its own attempt', () => {
   assert.equal(previousVersion(all, new1), undefined, 'not the earlier playbook\'s version 2');
   assert.equal(nextVersion(all, new2), 3);
   assert.equal(nextVersion(all, old2), 3);
-  assert.equal(restorable([], new2, new1), true);
-  assert.equal(restorable([], new2, old1), false, 'an earlier playbook\'s version is not restored into the new one');
+  assert.equal(restorable(new2, new1), true);
+  assert.equal(restorable(new2, old1), false, 'an earlier playbook\'s version is not restored into the new one');
 });
 
 test('whoever may work on tasks may change the playbook', () => {

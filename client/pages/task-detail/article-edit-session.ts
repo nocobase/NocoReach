@@ -63,7 +63,10 @@ export type ArticleEditSession = {
    * The edits made a version first, when there are any: the version to act on and the revision to act at, or nothing
    * when the version could not be made.
    */
-  version: () => Promise<{ artifactId: string; revision: number } | null>;
+  version: (options?: {
+    /** On the article step, sends the version to review as well, with or without edits (2026-11-30). */
+    submit?: boolean;
+  }) => Promise<{ artifactId: string; revision: number } | null>;
 };
 
 type Update = (command: string, body?: object) => Promise<TaskData | undefined>;
@@ -296,20 +299,22 @@ export function useArticleEditSession({
         // Saved as the version on the next change, or replaced by the next version.
       }
     },
-    version: async () => {
+    version: async (options) => {
       const { data: now, local: l } = liveRef.current;
       const own = l.key === key ? l.form : null;
-      if (!own || sameForm(own, initial))
+      const unchanged = !own || sameForm(own, initial);
+      if (unchanged && !options?.submit)
         return { artifactId: reviewed.out.id, revision: now.work.revision };
       clearTimeout(timerRef.current);
       const d = await update('editArticleDraft', {
         stageKey: reviewed.stage.key,
         artifactId: reviewed.out.id,
-        article: formDraft(now, article, own),
-        edits: { ai: l.ai },
+        ...(own && !unchanged
+          ? { article: formDraft(now, article, own), edits: { ai: l.ai } }
+          : {}),
+        ...(options?.submit ? { submit: true } : {}),
       });
-      const index = d?.work.stageIndex || 0,
-        made = d?.work.results[index - 1];
+      const made = d?.work.results[reviewed.index];
       if (!d || !made) return null;
       // Saved as the version: nothing is left to save to the one it replaces.
       setLocal((old) => ({ ...old, unsaved: 0 }));
@@ -353,7 +358,7 @@ export function useArticleSubmit({
   return {
     id,
     errors,
-    prepare: async () => {
+    prepare: async (options?: { submit?: boolean }) => {
       if (!a || !session) return null;
       setSubmitted(true);
       const first = Object.keys(formProblems(data, a, session.form))[0];
@@ -363,7 +368,7 @@ export function useArticleSubmit({
         focusSoon(`${id}-${first}`);
         return null;
       }
-      return session.version();
+      return session.version(options);
     },
   };
 }

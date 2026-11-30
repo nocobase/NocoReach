@@ -2,17 +2,17 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { systemMessageText } from '../../../shared/i18n/messages.js';
-import { ARTICLE_CAPABILITIES, ARTICLE_FIELDS, articleLocales, inPlaceLocales, supportsStatus, translationDefault, type ArticleSnapshot } from '../../../shared/article-publishing.js';
+import { ARTICLE_CAPABILITIES, ARTICLE_FIELDS, articleLocales, articleStepIndex, inPlaceLocales, supportsStatus, translationDefault, type ArticleSnapshot } from '../../../shared/article-publishing.js';
 import type { MaterialAttachment } from './task-materials.js';
 import type { ArticleTargets } from '../articles/targets.js';
-import { articlePages, draftImageIds, draftRejection, failed, primaryOnly, usableImageUrls, verifyPhrase, withImageUrls, writesNone, type ArticleDelivery, type ArticleProposal, type PublishFailure, type PublishOutcome } from '../articles/delivery.js';
+import { articlePages, draftImageIds, languageNames, draftRejection, failed, primaryOnly, usableImageUrls, verifyPhrase, withImageUrls, writesNone, type ArticleDelivery, type ArticleProposal, type PublishFailure, type PublishOutcome } from '../articles/delivery.js';
 import { primaryChanges } from '../articles/edits.js';
-import { articleText, editPlaces } from '../articles/edit-places.js';
-import { restorable, writtenByHand } from '../../../shared/article-versions.js';
+import { articleText, editPlaces } from '../../../shared/article-edit-places.js';
+import { languageRestoreProblem, restorable, writtenByHand } from '../../../shared/article-versions.js';
 import type { ArticleEdits } from '../../../shared/article-edit.js';
 import { ArticleError, providerErrorKey } from '../articles/provider.js';
 import { languageOf } from './language';
-import { fail, projectWork, type Artifact, type Work } from './model';
+import { digest, fail, projectWork, type Artifact, type Work } from './model';
 import { changeSentence, languagesLine, releaseNote } from './release-note';
 import { pagesById } from './task-scan.js';
 
@@ -28,7 +28,7 @@ const DRIFT_DAYS = 14;
 const EXPORT_HOURS = 6;
 // How often a new article waiting as a draft is read again to see whether someone published it in the CMS.
 const CMS_CHECK = 30 * 60000;
-export const ARTICLE_COMMANDS = ['linkArticle', 'editArticleDraft', 'restoreArticleVersion', 'retryPublish', 'rebaseArticle', 'repushDraft'];
+export const ARTICLE_COMMANDS = ['linkArticle', 'editArticleDraft', 'restoreArticleVersion', 'updateTranslations', 'retryPublish', 'rebaseArticle', 'repushDraft'];
 // A task publishes to its primary target and at most this many others.
 const MAX_ALSO = 4;
 // Images one save of Edit directly may add; the person's unlinked uploads are capped lower still (manual-tasks.ts).
@@ -85,6 +85,44 @@ function publishedSnapshot(base: ArticleSnapshot | null, p: ArticleProposal, pub
   for (const l of new Set([...Object.keys(base?.locales || {}), ...Object.keys(p.draft.locales)])) locales[l] = { ...base?.locales[l], ...p.draft.locales[l] };
   const status = p.draft.status ?? base?.status;
   return { id: published.articleId, slug: published.slug, version: published.version, readAt: published.at, ...(status ? { status } : {}), locales };
+}
+
+// The article step (shared/article-publishing.ts `articleStepIndex`): its latest version (`w.results[index]`) is the
+// article as the task has it now (2026-11-30), shown on the task page from the first version on, whatever the step,
+// and changed by a person while no Agent writes the same language.
+export { articleStepIndex };
+type LanguageText = { title: string; description: string; body: string };
+/** One language of a version as its readers will see it: the draft over the article it was written from. */
+export function languageText(a: ArticleProposal, base: ArticleSnapshot | null, l: string): LanguageText {
+  const d: any = a.draft.locales?.[l] || {},
+    b: any = base?.locales?.[l] || {};
+  return { title: d.title ?? b.title ?? '', description: d.description ?? b.description ?? '', body: d.body ?? b.body ?? '' };
+}
+const hasText = (t: LanguageText) => ARTICLE_FIELDS.some((f) => t[f].trim());
+const sameText = (x: LanguageText, y: Partial<LanguageText> | undefined) => ARTICLE_FIELDS.every((f) => x[f] === (y?.[f] || ''));
+/** A language's text as a draft: the fields that differ from the article it is written on, or with text for a new one. */
+function overBase(base: ArticleSnapshot | null, l: string, t: LanguageText) {
+  const out: Partial<LanguageText> = {};
+  for (const f of ARTICLE_FIELDS) if (base ? t[f] !== (base.locales?.[l]?.[f] ?? '') : t[f]) out[f] = t[f];
+  return out;
+}
+const runs = (r: { status: string }) => r.status === 'queued' || r.status === 'running';
+/**
+ * The primary's text the other languages were last written from: `text`, or while an Update translations for the
+ * changes has not landed (`pending`, 2026-11-30), the text before it.
+ */
+export function translationBasis(t: { text?: Partial<LanguageText>; since?: Partial<LanguageText>; pending?: boolean }) {
+  return t.pending ? t.since : t.text;
+}
+/** The languages an Agent run of the article step writes, as it was given them (`article.languages.write`). */
+export function runWrites(run: { input?: string; mode?: string }): string[] {
+  if (run.mode !== 'article') return [];
+  try {
+    const L = JSON.parse(run.input || '{}')?.article?.languages;
+    return Array.isArray(L?.write) ? L.write : [];
+  } catch {
+    return [];
+  }
 }
 
 export class ArticleFlow {
@@ -322,16 +360,30 @@ export class ArticleFlow {
     // article is written in, whatever language the project, the brief or the outline use.
     const L = d.locales?.length ? d.locales : null, t = L && L.length > 1 ? d.translateFrom : null;
     let languages: any = L ? { primary: L[0], others: L.slice(1), phase: 'primary', write: [L[0]] } : { primary: target.locales[0], others: target.locales.slice(1), phase: 'all', write: target.locales };
-    if (t) {
+    // A change requested to the primary once it was approved (2026-11-30) rewrites the primary alone; the languages
+    // already translated stay, and say the primary changed until a person updates them.
+    if (t && d.rewrite !== 'primary') {
       // The other languages once the primary is approved. A language the article already has is updated in place with
       // the primary's changes (phase `update`, 2026-10-28, T-53: translating the whole new primary replaced wording
       // nobody asked to change); one it lacks, and every language of a new article or of a translation, is translated
-      // from the whole approved text.
-      const write = L!.slice(1), update = inPlaceLocales(d, source ? articleLocales(source) : null);
+      // from the whole approved text. Update translations for the changes (2026-11-30, `since`) updates the languages
+      // the task translated with what the primary changed since.
+      // Languages a person updated by hand since stay as they are, and on Try again (2026-11-30) a language a person
+      // filled in by hand after the translation failed is not translated over.
+      const inPlace = t.update ?? inPlaceLocales(d, source ? articleLocales(source) : null),
+        index = articleStepIndex(w),
+        cur: ArticleProposal | undefined = index >= 0 ? w.results[index]?.article : undefined,
+        curBase = cur?.baseKey ? await this.s.snapshot(cur.baseKey, tx) : null;
+      let write = L!.slice(1).filter((l) => !(t.update && t.handUpdated?.includes(l)));
+      const fresh = write.filter((l) => !inPlace.includes(l)),
+        empty = cur ? fresh.filter((l) => !hasText(languageText(cur, curBase, l))) : fresh;
+      if (empty.length < fresh.length && (empty.length || inPlace.length)) write = write.filter((l) => inPlace.includes(l) || empty.includes(l));
+      const update = inPlace.filter((l) => write.includes(l));
       const approved = { ...t.text, fields: ARTICLE_FIELDS.filter((f) => t.text?.[f]?.trim()) };
-      languages = { ...languages, phase: update.length ? 'update' : 'translate', write, approved, ...(update.length ? { update, translate: write.filter((l) => !update.includes(l)), changes: primaryChanges(source.locales[L![0]], t.text, t.fields || []) } : {}) };
+      const changes = () => primaryChanges(t.since || source?.locales[L![0]], t.text, t.fields || []);
+      languages = { ...languages, phase: update.length ? 'update' : 'translate', write, approved, ...(update.length ? { update, translate: write.filter((l) => !update.includes(l)), changes: changes() } : {}) };
     }
-    return { target: { name: target.name, locales: target.locales, fields, status: supportsStatus(target) }, action: d.articleId ? 'update' : 'create', source: source ? { id: source.id, slug: source.slug, status: source.status, locales: source.locales } : null, languages, ...((await this.previous(w, tx)) || {}) };
+    return { target: { name: target.name, locales: target.locales, fields, status: supportsStatus(target) }, action: d.articleId ? 'update' : 'create', source: source ? { id: source.id, slug: source.slug, status: source.status, locales: source.locales } : null, languages, ...((await this.previous(w, tx, languages.phase)) || {}) };
   }
   /**
    * The version the change request is about, whole, for the run that revises it (2026-11-04, T-62: asked only to add
@@ -339,9 +391,13 @@ export class ArticleFlow {
    * never given that version). `editedByHand` says a person wrote its text: saved it with Edit directly, recorded it
    * themselves, or restored a version they wrote (`writtenByHand`; a restored Agent version is still the Agent's text).
    */
-  private async previous(w: Work, tx: any) {
+  private async previous(w: Work, tx: any, phase?: string) {
     const out = w.results[w.stageIndex ?? 0];
-    if (!out?.rejectedAt || !out.article) return null;
+    if (!out?.article) return null;
+    // Also the version a person made on the step itself (2026-11-30: edited or restored after the Agent stopped or
+    // failed), which Try again continues from, and the translated version Update translations for the changes edits.
+    const given = out.rejectedAt || (phase === 'primary' && out.createdBy !== 'agent') || (phase === 'update' && w.delivery?.translateFrom?.since);
+    if (!given) return null;
     const a: ArticleProposal = out.article;
     const base: ArticleSnapshot | null = a.baseKey ? await this.s.snapshot(a.baseKey, tx) : null;
     const locales = {};
@@ -359,7 +415,8 @@ export class ArticleFlow {
     if (L.phase === 'primary') return { ...a, locales: a.locales[L.primary] ? { [L.primary]: a.locales[L.primary] } : {} };
     const approved = input.delivery?.translateFrom?.draft;
     if ((L.phase !== 'translate' && L.phase !== 'update') || !approved) return article;
-    const written = Object.fromEntries((L.write as string[]).filter((l) => a.locales[l]).map((l) => [l, a.locales[l]]));
+    // Field by field (2026-11-30): an update returns only the fields it changed, over the text the task translated.
+    const written = Object.fromEntries((L.write as string[]).filter((l) => a.locales[l]).map((l) => [l, { ...approved.locales?.[l], ...a.locales[l] }]));
     return { ...approved, ...(typeof a.summary === 'string' ? { summary: a.summary } : {}), locales: { ...approved.locales, ...written } };
   }
   /** Validate a Runner's article against the target; the artifact keeps the proposal and its base. */
@@ -371,28 +428,80 @@ export class ArticleFlow {
     // version again (T-53).
     const L = input?.article?.languages, wrong = L?.phase === 'primary' ? primaryOnly(L.primary, article) : L?.phase === 'translate' || L?.phase === 'update' ? writesNone(L.write || [], L.primary, article) : undefined;
     if (wrong) return fail(draftRejection(wrong), 422);
+    return this.proposalOf(project, d, base, this.byPhase(input, article), 422);
+  }
+  private async proposalOf(project: string, d: any, base: ArticleSnapshot | null, draft: unknown, status: number, tx?: any) {
     let p: ArticleProposal;
     try {
-      p = this.need().proposal(project, { targetId: d.targetId, articleId: d.articleId, base, baseKey: d.sourceKey, draft: this.byPhase(input, article), primary: this.primaryOn(project, d, d.targetId) });
+      p = this.need().proposal(project, { targetId: d.targetId, articleId: d.articleId, base, baseKey: d.sourceKey, draft, primary: this.primaryOn(project, d, d.targetId) });
     } catch (error) {
-      if (error instanceof ArticleError) return fail(draftRejection(error), 422);
+      if (error instanceof ArticleError) return fail(draftRejection(error), status);
       throw error;
     }
-    if (!p.changes.length) return fail(systemMessageText('articles.noChanges'), 422);
-    if (d.also?.length) p.also = await this.alsoProposals(project, d, p, d.also.map((x) => ({ targetId: x.targetId, articleId: x.articleId, baseKey: x.sourceKey })), base, 422);
+    if (!p.changes.length) return fail(systemMessageText('articles.noChanges'), status);
+    if (d.also?.length) p.also = await this.alsoProposals(project, d, p, d.also.map((x) => ({ targetId: x.targetId, articleId: x.articleId, baseKey: x.sourceKey })), base, status, tx);
     return p;
+  }
+  /**
+   * A run's article on the version the task has when the run finishes (2026-11-30): the languages the run was given to
+   * write, over the current version's others. While the other languages are translated a person may edit or restore
+   * the primary, and a primary rewritten after the translation keeps the translations, which then say it changed.
+   * `raw` is the article as the Agent returned it, for the fields an update left as they were. A result that does not
+   * fit the version any more throws, and the run fails with the reason (service.ts finish), to be tried again.
+   */
+  async onto(project: string, run: any, w: Work, p: ArticleProposal, raw: any, tx: any): Promise<ArticleProposal> {
+    let L: any;
+    try {
+      L = JSON.parse(run.input || '{}')?.article?.languages;
+    } catch {
+      return p;
+    }
+    const cur: ArticleProposal | undefined = w.results[run.flowStage]?.article;
+    if (!L || L.phase === 'all' || !cur || !raw?.locales || !w.delivery) return p;
+    const d = w.delivery,
+      primary = L.phase === 'primary';
+    // A primary written before approval stands alone: what else the version has is a primary language changed since
+    // (Change primary language), not a translation of it.
+    const locales: any = primary && !(d.translateFrom && !d.translateFrom.published) ? {} : { ...cur.draft.locales };
+    for (const l of (L.write || []) as string[]) {
+      const own = p.draft.locales[l];
+      if (!own || !raw.locales[l]) continue;
+      // A primary is written whole; an update returns the fields it changed, the rest of the language staying as is.
+      locales[l] = primary ? own : { ...cur.draft.locales[l], ...Object.fromEntries(Object.keys(raw.locales[l]).filter((f) => (own as any)[f] !== undefined).map((f) => [f, (own as any)[f]])) };
+    }
+    const { locales: _, ...rest } = p.draft;
+    let draft: any;
+    if (primary) {
+      // What a person changed on the version while the run wrote (its slug, a status) stays theirs.
+      draft = { ...rest, locales };
+      if (run.movedBase) {
+        const startId = run.startArtifactId || run.baseArtifactId,
+          start: any = startId ? (await this.s.snapshot(this.s.key('artifact', run.projectId, run.taskId, startId), tx))?.article?.draft : null,
+          now: any = cur.draft;
+        for (const k of ['slug', 'status', 'verifyText'])
+          if (!start || now[k] !== start[k]) {
+            if (now[k] === undefined) delete draft[k];
+            else draft[k] = now[k];
+          }
+      }
+    } else draft = { ...cur.draft, ...(rest.summary !== undefined ? { summary: rest.summary } : {}), locales };
+    if (digest(draft) === digest(p.draft)) return p;
+    return this.proposalOf(project, d, d.sourceKey ? await this.s.snapshot(d.sourceKey, tx) : null, draft, 409, tx);
   }
   /**
    * The language a new article must have a title and body in (cleanDraft's `primary`, 2026-10-27): on the task's target,
    * its primary language, whichever the person chose. Another target is checked once the article has every language:
    * its own first language when the task writes it, else the first of the task's languages it has. A task started
-   * without languages keeps each target's own first language.
+   * without languages keeps each target's own first language. A draft with the primary alone (2026-11-30: rewritten,
+   * edited or restored after approval, before the other languages have text) is not checked there either, as before
+   * approval: the target needs the translation, which comes later.
    */
-  private primaryOn(project: string, d: any, targetId: string) {
+  private primaryOn(project: string, d: any, targetId: string, draft?: { locales?: Record<string, Partial<Record<string, unknown>>> }) {
     const L: string[] = d?.locales || [];
     if (!L.length) return undefined;
     if (targetId === d.targetId) return L[0];
-    if (L.length > 1 && !d.translateFrom) return null;
+    const primaryOnly = draft && !L.slice(1).some((l) => ARTICLE_FIELDS.some((f) => String(draft.locales?.[l]?.[f] ?? '').trim()));
+    if (L.length > 1 && (!d.translateFrom || primaryOnly)) return null;
     const own = this.need().target(project, targetId).locales;
     return L.includes(own[0]) ? own[0] : (L.find((l) => own.includes(l)) ?? own[0]);
   }
@@ -403,7 +512,7 @@ export class ArticleFlow {
       const base = l.baseKey ? await this.s.snapshot(l.baseKey, tx) : null;
       try {
         out.push({
-          ...this.need().alsoProposal(project, { targetId: l.targetId, articleId: l.articleId, base, baseKey: l.baseKey, source, draft: primary.draft, primary: this.primaryOn(project, d, l.targetId) }),
+          ...this.need().alsoProposal(project, { targetId: l.targetId, articleId: l.articleId, base, baseKey: l.baseKey, source, draft: primary.draft, primary: this.primaryOn(project, d, l.targetId, primary.draft) }),
           ...(l.conflicts?.length ? { conflicts: l.conflicts } : {}),
           ...(l.carried?.length ? { carried: l.carried } : {}),
         });
@@ -542,6 +651,147 @@ export class ArticleFlow {
     w.article = { targetId: target.id, articleId: v.articleId ? String(v.articleId) : null, slug: pre.snapshot?.slug || '', title: clip(title, 300), sourceKey, linkedAt: at, ...(pre.snapshot ? { locales: articleLocales(pre.snapshot) } : {}) };
     event.note = w.article.title || target.name;
   }
+  /**
+   * The article version a person changes with a command (2026-11-30): the version under review, or on the article step
+   * itself its latest version, while the step's Agent runs (the languages it does not write) or after it stopped or
+   * failed. Not once the article is published: it is then changed in the CMS.
+   */
+  private changing(w: Work, stageKey: unknown): { index: number; review: boolean } {
+    const index = w.stageIndex ?? 0,
+      stage = w.flow?.stages[index];
+    if (w.stage !== 'flow' || !stage || stage.key !== stageKey) return fail(systemMessageText('taskExecution.workflowMovedAnotherStageRefresh'), 409);
+    if (stage.kind === 'review' && w.flow!.stages[index + 1]?.kind === 'release') return { index: index - 1, review: true };
+    if (index === articleStepIndex(w)) return { index, review: false };
+    return fail(systemMessageText('taskExecution.actionNotSupportedCurrentStage'), 409);
+  }
+  /**
+   * A person's version of the article: `draft` over the current version's base, as Edit directly and a restore make it.
+   * On the article step while its Agent runs, the languages the run writes cannot change (its result writes them), and
+   * the run continues on this version instead (`movedBase`), its result written over it (`onto`). Translations a person
+   * fills in where there were none are taken as translated from the primary as it is now.
+   */
+  private async saveVersion(project: string, taskId: string, task: any, w: Work, index: number, review: boolean, draftInput: any, content: string, actor: string, at: string, tx: any, event: any, extra: { pasted?: boolean; restoredFrom?: any } = {}) {
+    const s = this.s,
+      output = w.results[index]!,
+      a: ArticleProposal = output.article;
+    const base = a.baseKey ? await s.snapshot(a.baseKey, tx) : null;
+    let next: ArticleProposal;
+    try {
+      next = this.need().proposal(project, { targetId: a.targetId, articleId: a.articleId, base, baseKey: a.baseKey, draft: { ...draftInput, ...(a.draft.verifyText && draftInput?.verifyText === undefined ? { verifyText: a.draft.verifyText } : {}) }, primary: this.primaryOn(project, w.delivery, a.targetId) });
+    } catch (error) {
+      if (error instanceof ArticleError) return fail(draftRejection(error), 400);
+      throw error;
+    }
+    if (a.carried) next.carried = a.carried;
+    if (a.also?.length) next.also = await this.alsoProposals(project, w.delivery, next, a.also, base, 400, tx);
+    if (![next, ...(next.also || [])].some((l) => l.changes.length || l.carried?.length)) return fail(systemMessageText('articles.noChanges'), 409);
+    const locales = [...new Set([...(w.delivery?.locales || []), ...Object.keys(a.draft.locales), ...Object.keys(next.draft.locales)])];
+    const changed = locales.filter((l) => !sameText(languageText(a, base, l), languageText(next, base, l)));
+    const active: any[] = review ? [] : (await s.list('run', project, taskId, tx)).filter((r: any) => runs(r) && r.flowStage === index);
+    const writing = active.flatMap(runWrites).filter((l) => changed.includes(l));
+    if (writing.length) return fail(systemMessageText('articles.agentWriting', { 0: languageNames(writing) }), 409);
+    // Images pasted into Edit directly (2026-11-03) are the person's own uploads until the edit is saved: linked now.
+    const linked = new Set([...(w.images || []), ...(task.evidence?.attachmentIds || [])]);
+    const unlinked = draftImageIds(next.draft).filter((id) => !linked.has(id));
+    if (unlinked.length && !extra.pasted) return fail(systemMessageText('articles.imageMissing'), 409);
+    if (unlinked.length) await s.linkImages(project, taskId, w, { imageIds: unlinked }, actor, tx, PASTED_PER_EDIT);
+    const producer = w.flow!.stages[index];
+    const artifact: any = { ...(await s.flowArtifactOf(project, taskId, w, producer.key, content, actor, at, tx)), article: { ...next, ...(a.conflicts ? { conflicts: a.conflicts } : {}) }, ...(extra.restoredFrom ? { restoredFrom: extra.restoredFrom } : {}) };
+    await s.put(s.key('artifact', project, taskId, artifact.id), artifact, tx);
+    w.results[index] = artifact;
+    for (const r of active) await s.put(s.key('run', project, taskId, r.id), { ...r, baseArtifactId: artifact.id, baseRejectedAt: undefined, movedBase: true, startArtifactId: r.startArtifactId ?? r.baseArtifactId }, tx);
+    const d = w.delivery,
+      t = d?.translateFrom,
+      L = d?.locales || [];
+    if (t && !t.published && L.length > 1 && L.slice(1).some((l) => hasText(languageText(next, base, l)))) {
+      const now = languageText(next, base, L[0]),
+        translated = L.slice(1).filter((l) => hasText(languageText(next, base, l)));
+      if (!L.slice(1).some((l) => hasText(languageText(a, base, l)))) w.delivery = { ...d!, translateFrom: { ...t, text: now, since: undefined, update: undefined, pending: undefined, handUpdated: undefined } };
+      else if (!sameText(now, translationBasis(t))) {
+        // The languages a person updated by hand after the primary changed (2026-11-30): once every translated one is,
+        // they follow the primary as it is now, and the page stops saying it changed. A change to the primary after
+        // them asks for them again.
+        const hand = [...new Set([...(changed.includes(L[0]) ? [] : t.handUpdated || []), ...changed.filter((l) => l !== L[0] && translated.includes(l))])];
+        w.delivery = { ...d!, translateFrom: translated.every((l) => hand.includes(l)) ? { ...t, text: now, since: undefined, update: undefined, pending: undefined, handUpdated: undefined } : { ...t, handUpdated: hand.length ? hand : undefined } };
+      } else if (t.handUpdated) w.delivery = { ...d!, translateFrom: { ...t, handUpdated: undefined } };
+    }
+    // The changes kept while editing (article-edit.ts) are this version now.
+    await s.articleEditing.clear(project, taskId, tx);
+    event.artifactId = artifact.id;
+    if (changed.length) event.locales = changed;
+    return artifact;
+  }
+  /**
+   * One language of an earlier version as the current one (2026-11-30): its text, applied to the article as the task
+   * has it now like an edit, so the other languages stay as they are and a rebase since makes no difference. Any version
+   * of the step, while no Agent writes that language (shared/article-versions.ts).
+   */
+  private async restoreLanguage(project: string, taskId: string, task: any, w: Work, v: any, actor: string, at: string, tx: any, event: any) {
+    const s = this.s,
+      { index, review } = this.changing(w, v.stageKey),
+      output = w.results[index],
+      locale = String(v.locale);
+    if (!output?.article || output.id !== v.currentId || (review && output.rejectedAt)) return fail(systemMessageText('taskExecution.contentUpdatedRefreshBeforeSaving'), 409);
+    const chosen: Artifact | null = typeof v.artifactId === 'string' ? await s.snapshot(s.key('artifact', project, taskId, v.artifactId), tx) : null;
+    const writing = review ? [] : (await s.list('run', project, taskId, tx)).filter((r: any) => runs(r) && r.flowStage === index).flatMap(runWrites);
+    const problem = languageRestoreProblem(output, chosen, locale, writing);
+    if (problem === 'agentWriting') return fail(systemMessageText('articles.agentWriting', { 0: languageNames([locale]) }), 409);
+    if (problem) return fail(systemMessageText('articles.cannotRestore'), 409);
+    const a: ArticleProposal = output.article,
+      base = a.baseKey ? await s.snapshot(a.baseKey, tx) : null;
+    // The fields that version changed in the article it was written on, over the article as it is now: what someone
+    // changed in the CMS since (a rebase brought it in) stays, as the version never changed it.
+    const was = chosen!.article.baseKey ? await s.snapshot(chosen!.article.baseKey, tx) : null,
+      own: any = chosen!.article.draft.locales?.[locale] || {};
+    const text = Object.fromEntries(ARTICLE_FIELDS.map((f) => [f, own[f] !== undefined && own[f] !== (was?.locales?.[locale]?.[f] ?? (was ? '' : undefined)) ? own[f] : (base?.locales?.[locale]?.[f] ?? '')])) as LanguageText;
+    if (!hasText(text) || sameText(text, languageText(a, base, locale))) return fail(systemMessageText('articles.cannotRestore'), 409);
+    const draft = { ...a.draft, locales: { ...a.draft.locales, [locale]: overBase(base, locale, text) } };
+    await this.saveVersion(project, taskId, task, w, index, review, draft, output.content, actor, at, tx, event, { restoredFrom: { artifactId: chosen!.id, version: chosen!.version, byHand: writtenByHand(chosen!), locale } });
+    event.restoredFrom = chosen!.id;
+    event.note = locale;
+    return true;
+  }
+  /** A change request to one language of a version that has its others (2026-11-30): the primary is rewritten alone. */
+  aim(w: Work, locale: unknown) {
+    const d = w.delivery;
+    if (!d || typeof locale !== 'string') return;
+    w.delivery = { ...d, rewrite: d.translateFrom && !d.translateFrom.published && locale === d.locales?.[0] ? 'primary' : undefined };
+  }
+  /**
+   * A run that wrote the other languages landed (2026-11-30): they now follow the primary it was given, and Update
+   * translations for the changes is no longer waiting.
+   */
+  landed(w: Work, run: { input?: string; mode?: string }) {
+    const d = w.delivery,
+      t = d?.translateFrom;
+    if (t && (t.pending || t.handUpdated) && runWrites(run).some((l) => l !== d!.locales?.[0])) w.delivery = { ...d!, translateFrom: { ...t, pending: undefined, handUpdated: undefined } };
+  }
+  /** A version reached review, by a run or a person: what the last change request was about is settled. */
+  settled(w: Work) {
+    if (w.delivery?.rewrite) w.delivery = { ...w.delivery, rewrite: undefined };
+  }
+  /**
+   * Try again on a translation that wrote nothing yet (2026-11-30): it translates the primary as it is now, which a
+   * person may have changed since it was approved. Languages already written stay translated from what they were.
+   */
+  async beforeRetry(w: Work, tx: any) {
+    const d = w.delivery,
+      t = d?.translateFrom,
+      L = d?.locales || [],
+      index = articleStepIndex(w),
+      out = index >= 0 ? w.results[index] : null;
+    if (!t || t.published || d!.rewrite || L.length < 2 || !out?.article || w.stageIndex !== index) return;
+    const a: ArticleProposal = out.article,
+      base = a.baseKey ? await this.s.snapshot(a.baseKey, tx) : null;
+    // Every language to translate filled in by hand since: there is nothing left to write, and the version goes to
+    // review as it is (a change request, an update asked for, or one in place still runs).
+    const source = d!.sourceKey ? await this.s.snapshot(d!.sourceKey, tx) : null,
+      inPlace = t.update ?? inPlaceLocales(d, source ? articleLocales(source) : null);
+    if (!inPlace.length && !out.rejectedAt && !t.pending && L.slice(1).every((l) => hasText(languageText(a, base, l)))) return fail(systemMessageText('articles.nothingToTranslate'), 409);
+    if (L.slice(1).some((l) => hasText(languageText(a, base, l)))) return;
+    const now = languageText(a, base, L[0]);
+    if (!sameText(now, t.text)) w.delivery = { ...d!, translateFrom: { ...t, artifactId: out.id, text: now, draft: a.draft, since: undefined, update: undefined, pending: undefined, handUpdated: undefined } };
+  }
   /** Commands that belong to article delivery. Returns false for any other command. */
   async command(project: string, taskId: string, task: any, w: Work, v: any, actor: string, at: string, tx: any, pre: { snapshot?: ArticleSnapshot | null }, event: any) {
     const s = this.s;
@@ -552,48 +802,61 @@ export class ArticleFlow {
     }
     if (v.command === 'editArticleDraft') {
       if (v.edits !== undefined && !articleEditsInput.safeParse(v.edits).success) return fail(systemMessageText('taskExecution.articleEditInvalid'), 400);
-      const { index } = s.flowStageOf(w, v.stageKey, ['review']);
-      const producer = w.flow.stages[index - 1],
-        output = w.results[index - 1];
-      if (!output?.article || output.id !== v.artifactId || output.rejectedAt) return fail(systemMessageText('taskExecution.contentUpdatedRefreshBeforeSaving'), 409);
+      const { index, review } = this.changing(w, v.stageKey);
+      const output = w.results[index];
+      if (!output?.article || output.id !== v.artifactId || (review && output.rejectedAt)) return fail(systemMessageText('taskExecution.contentUpdatedRefreshBeforeSaving'), 409);
       const a: ArticleProposal = output.article;
-      const base = a.baseKey ? await s.snapshot(a.baseKey, tx) : null;
-      let next: ArticleProposal;
-      try {
-        next = this.need().proposal(project, { targetId: a.targetId, articleId: a.articleId, base, baseKey: a.baseKey, draft: { ...v.article, ...(a.draft.verifyText && v.article?.verifyText === undefined ? { verifyText: a.draft.verifyText } : {}) }, primary: this.primaryOn(project, w.delivery, a.targetId) });
-      } catch (error) {
-        if (error instanceof ArticleError) return fail(draftRejection(error), 400);
-        throw error;
+      // Languages filled in by hand on the article step go to review as the Agent's would (2026-11-30, T-98: the
+      // translation failed and nobody could write it instead): `submit`, with the edits made a version first, or with
+      // no `article` the version as it is (one restored or saved before).
+      const submit = async () => {
+        if ((await s.list('run', project, taskId, tx)).some(runs)) return fail(systemMessageText('taskExecution.runInProgress'), 409);
+        // Once the primary is approved the review is of every language: one still empty is translated or filled first.
+        const d = w.delivery,
+          L = d?.locales || [],
+          sent: ArticleProposal = w.results[index]!.article,
+          sentBase = sent.baseKey ? await s.snapshot(sent.baseKey, tx) : null;
+        const missing = d?.translateFrom ? L.slice(1).filter((l) => !hasText(languageText(sent, sentBase, l))) : [];
+        if (missing.length) return fail(systemMessageText('articles.languagesMissing', { 0: languageNames(missing) }), 409);
+        event.submitted = true;
+        this.settled(w);
+        await s.enterStage(project, taskId, task, w, index + 1, tx, actor, at);
+      };
+      if (v.submit === true && !review && v.article === undefined) {
+        // A version sent back with a change request goes to review again only changed (a new version).
+        if (output.rejectedAt) return fail(systemMessageText('articles.noChanges'), 409);
+        event.artifactId = output.id;
+        await submit();
+        return true;
       }
-      if (a.carried) next.carried = a.carried;
-      if (a.also?.length) next.also = await this.alsoProposals(project, w.delivery, next, a.also, base, 400, tx);
-      if (![next, ...(next.also || [])].some((l) => l.changes.length || l.carried?.length)) return fail(systemMessageText('articles.noChanges'), 409);
-      // Images pasted into Edit directly (2026-11-03) are the person's own uploads until the edit is saved: linked now.
-      const linked = new Set([...(w.images || []), ...(task.evidence?.attachmentIds || [])]);
-      const pasted = draftImageIds(next.draft).filter((id) => !linked.has(id));
-      if (pasted.length) await s.linkImages(project, taskId, w, { imageIds: pasted }, actor, tx, PASTED_PER_EDIT);
       const content = typeof v.content === 'string' && v.content.trim() ? v.content.trim().slice(0, 30000) : output.content;
+      const artifact = await this.saveVersion(project, taskId, task, w, index, review, v.article, content, actor, at, tx, event, { pasted: true });
       // How many places AI rewrote (as the page counted them) and the person changed by hand, for its Activity line.
-      const places = editPlaces(articleText(a.draft, base), articleText(next.draft, base));
-      const edits: ArticleEdits = { ai: v.edits?.ai ?? 0, hand: Math.max(0, places - (v.edits?.ai ?? 0)) };
-      const artifact = { ...(await s.flowArtifactOf(project, taskId, w, producer.key, content, actor, at, tx)), article: { ...next, ...(a.conflicts ? { conflicts: a.conflicts } : {}) }, edits };
+      const base = a.baseKey ? await s.snapshot(a.baseKey, tx) : null;
+      const places = editPlaces(articleText(a.draft, base), articleText(artifact.article.draft, base));
+      artifact.edits = { ai: v.edits?.ai ?? 0, hand: Math.max(0, places - (v.edits?.ai ?? 0)) } satisfies ArticleEdits;
       await s.put(s.key('artifact', project, taskId, artifact.id), artifact, tx);
-      w.results[index - 1] = artifact;
-      // The changes kept while reviewing (article-edit.ts) are this version now.
-      await s.articleEditing.clear(project, taskId, tx);
-      event.artifactId = artifact.id;
+      w.results[index] = artifact;
+      if (v.submit === true && !review) await submit();
       return true;
     }
     if (v.command === 'restoreArticleVersion') {
-      // An earlier version back under review (2026-11-04, T-62): a new version with the chosen one's whole article and
-      // notes, every language, field, image, slug and status as they were. Nothing is deleted and no Agent runs; the
-      // version it replaces stays in Activity and can be restored in turn.
+      if (typeof v.locale === 'string') return this.restoreLanguage(project, taskId, task, w, v, actor, at, tx, event);
+      // An earlier version back under review whole (2026-11-04, T-62), as clients before 2026-11-30 ask: a new version
+      // with the chosen one's whole article and notes, every language, field, image, slug and status as they were.
+      // Nothing is deleted and no Agent runs; the version it replaces stays in Activity and can be restored in turn.
       const { index } = s.flowStageOf(w, v.stageKey, ['review']);
       const producer = w.flow.stages[index - 1],
         output = w.results[index - 1];
       if (!output?.article || output.id !== v.currentId || output.rejectedAt) return fail(systemMessageText('taskExecution.contentUpdatedRefreshBeforeSaving'), 409);
       const chosen: Artifact | null = typeof v.artifactId === 'string' ? await s.snapshot(s.key('artifact', project, taskId, v.artifactId), tx) : null;
-      if (!restorable(w.history || [], output, chosen)) return fail(systemMessageText('articles.cannotRestore'), 409);
+      if (!restorable(output, chosen)) return fail(systemMessageText('articles.cannotRestore'), 409);
+      // Not one that lacks a language the current version has, or the primary (2026-11-30: rounds no longer limit it, and
+      // a version from before the translation would drop it; one from before Change primary language has none).
+      const L = w.delivery?.locales || [],
+        same = chosen.article.baseKey ? await s.snapshot(chosen.article.baseKey, tx) : null,
+        has = (x: ArticleProposal, l: string) => hasText(languageText(x, same, l));
+      if (L.length > 1 && (!has(chosen.article, L[0]) || L.some((l) => has(output.article, l) && !has(chosen.article, l)))) return fail(systemMessageText('articles.cannotRestore'), 409);
       // Its images were linked to the task when that version was saved; checked again, as approval will.
       const linked = new Set([...(w.images || []), ...(task.evidence?.attachmentIds || [])]);
       if (draftImageIds(chosen.article.draft).some((id) => !linked.has(id))) return fail(systemMessageText('articles.imageMissing'), 409);
@@ -604,6 +867,28 @@ export class ArticleFlow {
       await s.articleEditing.clear(project, taskId, tx);
       event.artifactId = artifact.id;
       event.restoredFrom = chosen.id;
+      return true;
+    }
+    if (v.command === 'updateTranslations') {
+      // Update translations for the changes (2026-11-30): the primary changed after the other languages were written
+      // from it. The Agent edits the languages already translated with what changed since (phase `update`, as for an
+      // article that has them, T-53) and translates the ones still missing; never by itself, only when asked.
+      const { index, review } = this.changing(w, v.stageKey);
+      const d = w.delivery!, t = d.translateFrom, L = d.locales || [], output = w.results[index];
+      if (!output?.article || output.id !== v.artifactId || (review && output.rejectedAt)) return fail(systemMessageText('taskExecution.contentUpdatedRefreshBeforeSaving'), 409);
+      if (!review && (await s.list('run', project, taskId, tx)).some(runs)) return fail(systemMessageText('taskExecution.runInProgress'), 409);
+      const a: ArticleProposal = output.article, base = a.baseKey ? await s.snapshot(a.baseKey, tx) : null;
+      const now = languageText(a, base, L[0]),
+        was = t ? translationBasis(t) : undefined;
+      const fields = t ? ARTICLE_FIELDS.filter((f) => now[f] !== (was?.[f] || '')) : [];
+      if (!t || t.published || L.length < 2 || !fields.length) return fail(systemMessageText('articles.translationsCurrent'), 409);
+      // The languages updated by hand since are left as they are. Until the run lands (`pending`) the translations still
+      // follow `since`, so the page keeps saying the primary changed if it fails or is stopped.
+      const translated = L.slice(1).filter((l) => hasText(languageText(a, base, l)) && !t.handUpdated?.includes(l));
+      w.delivery = { ...d, rewrite: undefined, translateFrom: { artifactId: output.id, at, by: actor, draft: { ...a.draft, ...(t.draft?.summary !== undefined ? { summary: t.draft.summary } : {}) }, text: now, fields, since: was, update: translated, pending: true, ...(t.handUpdated ? { handUpdated: t.handUpdated } : {}) } };
+      event.artifactId = output.id;
+      event.note = translated.length ? 'update' : 'translate';
+      await s.enterStage(project, taskId, task, w, index, tx, actor, at);
       return true;
     }
     if (v.command === 'retryPublish') {

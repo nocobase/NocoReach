@@ -479,6 +479,9 @@ export function translationDefault(
  * T-53): the other languages it writes that the article already has. They keep their own wording and get the changes
  * the primary got; the ones it lacks are translated in full. A new article and a translation of an article as published
  * (`translateFrom.published`) have none. `present` is the article's languages (articleLocales of its source).
+ * Languages the task translated itself stay new ones here, also once Update translations for the changes (2026-11-30)
+ * edits them in place (`translateFrom.update`, which only the run reads): the release note, the task's name and the
+ * header still say they were translated.
  */
 export function inPlaceLocales(
   d:
@@ -549,3 +552,23 @@ export const ARTICLE_TARGET_PRESETS: {
     pages: { en: 'https://www.example.com/blog/{slug}' },
   },
 };
+
+/**
+ * The flow step that writes an article task's article (2026-11-30): the Agent step before the review that precedes
+ * publishing, or -1. Its versions stay on the task page from the first one on (the article card), and a person can
+ * edit them while the step runs, failed or stopped; the server checks the same step (article-flow.ts `changing`).
+ */
+export function articleStepIndex(w: {
+  flow?: { stages: readonly { kind: string }[] } | null;
+  delivery?: { kind?: string } | null;
+}) {
+  const stages = w.flow?.stages || [];
+  const review = stages.findIndex(
+    (s, i) => s.kind === 'review' && stages[i + 1]?.kind === 'release',
+  );
+  return review > 0 &&
+    stages[review - 1]?.kind === 'agent' &&
+    w.delivery?.kind === 'article'
+    ? review - 1
+    : -1;
+}

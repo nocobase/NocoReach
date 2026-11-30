@@ -140,6 +140,7 @@ function language(code: string) {
   return name && name !== code ? `${name}（${code}）` : code;
 }
 const languages = (codes: string[]) => codes.map(language).join('、');
+export const languageNames = languages;
 
 function schemaProblem(
   issue: z.core.$ZodIssue | undefined,

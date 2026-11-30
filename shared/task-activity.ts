@@ -59,6 +59,8 @@ export const ACTIVITY_EVENTS: ReadonlySet<string> = new Set([
   'linkArticle',
   'editArticleDraft',
   'restoreArticleVersion',
+  // Update translations for the changes (2026-11-30).
+  'updateTranslations',
   'retryPublish',
   'rebaseArticle',
   'articlePublished',
