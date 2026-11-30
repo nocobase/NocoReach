@@ -1695,7 +1695,8 @@ test('the review card edits the languages written, one tab each, from the one as
     within(card)
       .getAllByRole('tab')
       .map((t) => t.textContent),
-  ).toEqual(['英语', '中文']);
+    // The approved primary is tagged on its tab (2026-11-30).
+  ).toEqual(['英语已通过', '中文']);
   await user.click(within(card).getByRole('tab', { name: '中文' }));
   expect(within(card).getByRole('tab', { name: '中文' })).toHaveAttribute(
     'aria-selected',
@@ -2100,8 +2101,9 @@ test('an article in two languages approves the primary to translate, and the car
   const current = within(steps())
     .getAllByRole('listitem')
     .find((li) => li.getAttribute('aria-current') === 'step');
-  expect(current).toHaveTextContent('Agent 翻译');
-  expect(steps()).not.toHaveTextContent('Agent 修改');
+  // Since 2026-11-30 the primary's steps stay, done, with the translation's after them, each with its languages.
+  expect(current).toHaveTextContent('Agent 翻译（中文）');
+  expect(steps()).toHaveTextContent('Agent 修改（英语）');
 });
 
 // 2026-10-28 (T-53): an existing article's other languages get the primary's changes in place, and a version that
@@ -2196,7 +2198,7 @@ test('an update of an existing article says so at each round, and opens on the e
   const current = within(screen.getByRole('list', { name: '进度' }))
     .getAllByRole('listitem')
     .find((li) => li.getAttribute('aria-current') === 'step');
-  expect(current).toHaveTextContent('Agent 更新其他语言');
+  expect(current).toHaveTextContent('Agent 按改动更新（中文）');
   expect(
     screen.getAllByText(/通过了主语言，开始按改动更新其他语言/)[0],
   ).toBeVisible();

@@ -305,18 +305,18 @@ test('a version opens against the one before it, and an earlier one is restored 
     '本文将从共享能力、治理方法和效果评估三个方面展开。',
   );
   expect(dialog).not.toHaveTextContent('第一版的引言');
+  // Since 2026-11-30 the language shown is restored, as a new version over the current one.
   expect(dialog).toHaveTextContent(
-    '恢复后会生成第 11 版，内容和第 5 版完全一样；现在的第 10 版仍在记录里，随时能再恢复。',
+    '中文恢复成第 5 版的内容，存为第 11 版。第 10 版留在历史版本里，也能再恢复。',
   );
-  await user.click(
-    within(dialog).getByRole('button', { name: '恢复到这一版' }),
-  );
+  await user.click(within(dialog).getByRole('button', { name: '恢复中文' }));
   const call = action.mock.calls.find(([, c]) => c === 'advance');
   expect(call?.[2]?.body).toMatchObject({
     command: 'restoreArticleVersion',
     stageKey: 'review',
     artifactId: 'v5',
     currentId: 'v10',
+    locale: 'zh',
     revision: 40,
   });
   // Back on the task: version 11 under review, named after version 5, and a line in Activity.
@@ -423,13 +423,11 @@ test('the first version compares with nothing; the version under review has noth
   const first = await openVersion(user, '交付了修改第 1 版');
   expect(within(first).queryByRole('button', { name: '改动' })).toBeNull();
   expect(first).toHaveTextContent('第 1 版的修改说明');
-  expect(
-    within(first).getByRole('button', { name: '恢复到这一版' }),
-  ).toBeVisible();
+  expect(within(first).getByRole('button', { name: '恢复中文' })).toBeVisible();
   await user.keyboard('{Escape}');
   const current = await openVersion(user, '修改了文章稿，第 10 版');
   expect(
-    within(current).queryByRole('button', { name: '恢复到这一版' }),
+    within(current).queryByRole('button', { name: '恢复中文' }),
   ).toBeNull();
 });
 
@@ -454,29 +452,9 @@ test.each([
     },
   ],
   [
-    'back with the Agent',
-    (d: TaskData) => {
-      d.work.stageIndex = 0;
-      d.work.results = [
-        { ...d.artifacts[9]!, rejectedAt: '2026-11-04T01:00:00Z' },
-      ];
-    },
-  ],
-  [
     'not yours to edit',
     () => {
       me.canEdit = false;
-    },
-  ],
-  [
-    'from a round already approved',
-    (d: TaskData) => {
-      d.work.history.push({
-        at: '2026-11-03T15:44:00Z',
-        actor: '1',
-        action: 'approveStage',
-        stageKey: 'review',
-      });
     },
   ],
 ])(
@@ -492,11 +470,105 @@ test.each([
     const dialog = await openVersion(user, '修改了文章稿，第 5 版');
     expect(within(dialog).getByRole('heading', { name: TITLE })).toBeVisible();
     expect(
-      within(dialog).queryByRole('button', { name: '恢复到这一版' }),
+      within(dialog).queryByRole('button', { name: '恢复中文' }),
     ).toBeNull();
-    expect(dialog).not.toHaveTextContent('恢复后会生成');
+    expect(dialog).not.toHaveTextContent('存为第');
   },
 );
+
+// Since 2026-11-30 (T-98) an earlier version can be restored whatever the step, approved or not; what keeps one from
+// being restored is said in the reader rather than leaving the button out.
+test.each([
+  [
+    'while the Agent writes that language',
+    (d: TaskData) => {
+      d.work.stageIndex = 0;
+      d.work.results = [
+        { ...d.artifacts[9]!, rejectedAt: '2026-11-04T01:00:00Z' },
+      ];
+      d.runs = [
+        {
+          id: 'run-1',
+          status: 'running',
+          mode: 'article',
+          stepId: 'write',
+          planVersion: 0,
+          createdAt: '2026-11-04T01:00:00Z',
+          writes: ['zh'],
+        },
+      ];
+    },
+    'Agent 正在写中文，停下后才能恢复这一版。',
+  ],
+  [
+    'from the playbook the task used before',
+    (d: TaskData) => {
+      d.work.attempt = 2;
+      d.artifacts[9]!.attempt = 2;
+      d.work.results = [d.artifacts[9]!];
+    },
+    '这一版是换做法之前写的，可能是另一篇文章，不能恢复。',
+  ],
+])(
+  'an earlier version is not restored %s, and the reader says why',
+  async (_, change, why) => {
+    const user = userEvent.setup();
+    const data = t62();
+    change(data);
+    mount(data);
+    await user.click(
+      within(activity()).getByRole('button', { name: /显示更早/ }),
+    );
+    const dialog = await openVersion(user, '修改了文章稿，第 5 版');
+    expect(
+      within(dialog).queryByRole('button', { name: '恢复中文' }),
+    ).toBeNull();
+    expect(dialog).toHaveTextContent(why);
+  },
+);
+
+test.each([
+  [
+    'back with the Agent, which is not running',
+    (d: TaskData) => {
+      d.work.stageIndex = 0;
+      d.work.results = [
+        { ...d.artifacts[9]!, rejectedAt: '2026-11-04T01:00:00Z' },
+      ];
+    },
+    'write',
+  ],
+  [
+    'from a round already approved',
+    (d: TaskData) => {
+      d.work.history.push({
+        at: '2026-11-03T15:44:00Z',
+        actor: '1',
+        action: 'approveStage',
+        stageKey: 'review',
+      });
+    },
+    'review',
+  ],
+])('an earlier version is restored %s', async (_, change, stageKey) => {
+  const user = userEvent.setup();
+  const data = t62();
+  change(data);
+  mount(data);
+  await user.click(
+    within(activity()).getByRole('button', { name: /显示更早/ }),
+  );
+  const dialog = await openVersion(user, '修改了文章稿，第 5 版');
+  await user.click(within(dialog).getByRole('button', { name: '恢复中文' }));
+  const call = action.mock.calls.find(([, c]) => c === 'advance');
+  expect(call?.[2]?.body).toMatchObject({
+    command: 'restoreArticleVersion',
+    stageKey,
+    artifactId: 'v5',
+    currentId: 'v10',
+    locale: 'zh',
+  });
+});
 
 test('a restore the server refuses closes the reader and says why on the page', async () => {
   const user = userEvent.setup();
@@ -515,9 +587,7 @@ test('a restore the server refuses closes the reader and says why on the page', 
     within(activity()).getByRole('button', { name: /显示更早/ }),
   );
   const dialog = await openVersion(user, '修改了文章稿，第 5 版');
-  await user.click(
-    within(dialog).getByRole('button', { name: '恢复到这一版' }),
-  );
+  await user.click(within(dialog).getByRole('button', { name: '恢复中文' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(
     '这一版已经不能恢复了，请刷新页面查看现在的版本。',
   );

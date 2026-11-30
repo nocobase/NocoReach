@@ -33,6 +33,7 @@ import { articleLanguages, joinNames, valueAt } from './article-model';
 import {
   editableLocales,
   primaryOf,
+  shownLocale,
   type EditForm,
 } from './article-edit-model.js';
 import { savedText, type ArticleEditSession } from './article-edit-session.js';
@@ -61,6 +62,8 @@ import {
 import { localePageUrl } from './article-page.js';
 import { imageChanges, taskImageOf } from '../../../shared/task-images.js';
 import { text } from './styles.js';
+import { CardHint, LanguageStateTag } from './article-card.js';
+import { tabHint, type ArticleProgress } from './article-step-model.js';
 
 // Reviewing an article is editing it (2026-11-04 user request, ui-references/inline-ai-edit-2026-11-04): once the Agent
 // delivers, the review card is the article's title, summary and body, edited as they read; a paragraph that needs
@@ -95,7 +98,8 @@ export function ArticleEditActions({
   };
   /** Beside Approve: what approving does, when it needs saying (ⓘ). */
   info?: ReactNode;
-  request: () => void;
+  /** Left out on the article step (2026-11-30), where Try again and Message Agent ask the Agent instead. */
+  request?: () => void;
   /** Before Approve: Update again, for a version that changed none of the other languages. */
   lead?: ReactNode;
   fullScreenTo?: string;
@@ -127,9 +131,11 @@ export function ArticleEditActions({
         </Button>
       )}
       {approve && info}
-      <Button variant='ghost' disabled={busy || held} onClick={request}>
-        {$t('taskDetail.requestChanges')}
-      </Button>
+      {request && (
+        <Button variant='ghost' disabled={busy || held} onClick={request}>
+          {$t('taskDetail.requestChanges')}
+        </Button>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
@@ -200,6 +206,9 @@ export function ArticleEditFields({
   id,
   errors,
   fullScreenTo,
+  progress,
+  notice,
+  foot,
 }: {
   data: TaskData;
   article: ArticleProposal;
@@ -211,23 +220,41 @@ export function ArticleEditFields({
   errors: Record<string, string>;
   /** The same form on the article's own page; left out there. */
   fullScreenTo?: (tab: string) => string;
+  /**
+   * Where the languages stand (2026-11-30, article-step-model.ts): their tags, and the ones an Agent writes now, which
+   * stay read-only until it is done.
+   */
+  progress?: ArticleProgress;
+  /** Under the tabs: the banner once the primary changed since the translation. */
+  notice?: ReactNode;
+  /** Under the fields: the language's version and its versions. */
+  foot?: (tab: string) => ReactNode;
 }) {
   const languages = articleLanguages(data, a);
   const { base } = languages;
   const editable = editableLocales(data, a);
   // The language asked for, else the one the review opens on (a version that updated others, the first of them).
-  const tab =
-    asked && editable.includes(asked)
-      ? asked
-      : editable.includes(languages.first)
-        ? languages.first
-        : editable.find(languages.changed) || editable[0];
+  const tab = shownLocale(data, a, asked);
   const [compare, setCompare] = useState(false);
   const comparable = !languages.isNew && Boolean(base?.locales[tab]);
   const comparing = compare && comparable;
   const stay = useStayWithDrafts();
   const scope = useContext(TaskImageContext);
-  const { form, readOnly } = session;
+  const { form } = session;
+  const readOnly = session.readOnly || Boolean(progress?.writing.includes(tab));
+  const hint = progress ? tabHint(progress, tab, !readOnly) : '';
+  const tags = progress
+    ? Object.fromEntries(
+        editable.map((l) => [
+          l,
+          <LanguageStateTag
+            key={l}
+            state={progress.states[l]}
+            primary={progress.primary}
+          />,
+        ]),
+      )
+    : undefined;
   const create = !a.articleId,
     primary = primaryOf(data, a);
   const targets = [
@@ -275,7 +302,12 @@ export function ArticleEditFields({
       <div className='flex flex-col gap-2'>
         <div className='flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b'>
           <div className='flex min-w-0 flex-wrap items-end gap-x-4'>
-            <LanguageTabs locales={editable} tab={tab} onTab={onTab} />
+            <LanguageTabs
+              locales={editable}
+              tab={tab}
+              onTab={onTab}
+              tags={tags}
+            />
             {languages.pending.length > 0 && (
               <span className='mb-2.5 text-sm text-muted-foreground'>
                 {$t('articleEdit.afterApproval', {
@@ -326,9 +358,11 @@ export function ArticleEditFields({
             )}
           </div>
         </div>
-        {!languages.pending.length && (
+        {!languages.pending.length && !progress?.started && (
           <MissingLanguages languages={languages} unchanged />
         )}
+        {notice}
+        {hint && <CardHint>{hint}</CardHint>}
         {session.holder && (
           <p
             role='status'
@@ -438,6 +472,7 @@ export function ArticleEditFields({
           );
         })}
       </div>
+      {foot?.(tab)}
     </div>
   );
 }

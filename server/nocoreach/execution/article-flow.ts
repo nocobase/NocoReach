@@ -2,12 +2,12 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { systemMessageText } from '../../../shared/i18n/messages.js';
-import { ARTICLE_CAPABILITIES, ARTICLE_FIELDS, articleLocales, inPlaceLocales, supportsStatus, translationDefault, type ArticleSnapshot } from '../../../shared/article-publishing.js';
+import { ARTICLE_CAPABILITIES, ARTICLE_FIELDS, articleLocales, articleStepIndex, inPlaceLocales, supportsStatus, translationDefault, type ArticleSnapshot } from '../../../shared/article-publishing.js';
 import type { MaterialAttachment } from './task-materials.js';
 import type { ArticleTargets } from '../articles/targets.js';
 import { articlePages, draftImageIds, languageNames, draftRejection, failed, primaryOnly, usableImageUrls, verifyPhrase, withImageUrls, writesNone, type ArticleDelivery, type ArticleProposal, type PublishFailure, type PublishOutcome } from '../articles/delivery.js';
 import { primaryChanges } from '../articles/edits.js';
-import { articleText, editPlaces } from '../articles/edit-places.js';
+import { articleText, editPlaces } from '../../../shared/article-edit-places.js';
 import { languageRestoreProblem, restorable, writtenByHand } from '../../../shared/article-versions.js';
 import type { ArticleEdits } from '../../../shared/article-edit.js';
 import { ArticleError, providerErrorKey } from '../articles/provider.js';
@@ -87,16 +87,10 @@ function publishedSnapshot(base: ArticleSnapshot | null, p: ArticleProposal, pub
   return { id: published.articleId, slug: published.slug, version: published.version, readAt: published.at, ...(status ? { status } : {}), locales };
 }
 
-/**
- * The article step: the Agent step whose versions are reviewed before the release, or -1 for a task that publishes no
- * article. Its latest version (`w.results[index]`) is the article as the task has it now (2026-11-30): shown on the task
- * page from the first version on, whatever the step, and changed by a person while no Agent writes the same language.
- */
-export function articleStepIndex(w: Work) {
-  const stages = w.flow?.stages || [];
-  const review = stages.findIndex((s, i) => s.kind === 'review' && stages[i + 1]?.kind === 'release');
-  return review > 0 && stages[review - 1]?.kind === 'agent' && w.delivery?.kind === 'article' ? review - 1 : -1;
-}
+// The article step (shared/article-publishing.ts `articleStepIndex`): its latest version (`w.results[index]`) is the
+// article as the task has it now (2026-11-30), shown on the task page from the first version on, whatever the step,
+// and changed by a person while no Agent writes the same language.
+export { articleStepIndex };
 type LanguageText = { title: string; description: string; body: string };
 /** One language of a version as its readers will see it: the draft over the article it was written from. */
 export function languageText(a: ArticleProposal, base: ArticleSnapshot | null, l: string): LanguageText {
@@ -750,6 +744,22 @@ export class ArticleFlow {
       const output = w.results[index];
       if (!output?.article || output.id !== v.artifactId || (review && output.rejectedAt)) return fail(systemMessageText('taskExecution.contentUpdatedRefreshBeforeSaving'), 409);
       const a: ArticleProposal = output.article;
+      // Languages filled in by hand on the article step go to review as the Agent's would (2026-11-30, T-98: the
+      // translation failed and nobody could write it instead): `submit`, with the edits made a version first, or with
+      // no `article` the version as it is (one restored or saved before).
+      const submit = async () => {
+        if ((await s.list('run', project, taskId, tx)).some(runs)) return fail(systemMessageText('taskExecution.runInProgress'), 409);
+        event.submitted = true;
+        this.settled(w);
+        await s.enterStage(project, taskId, task, w, index + 1, tx, actor, at);
+      };
+      if (v.submit === true && !review && v.article === undefined) {
+        // A version sent back with a change request goes to review again only changed (a new version).
+        if (output.rejectedAt) return fail(systemMessageText('articles.noChanges'), 409);
+        event.artifactId = output.id;
+        await submit();
+        return true;
+      }
       const content = typeof v.content === 'string' && v.content.trim() ? v.content.trim().slice(0, 30000) : output.content;
       const artifact = await this.saveVersion(project, taskId, task, w, index, review, v.article, content, actor, at, tx, event, { pasted: true });
       // How many places AI rewrote (as the page counted them) and the person changed by hand, for its Activity line.
@@ -758,13 +768,7 @@ export class ArticleFlow {
       artifact.edits = { ai: v.edits?.ai ?? 0, hand: Math.max(0, places - (v.edits?.ai ?? 0)) } satisfies ArticleEdits;
       await s.put(s.key('artifact', project, taskId, artifact.id), artifact, tx);
       w.results[index] = artifact;
-      // Languages filled in by hand on the article step go to review as the Agent's would (2026-11-30, T-98: the
-      // translation failed and nobody could write it instead).
-      if (v.submit === true && !review) {
-        if ((await s.list('run', project, taskId, tx)).some(runs)) return fail(systemMessageText('taskExecution.runInProgress'), 409);
-        event.submitted = true;
-        await s.enterStage(project, taskId, task, w, index + 1, tx, actor, at);
-      }
+      if (v.submit === true && !review) await submit();
       return true;
     }
     if (v.command === 'restoreArticleVersion') {

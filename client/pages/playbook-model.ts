@@ -134,6 +134,9 @@ export function eventText(e:{at?:string;action:string;note?:string;comment?:stri
   case 'linkArticle':return {who:$t('common.you'),text:$t('taskDetail.eventLinkArticle')};
   case 'editArticleDraft':return {who:$t('common.you'),text:$t('taskDetail.eventEditArticleDraft')};
   case 'restoreArticleVersion':return {who:$t('common.you'),text:$t('taskDetail.eventRestoreArticleVersion')};
+  // Update translations for the changes (2026-11-30): the other languages edited with what changed in the primary, or
+  // translated from it again when none had been written.
+  case 'updateTranslations':return {who:$t('common.you'),text:$t(e.note==='update'?'articleCard.eventUpdateTranslations':'articleCard.eventTranslateAgain')};
   case 'retryPublish':return {who:$t('common.you'),text:$t('taskDetail.eventRetryPublish')};
   case 'rebaseArticle':return {who:$t('common.you'),text:$t('taskDetail.eventRebaseArticle')};
   case 'articlePublished':return {who:$t('common.system'),text:$t('taskDetail.eventArticlePublished')};

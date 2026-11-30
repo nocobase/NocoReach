@@ -3,6 +3,7 @@ import {
   ARTICLE_FIELDS,
   ARTICLE_LIMITS,
   SLUG,
+  articleStepIndex,
   type ArticleContent,
   type ArticleDraft,
   type ArticleField,
@@ -28,22 +29,29 @@ export type EditForm = {
   locales: Record<string, Record<ArticleField, string>>;
 };
 
-/** The article version under review on the task page, when the step waits for one. */
+/**
+ * The article version the task page edits: the one under review, or since 2026-11-30 (T-98) the article step's latest
+ * version while that step runs, failed or stopped, so the article stays on the page and can be edited whatever the
+ * step. `index` is where the version is in the task's results; `review` says whether it waits for review.
+ */
 export function reviewedArticle(data: TaskData) {
   const w = data.work,
     index = w.stageIndex || 0,
-    stage = w.flow?.stages[index],
-    out = w.results[index - 1];
-  const open =
-    !w.cancelledAt &&
-    !w.archivedAt &&
-    w.stage !== 'done' &&
-    stage?.kind === 'review' &&
-    w.flow?.stages[index + 1]?.kind === 'release' &&
-    Boolean(out?.article) &&
-    !out?.rejectedAt;
-  return open && out?.article && stage
-    ? { stage, out, article: out.article }
+    stage = w.flow?.stages[index];
+  if (w.cancelledAt || w.archivedAt || w.stage === 'done' || !stage)
+    return null;
+  if (
+    stage.kind === 'review' &&
+    w.flow?.stages[index + 1]?.kind === 'release'
+  ) {
+    const out = w.results[index - 1];
+    return out?.article && !out.rejectedAt
+      ? { stage, out, article: out.article, index: index - 1, review: true }
+      : null;
+  }
+  const out = index === articleStepIndex(w) ? w.results[index] : null;
+  return out?.article
+    ? { stage, out, article: out.article, index, review: false }
     : null;
 }
 
@@ -106,18 +114,45 @@ export const sameForm = (a: EditForm, b: EditForm) =>
 /**
  * The languages edited, one at a time (2026-10-27 user report: the editor opened on empty fields for languages not
  * written yet): the ones the review shows. While the primary waits for approval it is the only one, since the
- * translation writes the others from it; a new article always has its primary.
+ * translation writes the others from it; a new article always has its primary. Once the translation has started
+ * (2026-11-30, T-98), every language the task writes, so one the Agent could not translate can be filled in by hand.
  */
 export function editableLocales(data: TaskData, a: ArticleProposal) {
   const languages = articleLanguages(data, a);
   const locales = formLocales(data, a);
   const primary = primaryOf(data, a);
   const create = !a.articleId;
-  return languages.pending.length
-    ? [primary]
-    : locales.filter(
-        (l) => languages.locales.includes(l) || (create && l === primary),
-      );
+  const d = data.work?.delivery;
+  if (languages.pending.length) return [primary];
+  const written =
+    d?.translateFrom && !d.translateFrom.published ? d.locales || [] : [];
+  return [
+    ...new Set([
+      ...locales.filter(
+        (l) =>
+          languages.locales.includes(l) ||
+          (create && l === primary) ||
+          written.includes(l),
+      ),
+    ]),
+  ].sort((x, y) => order(written, x) - order(written, y));
+}
+const order = (list: string[], l: string) =>
+  list.includes(l) ? list.indexOf(l) : list.length;
+
+/** The language the form opens on: the one asked for, else the one the review opens on (the first changed). */
+export function shownLocale(
+  data: TaskData,
+  a: ArticleProposal,
+  asked?: string,
+) {
+  const languages = articleLanguages(data, a),
+    editable = editableLocales(data, a);
+  return asked && editable.includes(asked)
+    ? asked
+    : editable.includes(languages.first)
+      ? languages.first
+      : editable.find(languages.changed) || editable[0];
 }
 
 /** The task's primary language, as the server checks a new article's title and body in it (cleanDraft). */

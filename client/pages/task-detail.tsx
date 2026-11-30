@@ -2,7 +2,7 @@ import { formatDate, formatDateTime, joinList } from '#lib/format';
 import { Skeleton } from '#components/ui/skeleton';
 import {matchesObservation} from '../../shared/result-comparison.js';
 import {shownInActivity} from '../../shared/task-activity.js';
-import {nextVersion,previousVersion,restorable,writtenByHand,type RestoredFrom} from '../../shared/article-versions.js';
+import {languageRestoreProblem,nextVersion,previousVersion,writtenByHand,type RestoredFrom} from '../../shared/article-versions.js';
 import {RESTART_ACTION,attemptOf,playbookChangeBlock,sameAttempt,sinceRestart} from '../../shared/playbook-change.js';
 import { mockSettingsAvailable } from '../../app-plugins/nocoreach-mock/client/index.js';
 import { localizeWorkSnapshots, namedPlaybook, recordedStages, type PlaybookOrigin } from './playbook-snapshot';
@@ -14,7 +14,7 @@ import { EvidenceDialog } from './task-detail/evidence.js';
 import { taskEvidence, whyText } from './task-detail/evidence-model.js';
 import { VisibleChanges } from './task-detail/visible-changes.js';
 import { DeliveryDialog, DeliverySummary, HandoffLanguage, PrimaryLanguage, WhereField } from './task-detail/article-start.js';
-import { defaultLocales } from '../../shared/article-publishing.js';
+import { defaultLocales, inPlaceLocales } from '../../shared/article-publishing.js';
 import { PagePicker, RestNotice } from './task-detail/start-pages.js';
 import { linkText, type SiteHit } from './task-detail/page-hits.js';
 import { request } from './strategy/service';
@@ -25,10 +25,12 @@ import { StartedCard } from './task-detail/started-card.js';
 import { startBrief } from './task-detail/started-model.js';
 import { ArticleReview } from './task-detail/article-review.js';
 import { ArticleEditActions, ArticleEditFields, RequestChangesBox } from './task-detail/article-edit.js';
-import { editedLine, editsLine, unversionedEdits, unversionedLine } from './task-detail/article-edit-model.js';
+import { editedLine, editsLine, reviewedArticle, shownLocale, unversionedEdits, unversionedLine } from './task-detail/article-edit-model.js';
+import { articleBarSteps, articleProgress, languageName, languageNames, restoreReason, versionText, writingLocales, type ArticleBarStep } from './task-detail/article-step-model.js';
+import { CardHint, LanguageFoot, PrimaryChangedBanner } from './task-detail/article-card.js';
 import { ArticleEditContext, useArticleEdit, useArticleEditSession, useArticleSubmit, type ArticleEditSession } from './task-detail/article-edit-session.js';
 import { CmsRows, ConflictBody, DriftNotice, PendingButton, TargetRows } from './task-detail/article-release.js';
-import { againstPrevious, canRebase, cmsLink, conflictHeading, defaultDelivery, handoffTarget, deliveryPlan, exportingNames, failedSub, fieldLabel, joinNames, missingDrafts, otherLanguages, pageUrlsOf, pagesToStart, publishingTitle, pushesDraft, reviewRound, soleConflict, startPages, type ArticleFound, type DeliveryChoice, type PageGroup } from './task-detail/article-model.js';
+import { againstPrevious, articleLanguages, canRebase, cmsLink, conflictHeading, defaultDelivery, handoffTarget, deliveryPlan, exportingNames, failedSub, fieldLabel, joinNames, missingDrafts, otherLanguages, pageUrlsOf, pagesToStart, publishingTitle, pushesDraft, reviewRound, soleConflict, startPages, type ArticleFound, type DeliveryChoice, type PageGroup } from './task-detail/article-model.js';
 import { localeName } from './article-targets-api';
 import { TaskMedia } from './task-detail/media.js';
 import { RepurposeResult } from './task-detail/repurpose-result.js';
@@ -55,7 +57,7 @@ import {Outlet,useNavigate,useSearchParams} from 'react-router';
 import {createUuid,useNavigationGuard,usePageBreadcrumb} from '@nocobase/app-client';
 import {Comparison} from './results/comparison.js';
 import {nocobaseClient as api,NocoReachHttpError} from "#lib/nocoreach-api";
-import {Shapes,History,BookOpen,CirclePlay,Lock,Archive,ArchiveRestore,Play,Bot,Check,RotateCcw,AlertCircle,Link2,UserRound,Rocket,Pencil,ArrowRightLeft,Move,FileText,GitMerge,Globe,Search,ExternalLink,Users,Square,Undo2,Loader2,MoreHorizontal,Code2,ChevronRight,TriangleAlert,CircleCheck,Sparkles,CircleAlert,Hand,Clock,ChartLine,Upload} from 'lucide-react';
+import {Shapes,History,Languages,BookOpen,CirclePlay,Lock,Archive,ArchiveRestore,Play,Bot,Check,RotateCcw,AlertCircle,Link2,UserRound,Rocket,Pencil,ArrowRightLeft,Move,FileText,GitMerge,Globe,Search,ExternalLink,Users,Square,Undo2,Loader2,MoreHorizontal,Code2,ChevronRight,TriangleAlert,CircleCheck,Sparkles,CircleAlert,Hand,Clock,ChartLine,Upload} from 'lucide-react';
 import {ActorAvatar} from '#components/reach/actor';
 import {Tag} from '#components/reach/tag';
 import {InfoTip} from '#components/reach/info-tip';
@@ -93,7 +95,10 @@ type Update=(command:string,body?:object)=>Promise<Data|undefined>;
 // the Agent above"): open the Agent picker in Properties, focus the message to the Agent, choose the related page, and
 // complete the current step by hand (asked from the task menu, carried out by the card that holds the form), go to
 // the task an accepted document was handed over to, and change the playbook while it can change.
-const TaskActions=createContext<{pickAgent:()=>void;messageAgent:()=>void;choosePage:()=>void;askManual:()=>void;manualAsk:number;handedOver:(taskId:string)=>void;snooze:()=>void;showVersions:()=>void;versionsAsk:number;changePlaybook?:()=>void}>({pickAgent:()=>undefined,messageAgent:()=>undefined,choosePage:()=>undefined,askManual:()=>undefined,manualAsk:0,handedOver:()=>undefined,snooze:()=>undefined,showVersions:()=>undefined,versionsAsk:0});
+// The version open in the version reader (`viewing`, from Activity, a language's versions or a done step) and the
+// article card's language tab (2026-11-30): a done step in the header opens the card on its language.
+type Viewing={artifact:Artifact;locale?:string};
+const TaskActions=createContext<{pickAgent:()=>void;messageAgent:()=>void;choosePage:()=>void;askManual:()=>void;manualAsk:number;handedOver:(taskId:string)=>void;snooze:()=>void;showVersions:()=>void;versionsAsk:number;changePlaybook?:()=>void;viewing?:Viewing;openVersion:(v?:Viewing)=>void;articleTab:string;setArticleTab:(locale:string)=>void}>({pickAgent:()=>undefined,messageAgent:()=>undefined,choosePage:()=>undefined,askManual:()=>undefined,manualAsk:0,handedOver:()=>undefined,snooze:()=>undefined,showVersions:()=>undefined,versionsAsk:0,openVersion:()=>undefined,articleTab:'',setArticleTab:()=>undefined});
 type Member={id:string;name:string};
 type Run=Data['runs'][number];
 // Why a run failed and what to do (task-detail/failure-model.ts). Trying again cannot help these until someone signs in,
@@ -135,6 +140,7 @@ function TaskDetailContent({projectId,taskId,initial}:{projectId:number;taskId:s
  // The playbook chosen in the start card; the header's steps follow it before the task starts.
  const [pick,setPick]=useState(w.playbookId||data.playbookDefault||'optimize-page');
  const [evidenceOpen,setEvidenceOpen]=useState(false),[snoozeOpen,setSnoozeOpen]=useState(false),[pageOpen,setPageOpen]=useState(false),[agentPicker,setAgentPicker]=useState(false),[manualAsk,setManualAsk]=useState(0),[versionsAsk,setVersionsAsk]=useState(0),[handedTo,setHandedTo]=useState<string>();
+ const [viewing,openVersion]=useState<Viewing>(),[articleTab,setArticleTab]=useState('');
  // Change playbook (shared/playbook-change.ts): the playbook chosen on the start card shown in place of the current one.
  const [changing,setChanging]=useState(false),[repick,setRepick]=useState('');
  // Accept and start lands on the new task (2026-10-24 user report: the person stayed on the old one and could not tell
@@ -164,7 +170,7 @@ function TaskDetailContent({projectId,taskId,initial}:{projectId:number;taskId:s
   messageAgent:()=>{const box=document.getElementById('nr-composer');box?.scrollIntoView?.({block:'center'});box?.focus();},handedOver:setHandedTo,snooze:()=>setSnoozeOpen(true),
   // The article's versions are Activity's lines (2026-11-04): all of them shown, and Activity brought into view.
   versionsAsk,showVersions:()=>setVersionsAsk(n=>n+1),
-  changePlaybook:changeable?()=>{setRepick(original);setChanging(true);}:undefined}),[manualAsk,versionsAsk,changeable,original]);
+  changePlaybook:changeable?()=>{setRepick(original);setChanging(true);}:undefined,viewing,openVersion,articleTab,setArticleTab}),[manualAsk,versionsAsk,changeable,original,viewing,articleTab]);
  // The edits to an article under review, shared by its card, its full-screen page and Activity's message box.
  const articleEdit=useArticleEditSession({projectId,taskId,data,allowed:access.allowed,update});
  const title=restarting?shownTitle(data,list?.playbooks.find(x=>x.id===repick),w.playbook):shownTitle(data,started?undefined:list?.playbooks.find(x=>x.id===pick));
@@ -230,17 +236,40 @@ function TaskHeading({data,title,list,pick,fresh=false,busy,members,update,onPag
    <h1 className={cn(text.title,'min-w-0 break-words')}>{no?<span className="mr-2 text-muted-foreground">T-{no}</span>:null}{title}</h1>
    <div className="flex shrink-0 items-center gap-1 pt-1.5"><TaskStatusTag work={w} status={(data.task as {status?:string}).status||''}/><MoreMenu data={data} busy={busy} members={members} update={update} onPage={onPage}/></div>
   </div>
-  {stages.length>0&&<StepBar stages={stages} w={shown} draft={pushesDraft(data,shown.delivery)}/>}
+  {stages.length>0&&<StepBar stages={stages} w={shown} draft={pushesDraft(data,shown.delivery)} data={fresh?undefined:data}/>}
  </header>;
 }
 // The playbook's steps as a row of tags, as before #241 (restored 2026-10-24 at the user's request): done ones ticked in
 // green, the current one outlined (violet for a person's step, blue for the Agent's), the rest grey.
-function StepBar({stages,w,draft}:{stages:Stage[];w:Work;draft:boolean}){
- const {self,owner}=useContext(TaskAccess),started=Boolean(w.flow),done=w.stage==='done',index=w.stageIndex||0,closed=Boolean(closedLabel(w)),snoozed=isSnoozed(w);
+function StepBar({stages,w,draft,data}:{stages:Stage[];w:Work;draft:boolean;data?:Data}){
+ const {self,owner}=useContext(TaskAccess),{openVersion,setArticleTab}=useContext(TaskActions),started=Boolean(w.flow),done=w.stage==='done',index=w.stageIndex||0,closed=Boolean(closedLabel(w)),snoozed=isSnoozed(w);
  const label=(s:Stage)=>{const text=stageLabel(s,w,draft);if(s.kind!=='review'||self)return text;
   // A space where a Latin owner name meets Chinese or Japanese text ("Super Admin" before the review step).
   if(!text.startsWith($t('common.you')))return `${text} · ${owner}`;const rest=text.slice($t('common.you').length);
   return `${owner}${/[A-Za-z0-9]$/.test(owner)&&/^[\u3040-\u30ff\u3400-\u9fff]/.test(rest)?' ':''}${rest}`;};
+ // An article task in several languages (2026-11-30): its primary and its other languages as steps of their own, named
+ // with their languages; a done one opens the card, or the version reader, on its language and version.
+ const split=data?articleBarSteps(stages,w):null;
+ if(split&&data){
+  const L=w.delivery?.locales||[],update=inPlaceLocales(w.delivery,w.article?.locales).length>0,A=split.find(x=>x.part==='primary')!.index;
+  const cur=data.runs.filter(r=>r.stepId===stages[index]?.key&&sameAttempt(r,w)&&!r.planVersion).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+  const failed=cur?.status==='failed'&&cur.error!=='cancelled';
+  const who=self?$t('common.you'):owner;
+  const name=(x:ArticleBarStep)=>{const langs=languageNames(x.locales||[]);if(!x.part)return stageLabel(stages[x.index],w,draft);
+   if(x.kind==='agent')return $t('articleCard.agentStep',{0:x.part==='others'?$t(update?'articleCard.updateStep':'articleTask.translateStep'):x.name,1:langs});
+   return $t('articleCard.reviewStep',{0:`${who}${/[A-Za-z0-9]$/.test(who)&&/^[\u3040-\u30ff\u3400-\u9fff]/.test(x.name)?' ':''}`,1:x.name,2:langs});};
+  const artifacts=[...(data.artifacts||[]),...w.results.filter(Boolean) as Artifact[]],shownId=reviewedArticle(data)?.out.id;
+  const jump=(x:ArticleBarStep)=>{const locale=x.locales?.[0]||L[0],id=x.part==='primary'?w.delivery?.translateFrom?.artifactId:w.release?.article?.artifactId||w.results[A]?.id,v=artifacts.find(a=>a.id===id);
+   if(v&&v.id!==shownId){openVersion({artifact:v,locale});return;}
+   setArticleTab(locale);document.getElementById(ARTICLE_REVIEW_ID)?.scrollIntoView?.({block:'start',behavior:'smooth'});};
+  return <ol className="nr-td-stepbar flex flex-wrap items-center gap-1" aria-label={$t('common.progress')}>
+   {split.map((x,i)=>{const st=x.state==='current'&&closed?'todo':x.state,red=st==='current'&&x.kind==='agent'&&failed,tag=<Tag tone={st==='done'?'green':red?'red':st==='current'&&!snoozed?(x.kind==='review'?'violet':'blue'):'grey'} icon={st==='done'?<Check/>:red?<AlertCircle/>:st==='current'&&snoozed?<Clock/>:undefined} dot={st==='current'&&!snoozed&&!red} className={st==='current'?'ring-1 ring-current':undefined}>{name(x)}</Tag>;
+    return <li key={x.key} className="flex items-center gap-1" data-state={st} aria-current={st==='current'?'step':undefined}>
+    {i>0&&<ChevronRight className="size-3 text-muted-foreground" aria-hidden="true"/>}
+    {st==='done'&&x.part?<button type="button" className="rounded-full focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" title={$t('articleCard.openStep')} onClick={()=>jump(x)}>{tag}</button>:tag}
+   </li>;})}
+  </ol>;
+ }
  return <ol className="nr-td-stepbar flex flex-wrap items-center gap-1" aria-label={$t('common.progress')}>
   {stages.map((s,i)=>{const st=!started?'todo':done||i<index?'done':i===index&&!closed?'current':'todo';return <li key={s.key} className="flex items-center gap-1" data-state={st} aria-current={st==='current'?'step':undefined}>
    {i>0&&<ChevronRight className="size-3 text-muted-foreground" aria-hidden="true"/>}
@@ -473,35 +502,60 @@ function ReleaseNote({value,onChange,busy,open}:{value:string;onChange:(v:string
 // version. In several languages the card says which round it is (reviewRound): the primary to approve, the other
 // languages translated or updated in place, or a version that changed none of them, which offers Update again first
 // (T-53).
-function ArticleReviewCard({data,stage,out,article:a,session,act,busy}:{data:Data;stage:Stage;out:Artifact;article:NonNullable<Artifact['article']>;session:ArticleEditSession;act:(command:string,body:object)=>Promise<Data|undefined>;busy:boolean}){
- const w=data.work,{allowed}=useContext(TaskAccess),{showVersions}=useContext(TaskActions),{me}=useMe();
- const [tab,setTab]=useState(''),[asking,setAsking]=useState(false);
+// The head of the article card on the article step (2026-11-30, T-98): what the step is doing, in place of the review's
+// title, with that state's actions (Stop; Try again, Switch Agent, Message Agent), the article staying below.
+type StepHead={title:ReactNode;sub?:ReactNode;label?:string;spinning?:boolean;error?:boolean;actions?:ReactNode;notes?:ReactNode;send?:{primary:boolean}};
+// The article card: the version under review, or on the article step its latest version (task-detail/article-card.tsx).
+function ArticleReviewCard({data,stage,out,article:a,session,act,busy,members,step}:{data:Data;stage:Stage;out:Artifact;article:NonNullable<Artifact['article']>;session:ArticleEditSession;act:(command:string,body:object)=>Promise<Data|undefined>;busy:boolean;members:Member[];step?:StepHead}){
+ const w=data.work,{allowed}=useContext(TaskAccess),{showVersions,openVersion,articleTab:tab,setArticleTab:setTab}=useContext(TaskActions),{me}=useMe();
+ const [asking,setAsking]=useState(false);
  const submit=useArticleSubmit({data,article:a,session,onTab:setTab});
  // A target removed after the draft was written cannot receive it: say so instead of offering a publish that fails.
  const targetGone=!(data.articleTargets||[]).some(t=>t.id===a.targetId);
  const simulated=mockSettingsAvailable()||Boolean(data.task.evidence?.simulated),round=reviewRound(data,a,simulated);
  const versions=[...(data.artifacts||[]),...w.results.filter(Boolean) as Artifact[]];
+ const progress=articleProgress(data,a,session.form),primary=progress.primary||(w.delivery?.locales||[])[0]||'';
  // Another primary before it is approved (2026-10-30): the Agent writes a new version in it; asked first.
  const changePrimary=async(l:string)=>{const ui=getCurrentLocale(),lang=localeName(l,ui),others=joinList((w.delivery?.locales||[]).filter(x=>x!==l).map(x=>localeName(x,ui)));
   if(await confirmAction({title:()=>$t('articleTask.changePrimaryTitle',{0:lang}),description:()=>$t('articleTask.changePrimaryDescription',{0:lang,1:others}),action:()=>$t('articleTask.changePrimaryAction',{0:lang}),destructive:false}))
    await act('changePrimary',{artifactId:out.id,locale:l,comment:$t('articleTask.primaryChangedComment',{0:lang})});};
  // The edits made a version first; the command then acts on that version.
  const versioned=async(command:string,body:object)=>{const v=await submit.prepare();return v?act(command,{...body,artifactId:v.artifactId,revision:v.revision}):undefined;};
+ // One language of an earlier version as the current one, the edits made a version first (2026-11-30).
+ const restore=async(chosen:Artifact,locale:string)=>{const v=await session.version();if(v)await act('restoreArticleVersion',{artifactId:chosen.id,currentId:v.artifactId,locale,revision:v.revision});};
  const fullScreen=(lang:string)=>`article?lang=${encodeURIComponent(lang)}`;
+ const shownTab=allowed?shownLocale(data,a,tab):tab;
+ const who=(v:Artifact)=>v.createdBy==='agent'?getStageExecutor().agent:members.find(m=>m.id===v.createdBy)?.name||(v.createdBy===me?.id?me?.name:'')||$t('common.member');
+ const idle=!progress.writing.length,changeable=allowed&&!session.readOnly&&idle;
+ const banner=<PrimaryChangedBanner progress={progress} busy={busy} onUpdate={changeable?()=>void versioned('updateTranslations',{}):undefined}/>;
+ const foot=(l:string)=><LanguageFoot data={data} out={out} locale={l} progress={progress} who={who} onView={(v,locale)=>openVersion({artifact:v,locale})} onRestore={allowed&&!session.holder?restore:undefined}/>;
+ // Approving without Update translations for the changes is allowed (2026-11-30): what it publishes is said beside it.
+ const old=progress.changed.length>0&&progress.translated.length>0&&!step;
+ const info=<>{round.toCms&&<InfoTip label={$t('taskDetail.aboutPublishing')}>{$t('articleTask.pushDraftHint')}</InfoTip>}{old&&<InfoTip label={$t('articleCard.aboutOldTranslations')}>{$t('articleCard.approveOldTranslations',{0:languageNames(progress.translated),1:localeName(primary,getCurrentLocale())})}</InfoTip>}</>;
+ const body=<>
+  {targetGone&&<p role='alert' className='text-sm text-destructive'>{$t('articles.targetMissing')}</p>}
+  {!step&&round.nothing&&<p className={text.muted}>{round.hint}</p>}
+  {step?.notes}
+  {!step&&<PrimaryLanguage data={data} busy={busy} allowed={allowed} onChange={l=>void changePrimary(l)}/>}
+  {!step&&<LastFeedback w={w} stage={stage} out={out}/>}
+  {/* Whoever may not review reads it as before, its preview and its changes. */}
+  <ArticleReview key={out.id} data={data} article={a} {...agentNotes(out)} tab={shownTab} onTab={setTab} readerTo={(lang,view)=>`article?lang=${encodeURIComponent(lang)}&view=${view}`}
+   body={allowed?<ArticleEditFields data={data} article={a} session={session} tab={shownTab} onTab={setTab} id={submit.id} errors={submit.errors} fullScreenTo={fullScreen} progress={progress} notice={banner} foot={foot}/>:undefined}/>
+  {asking&&<RequestChangesBox session={session} nextVersion={nextVersion(versions,out)} busy={busy} onCancel={()=>setAsking(false)}
+   onSend={async(comment,files)=>{const d=await versioned('requestStageChanges',{comment,locale:shownTab,...files});if(d)setAsking(false);return Boolean(d);}}/>}
+ </>;
+ if(step){
+  // Languages filled in by hand, or a version edited after the step failed, go to review as the Agent's would.
+  const send=step.send&&allowed&&idle&&(!out.rejectedAt||session.changed)?{label:$t('articleCard.sendForReview'),primary:step.send.primary,disabled:session.readOnly,run:()=>void submit.prepare({submit:true})}:undefined;
+  return <StageCard id={ARTICLE_REVIEW_ID} title={step.title} sub={step.sub} label={step.label} spinning={step.spinning} error={step.error}
+   actions={allowed?<ArticleEditActions session={session} version={out.version} busy={busy} fullScreenTo={fullScreen(shownTab)} onVersions={showVersions} lead={step.actions} approve={send}/>:step.actions}>{body}</StageCard>;
+ }
  return <StageCard id={ARTICLE_REVIEW_ID} title={round.title} sub={session.changed?editedLine(session,out.version,me?.id):versionLine(out)} at={session.changed?undefined:out.createdAt}
-  actions={allowed?<ArticleEditActions session={session} version={out.version} busy={busy} request={()=>setAsking(true)} fullScreenTo={fullScreen(tab||(w.delivery?.locales||[])[0]||'')} onVersions={showVersions}
+  actions={allowed?<ArticleEditActions session={session} version={out.version} busy={busy} request={()=>setAsking(true)} fullScreenTo={fullScreen(shownTab)} onVersions={showVersions}
    lead={round.nothing?<Button disabled={busy||session.readOnly} onClick={()=>void versioned('requestStageChanges',{comment:round.againComment})}><RotateCcw/>{round.again}</Button>:undefined}
    approve={targetGone?undefined:{label:round.approve||$t(simulated?'taskDetail.approveAndSimulatePublish':'taskDetail.approveAndPublish'),primary:!round.nothing,disabled:session.readOnly,run:()=>void versioned('approveStage',{})}}
-   info={round.toCms?<InfoTip label={$t('taskDetail.aboutPublishing')}>{$t('articleTask.pushDraftHint')}</InfoTip>:undefined}/>:undefined}>
-  {targetGone&&<p role='alert' className='text-sm text-destructive'>{$t('articles.targetMissing')}</p>}
-  {round.nothing&&<p className={text.muted}>{round.hint}</p>}
-  <PrimaryLanguage data={data} busy={busy} allowed={allowed} onChange={l=>void changePrimary(l)}/>
-  <LastFeedback w={w} stage={stage} out={out}/>
-  {/* Whoever may not review reads it as before, its preview and its changes. */}
-  <ArticleReview key={out.id} data={data} article={a} {...agentNotes(out)} tab={tab} onTab={setTab} readerTo={(lang,view)=>`article?lang=${encodeURIComponent(lang)}&view=${view}`}
-   body={allowed?<ArticleEditFields data={data} article={a} session={session} tab={tab} onTab={setTab} id={submit.id} errors={submit.errors} fullScreenTo={fullScreen}/>:undefined}/>
-  {asking&&<RequestChangesBox session={session} nextVersion={nextVersion(versions,out)} busy={busy} onCancel={()=>setAsking(false)}
-   onSend={async(comment,files)=>{const d=await versioned('requestStageChanges',{comment,...files});if(d)setAsking(false);return Boolean(d);}}/>}
+   info={round.toCms||old?info:undefined}/>:undefined}>
+  {body}
  </StageCard>;
 }
 function CurrentCard({data,update,busy,list,members}:{data:Data;update:Update;busy:boolean;list?:PlaybookList;members:Member[]}){
@@ -537,7 +591,7 @@ function CurrentCard({data,update,busy,list,members}:{data:Data;update:Update;bu
   const by=versionLine(out);
   // An article to publish to a target, reviewed by editing it (task-detail/article-edit.tsx). It has no release note to
   // write: no target receives one, and the task's record keeps the Agent's summary (2026-10-24).
-  if(out.article&&articleEdit)return <ArticleReviewCard data={data} stage={stage} out={out} article={out.article} session={articleEdit} act={act} busy={busy}/>;
+  if(out.article&&articleEdit)return <ArticleReviewCard data={data} stage={stage} out={out} article={out.article} session={articleEdit} act={act} busy={busy} members={members}/>;
   if(out.article)return <StageCard title={displayStageName(stage)} sub={by} at={out.createdAt}><ArticleReview key={out.id} data={data} article={out.article} {...agentNotes(out)} readerTo={(lang,view)=>`article?lang=${encodeURIComponent(lang)}&view=${view}`}/></StageCard>;
   const missing=Boolean(pr?.outOfScope?.length&&!scopeOk);
   return <StageCard title={(pr||data.task.evidence?.simulated)?$t('taskDetail.pageChangeReady'):$t('taskDetail.madeChangeYourselfAfterConfirm')} sub={by} at={out.createdAt}
@@ -554,11 +608,11 @@ function CurrentCard({data,update,busy,list,members}:{data:Data;update:Update;bu
   // Article releases (article-release.tsx): saved in the target, exported, then the same page check as a PR.
   if(r.article){
    // Several targets: each has a row with its state; the title and the one action follow the aggregate.
-   const act2=allowed,rows=<TargetRows data={data} r={r}/>,sole=soleConflict(r);
-   if(r.state==='publishing')return <StageCard label={progress} spinning title={publishingTitle(data,r)} sub={$t('articleTask.publishingHint')}>{rows}</StageCard>;
-   if(r.state==='publish_failed')return <StageCard error title={$t('articleTask.publishFailed')} sub={failedSub(r)} actions={act2?<PendingButton disabled={busy} onClick={()=>act('retryPublish',{})}>{$t('articleTask.retry')}</PendingButton>:undefined}>{rows}{techLinkTo('result')}</StageCard>;
-   if(r.state==='publish_conflict')return <StageCard title={conflictHeading(data,r)} actions={act2&&canRebase(r)?<PendingButton disabled={busy} onClick={()=>act('rebaseArticle',{})}>{$t('articleTask.reviewAgain')}</PendingButton>:undefined}>{rows}{sole&&!r.also&&<ConflictBody data={data} r={sole}/>}</StageCard>;
-   if(r.state==='exporting')return <StageCard label={progress} title={$t('articleTask.exporting',{0:exportingNames(data,r)})} sub={$t('articleTask.exportingHint')} actions={act2?<Button variant='ghost' disabled={busy} onClick={()=>void act('confirmLive',{})}>{$t('taskDetail.iConfirmLive')}</Button>:undefined}>{rows}<PageLinks pages={r.pages}/><DriftNotice data={data} r={r}/></StageCard>;
+   const act2=allowed,rows=<TargetRows data={data} r={r}/>,sole=soleConflict(r),published=<PublishedArticle data={data}/>;
+   if(r.state==='publishing')return <StageCard label={progress} spinning title={publishingTitle(data,r)} sub={$t('articleTask.publishingHint')}>{rows}{published}</StageCard>;
+   if(r.state==='publish_failed')return <StageCard error title={$t('articleTask.publishFailed')} sub={failedSub(r)} actions={act2?<PendingButton disabled={busy} onClick={()=>act('retryPublish',{})}>{$t('articleTask.retry')}</PendingButton>:undefined}>{rows}{techLinkTo('result')}{published}</StageCard>;
+   if(r.state==='publish_conflict')return <StageCard title={conflictHeading(data,r)} actions={act2&&canRebase(r)?<PendingButton disabled={busy} onClick={()=>act('rebaseArticle',{})}>{$t('articleTask.reviewAgain')}</PendingButton>:undefined}>{rows}{sole&&!r.also&&<ConflictBody data={data} r={sole}/>}{published}</StageCard>;
+   if(r.state==='exporting')return <StageCard label={progress} title={$t('articleTask.exporting',{0:exportingNames(data,r)})} sub={$t('articleTask.exportingHint')} actions={act2?<Button variant='ghost' disabled={busy} onClick={()=>void act('confirmLive',{})}>{$t('taskDetail.iConfirmLive')}</Button>:undefined}>{rows}<PageLinks pages={r.pages}/><DriftNotice data={data} r={r}/>{published}</StageCard>;
    if(r.state==='awaiting_cms'){
     // A new article waits in the CMS as a draft (2026-11-12) until a person publishes it there: seen by the half-hourly
     // check (article-flow.ts checkCms) or said with I've published it. A draft the CMS no longer has is pushed again.
@@ -567,9 +621,9 @@ function CurrentCard({data,update,busy,list,members}:{data:Data;update:Update;bu
     const openButton=open?<Button nativeButton={false} variant={primaryGone?'outline':'default'} render={<a href={open} target='_blank' rel='noreferrer'/>}>{$t('articleTask.openCms')}<ExternalLink/></Button>:null;
     const repush=act2&&gone.length?<PendingButton variant={primaryGone?'default':'outline'} disabled={busy} onClick={()=>act('repushDraft',{})}>{$t('articleTask.repushDraft')}</PendingButton>:null;
     return <StageCard title={$t(primaryGone?'articleTask.draftMissing':'articleTask.awaitingCms')} sub={primaryGone?$t('articleTask.draftMissingHint'):$t('articleTask.awaitingCmsHint',{0:last}).trim()}
-     actions={<>{primaryGone?<>{repush}{openButton}</>:<>{openButton}{repush}{act2&&<Button variant='ghost' disabled={busy} onClick={()=>void act('confirmLive',{})}>{$t('articleTask.iPublishedIt')}</Button>}</>}</>}><CmsRows data={data} r={r}/><DriftNotice data={data} r={r}/></StageCard>;
+     actions={<>{primaryGone?<>{repush}{openButton}</>:<>{openButton}{repush}{act2&&<Button variant='ghost' disabled={busy} onClick={()=>void act('confirmLive',{})}>{$t('articleTask.iPublishedIt')}</Button>}</>}</>}><CmsRows data={data} r={r}/><DriftNotice data={data} r={r}/>{published}</StageCard>;
    }
-   if(r.state==='export_late')return <StageCard title={$t('articleTask.exportLate')} sub={$t('articleTask.exportLateHint',{0:exportingNames(data,r)})} actions={act2?<><Button disabled={busy} onClick={()=>void act('confirmLive',{})}>{$t('taskDetail.iConfirmLive')}</Button><Button variant='outline' disabled={busy} onClick={()=>void act('waitLonger',{})}>{$t('common.waitAnother24Hours')}</Button></>:undefined}>{rows}<PageLinks pages={r.pages}/></StageCard>;
+   if(r.state==='export_late')return <StageCard title={$t('articleTask.exportLate')} sub={$t('articleTask.exportLateHint',{0:exportingNames(data,r)})} actions={act2?<><Button disabled={busy} onClick={()=>void act('confirmLive',{})}>{$t('taskDetail.iConfirmLive')}</Button><Button variant='outline' disabled={busy} onClick={()=>void act('waitLonger',{})}>{$t('common.waitAnother24Hours')}</Button></>:undefined}>{rows}<PageLinks pages={r.pages}/>{published}</StageCard>;
   }
   const manualMark=<Button variant="ghost" disabled={busy} onClick={()=>void act('markMerged',{})}>{$t('taskDetail.publishedManually')}</Button>;
   if(r.state==='merging')return <StageCard label={progress} spinning title={$t('taskDetail.publishing')} sub={queued&&!data.agent?.online?<>{$t('taskDetail.agentComputerOfflinePublish')} <Button variant="link" size="sm" className="h-auto font-normal p-0 align-baseline" onClick={()=>navigate('/agents')}>{$t('common.manageAgents')}</Button></>:$t('taskDetail.publishingHint')} actions={queued?manualMark:undefined}/>;
@@ -619,7 +673,13 @@ function CurrentCard({data,update,busy,list,members}:{data:Data;update:Update;bu
   // How often the step failed in a row, and for the same cause (failure-model.ts): after the same cause twice the card
   // says what to fix first and no longer suggests Try again (2026-10-24 user decision).
   const {failures,same}=failure?failureStreak(stageRuns,failure.group,data):{failures:0,same:0},repeated=same>=2&&Boolean(failure?.fix);
-  const retry=cur?.status!=='running'&&cur?.status!=='queued'&&canRun&&<Button variant={failure&&(NO_RETRY.has(failure.group)||repeated)?'outline':'default'} disabled={busy||(!hasTaskAgent(data)&&(agent?.options||[]).length!==1)} onClick={()=>void withUsableAgent(data,update,'retryStage',{stageKey:stage.key})}>{restart||stopped?$t('taskDetail.startStepAgain'):cur?$t('taskDetail.tryAgain'):$t('taskDetail.handOffAgent')}</Button>;
+  // The article step's latest version, edited on the card while the step runs, failed or stopped (2026-11-30). Languages
+  // filled in by hand go to review with Send for review, which leads once every language has text.
+  const reviewedHere=w.delivery?.kind==='article'&&!manual?reviewedArticle(data):null,artP=reviewedHere&&!reviewedHere.review?articleProgress(data,reviewedHere.article,articleEdit?.form):null;
+  const art=reviewedHere&&artP&&!reviewedHere.review?{out:reviewedHere.out,article:reviewedHere.article,p:artP,sendFirst:artP.started&&artP.others.length>0&&artP.others.every(l=>artP.translated.includes(l))&&!artP.writing.length}:null;
+  const retry=cur?.status!=='running'&&cur?.status!=='queued'&&canRun&&<Button variant={(failure&&(NO_RETRY.has(failure.group)||repeated))||art?.sendFirst?'outline':'default'} disabled={busy||(!hasTaskAgent(data)&&(agent?.options||[]).length!==1)} onClick={()=>void (async()=>{
+   // Try again works from the article as the card shows it: its edits are made a version first (2026-11-30).
+   if(art&&articleEdit?.changed&&!await articleEdit.version())return;await withUsableAgent(data,update,'retryStage',{stageKey:stage.key});})()}>{restart||stopped?$t('taskDetail.startStepAgain'):cur?$t('taskDetail.tryAgain'):$t('taskDetail.handOffAgent')}</Button>;
   // Every Agent on the computer meets a shared failure alike, so switching is not offered (2026-10-24 user decision).
   const switchAgent=(stopped||(failure&&failure.group!=='restart'&&!failure.shared))&&(agent?.options||[]).length>1&&<Button variant="outline" disabled={busy} onClick={pickAgent}>{$t('taskDetail.switchAgent')}</Button>;
   const actions=!manual?<>
@@ -645,6 +705,24 @@ function CurrentCard({data,update,busy,list,members}:{data:Data;update:Update;bu
   // or updating in place the ones the article has (2026-10-28).
   const plan=otherLanguages(data),translating=w.delivery?.translateFrom&&!w.release?plan.write:[],names=(l:string[])=>joinNames(l.map(x=>localeName(x,getCurrentLocale()))),from=localeName(plan.primary,getCurrentLocale());
   const working=!translating.length?$t('taskDetail.agentWorking',{0:stage.name}):!plan.update.length?$t('articleTask.translating',{0:names(translating)}):plan.translate.length?$t('articleTask.updatingAndTranslating',{0:from,1:names(plan.update),2:names(plan.translate)}):$t('articleTask.updating',{0:from,1:names(plan.update)});
+  // The article card on the article step (2026-11-30, T-98): from the first version on, the article stays whatever the
+  // run is doing; its first line says what that is, and a failure no longer takes the article's place.
+  if(art&&articleEdit){
+   const writes=cur?.writes||[],translation=art.p.started&&!writes.includes(art.p.primary)&&w.delivery?.rewrite!=='primary';
+   const doing=!translation&&(w.delivery?.locales||[]).length>1?$t('articleCard.revising',{0:localeName(art.p.primary,getCurrentLocale())}):working;
+   const send={primary:art.sendFirst};
+   let head:StepHead;
+   if(restart&&!isActive)head={title:displayStageName(stage),sub:$t(restart==='withdrawn'?'taskDetail.restartWithdrawn':'taskDetail.restartStopped'),actions,send};
+   else if(cur?.status==='queued')head={label:progress,title:doing,sub:agent?.online?$t('taskDetail.handedOffAgentStartingNow'):<>{$t('taskDetail.agentComputerOffline')} <Button variant="link" size="sm" className="h-auto font-normal p-0 align-baseline" onClick={()=>navigate('/agents')}>{$t('common.manageAgents')}</Button></>,actions,notes:restarted};
+   else if(cur?.status==='running')head={label:progress,spinning:true,title:<>{doing}{cur.cancelRequested?$t('taskDetail.stoppingAside'):''}</>,sub:$t('taskDetail.agentWorkingFor',{0:since(cur.createdAt)}),actions,notes:restarted};
+   else if(stopped){const e=[...(w.history||[])].reverse().find(x=>x.action==='cancelRun'&&x.runId===cur.id),self=Boolean(me?.id&&e?.actor===me.id),who=self?me?.name||$t('common.you'):(e?.actor&&members.find(m=>m.id===e.actor)?.name)||$t('common.member');
+    head={title:<><Square aria-hidden="true" className="size-4 shrink-0 text-muted-foreground"/>{self?$t('taskDetail.stoppedTitle'):$t('taskDetail.stoppedByTitle',{0:who})}</>,sub:$t('taskDetail.stoppedBody',{0:who,1:when(e?.at||cur.endedAt||cur.createdAt),2:displayStageName(stage)}),actions,send};}
+   else if(failure){const {why,next,fix,group}=failure,streak=repeated?$t('taskDetail.failureRepeated',{0:same}):failures>=2?$t('taskDetail.failureStreak',{0:failures}):'';
+    head={error:true,title:translation?$t('articleCard.translateFailed'):$t('taskDetail.agentDidNotFinish'),sub:<>{sentences(why,group==='toolLogin'&&agent?.online&&$t('taskDetail.failureOnlineMeans'))}{streak?<span className="text-muted-foreground"> · {streak}</span>:null}</>,
+     notes:<div className="flex flex-col items-start gap-1"><p className={text.muted}>{sentences(repeated?$t('taskDetail.failureRepeatedNext',{0:fix}):next,failure.shared&&$t('taskDetail.failureSharedComputer'),translation&&$t('articleCard.translationFailedNote',{0:localeName(art.p.primary,getCurrentLocale()),1:languageNames(art.p.others)}))}</p>{techLink}</div>,actions,send};}
+   else head={title:displayStageName(stage),sub:$t('taskDetail.stepDoneAgent',{0:stage.instruction}),actions,send};
+   return <ArticleReviewCard data={data} stage={stage} out={art.out} article={art.article} session={articleEdit} act={act} busy={busy} members={members} step={head}/>;
+  }
   if(restart&&!isActive&&!manual)return <StageCard title={displayStageName(stage)} sub={$t(restart==='withdrawn'?'taskDetail.restartWithdrawn':'taskDetail.restartStopped')} actions={actions}>{body}</StageCard>;
   if(cur?.status==='queued')return <StageCard label={progress} title={working} sub={agent?.online?$t('taskDetail.handedOffAgentStartingNow'):<>{$t('taskDetail.agentComputerOffline')} <Button variant="link" size="sm" className="h-auto font-normal p-0 align-baseline" onClick={()=>navigate('/agents')}>{$t('common.manageAgents')}</Button></>} actions={actions}>{restarted}{body}</StageCard>;
   if(cur?.status==='running')return <StageCard label={progress} spinning title={<>{working}{cur.cancelRequested?$t('taskDetail.stoppingAside'):''}</>} sub={$t('taskDetail.agentWorkingFor',{0:since(cur.createdAt)})} actions={actions}>{restarted}{body}</StageCard>;
@@ -689,6 +767,13 @@ function ClosedCard({data,update,busy}:{data:Data;update:Update;busy:boolean}){
  return <StageCard label={$t('common.status')} title={$t('taskDetail.closedValue',{0:closedWhen(w)})} sub={sentences(at&&$t('taskDetail.closedValueMessage',{0:when(at)}),reopenHint(w,data.runs))}
   actions={allowed&&canReopen(w)?<Button variant="outline" disabled={busy} onClick={()=>void update('unarchiveTask')}><ArchiveRestore/>{$t('common.reopen')}</Button>:undefined}>{prLine&&<p className={text.body}>{prLine}</p>}</StageCard>;
 }
+// After the push to the CMS the article stays on the card, read-only (2026-11-30): the CMS has it now, and it is
+// changed there (2026-11-12). The version published, in every language, as the review read it.
+function PublishedArticle({data}:{data:Data}){
+ const w=data.work,id=w.release?.article?.artifactId,v=id?[...(data.artifacts||[]),...w.results.filter(Boolean) as Artifact[]].find(a=>a.id===id):undefined;
+ if(!v?.article)return null;
+ return <div className="flex flex-col gap-3 border-t pt-3"><CardHint>{$t('articleCard.publishedReadOnly')}</CardHint><ArticleReview data={data} article={v.article} notes='' summary='' settled/></div>;
+}
 // After the task: the effect once a change is live, otherwise the accepted result itself.
 // How going live was known: the page check saw the change, the check saw the draft published in the CMS (2026-11-12),
 // or a person said so.
@@ -713,6 +798,8 @@ function DoneCard({data,update,busy}:{data:Data;update:Update;busy:boolean}){
  if(r?.state==='live')return <StageCard label={done} title={$t('taskDetail.live')} sub={$t('taskDetail.liveSince',{0:when(r.liveAt),1:liveBy(w)})}
   actions={r.pr&&r.mergedAt&&canRevert&&(!w.revert||w.revert.state==='failed')?<><Button variant="outline" disabled={busy} onClick={async()=>{if(await confirmAction({title:() => ($t('taskDetail.undoChangeConfirm')),description:() => ($t('taskDetail.undoChangeDescription')),action:'taskDetail.revertChange'}))void update('revertRelease');}}><Undo2/>{$t('taskDetail.revertCurrentChange')}</Button>{adapt}</>:adapt||undefined}>
   {w.revert&&<p className={w.revert.state==='failed'?'text-sm text-destructive':text.body} role={w.revert.state==='failed'?'alert':undefined} data-revert={w.revert.state}>{w.revert.state==='opening'?$t('taskDetail.undoPreparing'):w.revert.state==='opened'?$t('taskDetail.undoPrepared'):$t('taskDetail.undoFailed',{0:w.revert.error||$t('errors.unknownReason')})}</p>}
+  {/* Once live the article stays one line with View article or View changes (2026-10-24), read-only like the CMS
+      push's card (2026-11-30). */}
   <LiveChange data={data} artifact={shipped}/>
   <TargetRows data={data} r={r}/>
   <DriftNotice data={data} r={r}/>
@@ -737,9 +824,9 @@ function DoneCard({data,update,busy}:{data:Data;update:Update;busy:boolean}){
 // activity's compares an article with the version before it, when there is one (`previous`, 2026-11-04), and the live
 // card leads with the publish record instead of the Agent's summary for the reviewer (2026-11-04, T-33: it ended with
 // "awaiting human review").
-function VersionChange({data,artifact,previous,record}:{data:Data;artifact:Artifact;previous?:Artifact;record?:string}){
+function VersionChange({data,artifact,previous,record,tab,onTab}:{data:Data;artifact:Artifact;previous?:Artifact;record?:string;tab?:string;onTab?:(locale:string)=>void}){
  if(artifact.pr)return <PageChange pr={artifact.pr} content={artifact.content}/>;
- if(artifact.article){const vs=previous?.article?againstPrevious(data,artifact.article,previous.article):undefined;return <ArticleReview data={data} article={vs?.article||artifact.article} against={vs?.against} {...(record===undefined?agentNotes(artifact):{notes:'',summary:record})} settled/>;}
+ if(artifact.article){const vs=previous?.article?againstPrevious(data,artifact.article,previous.article):undefined;return <ArticleReview data={data} article={vs?.article||artifact.article} against={vs?.against} {...(record===undefined?agentNotes(artifact):{notes:'',summary:record})} settled tab={tab} onTab={onTab}/>;}
  return null;
 }
 // What the Agent said about an article version, its summary and notes, for the review card and the version reader alike.
@@ -747,18 +834,28 @@ function VersionChange({data,artifact,previous,record}:{data:Data;artifact:Artif
 // replaced (2026-11-04, T-62: version 10, edited by hand, read under version 7's notes saying the text was restored
 // unchanged). A version restored from one of the Agent's has that version's own notes, which the restore copied.
 const agentNotes=(v:Artifact)=>writtenByHand(v)?{notes:'',summary:''}:{notes:v.content};
-// A version opened from Activity (2026-11-04, T-62): the Agent's versions, the ones edited by hand and the restored ones
-// alike, compared with the version before. While the article waits for review, an earlier version of the same round can
-// be restored as a new one (shared/article-versions.ts), by whoever may use Edit directly; nothing runs and nothing is
-// deleted. The reader closes either way, so the new version, or why it could not be made, shows on the page. Notes show
-// as on the review card (agentNotes).
-function VersionReader({data,artifact,versions,who,title,update,busy,onClose}:{data:Data;artifact:Artifact;versions:Artifact[];who:string;title:string;update:Update;busy:boolean;onClose:()=>void}){
- const w=data.work,{allowed}=useContext(TaskAccess),index=w.stageIndex||0,stage=w.flow?.stages[index],current=w.results[index-1],at=when(artifact.createdAt);
+// A version opened from Activity (2026-11-04, T-62), a language's versions or a done step (2026-11-30): the Agent's
+// versions, the ones edited by hand and the restored ones alike, compared with the version before. The language shown
+// can be restored as the current one (shared/article-versions.ts `languageRestoreProblem`) by whoever may edit the
+// article, while no Agent writes that language and the article is not yet in the CMS; nothing runs and nothing is
+// deleted. A version that cannot be restored says why. The reader closes either way, so the new version, or why it
+// could not be made, shows on the page. Notes show as on the review card (agentNotes).
+function VersionReader({data,artifact,locale,versions,who,title,update,busy,onClose}:{data:Data;artifact:Artifact;locale?:string;versions:Artifact[];who:string;title:string;update:Update;busy:boolean;onClose:()=>void}){
+ const {allowed}=useContext(TaskAccess),session=useArticleEdit(),at=when(artifact.createdAt);
  const meta=artifact.createdBy==='agent'?at:`${artifact.restoredFrom?$t('taskDetail.restoredFromBy',{0:who,1:artifact.restoredFrom.version}):$t('taskDetail.editedByHandBy',{0:who})} · ${at}`;
- const open=allowed&&w.stage!=='done'&&!w.cancelledAt&&!w.archivedAt&&stage?.kind==='review'&&current&&!current.rejectedAt&&restorable(w.history||[],current,artifact)?{stage,current}:undefined;
- const footer=open&&<><p className={cn(text.muted,'flex-1')}>{$t('taskDetail.restoreVersionNote',{0:nextVersion(versions,open.current),1:artifact.version,2:open.current.version})}</p>
-  <PendingButton disabled={busy} onClick={async()=>{await update('restoreArticleVersion',{stageKey:open.stage.key,artifactId:artifact.id,currentId:open.current.id});onClose();}}>{$t('taskDetail.restoreThisVersion')}</PendingButton></>;
- return <DocReader open onClose={onClose} title={title} meta={meta} content={artifact.pr||artifact.article?'':artifact.content} footer={footer||undefined}><VersionChange data={data} artifact={artifact} previous={artifact.article?previousVersion(versions,artifact):undefined}/></DocReader>;
+ const previous=artifact.article?previousVersion(versions,artifact):undefined,vs=artifact.article&&previous?.article?againstPrevious(data,artifact.article,previous.article):undefined;
+ const languages=artifact.article?articleLanguages(data,vs?.article||artifact.article,vs?.against):null;
+ const [tab,setTab]=useState(locale||''),shown=languages?(tab&&languages.locales.includes(tab)?tab:languages.first):'';
+ const reviewed=artifact.article&&allowed?reviewedArticle(data):null,current=reviewed?.out;
+ const problem=current&&shown?languageRestoreProblem(current,artifact,shown,writingLocales(data)):'missing';
+ const chosen=current&&shown&&!problem?versionText(data,artifact,shown):null,now=current&&shown?versionText(data,current,shown):null;
+ const differs=Boolean(chosen&&now&&Object.values(chosen).some(Boolean)&&(['title','description','body'] as const).some(f=>chosen[f]!==now[f]));
+ const name=shown?languageName(shown):'';
+ const why=current&&artifact.id!==current.id?restoreReason(problem,shown)||(chosen&&!differs?$t(Object.values(chosen).some(Boolean)?'articleCard.sameAsCurrent':'articleCard.noLanguage',{0:name}):''):'';
+ const footer=current&&reviewed&&session&&artifact.id!==current.id?(differs?<><p className={cn(text.muted,'flex-1')}>{$t('articleCard.restoreDescription',{0:name,1:artifact.version,2:nextVersion(versions,current),3:current.version})}</p>
+  <PendingButton disabled={busy||Boolean(session.holder)} onClick={async()=>{const v=await session.version();if(v)await update('restoreArticleVersion',{stageKey:reviewed.stage.key,artifactId:artifact.id,currentId:v.artifactId,locale:shown,revision:v.revision});onClose();}}>{$t('articleCard.restoreLanguage',{0:name})}</PendingButton></>
+  :why?<p className={cn(text.muted,'flex-1')}>{why}</p>:null):null;
+ return <DocReader open onClose={onClose} title={title} meta={meta} content={artifact.pr||artifact.article?'':artifact.content} footer={footer||undefined}><VersionChange data={data} artifact={artifact} previous={previous} tab={shown} onTab={setTab}/></DocReader>;
 }
 // Once live, the card names what changed in one line; the change itself opens on demand.
 function LiveChange({data,artifact}:{data:Data;artifact?:Artifact}){
@@ -792,7 +889,7 @@ function EffectRow({r,observeFrom}:{r:EffectResult;observeFrom?:string}){
 // Activity's line for an article's changes not made a version yet (unversionedEdits), placed among the events by when
 // they were last saved; its View brings the review card, where they are, into view.
 const UNVERSIONED='unversionedEdits',ARTICLE_REVIEW_ID='nr-article-review';
-const eventIcons:Record<string,ReactNode>={articleDrafted:<Upload/>,articleCmsLive:<Check/>,articleCmsPublished:<Check/>,articleDraftMissing:<AlertCircle/>,repushDraft:<RotateCcw/>,merged:<GitMerge/>,live:<Globe/>,notSeen:<AlertCircle/>,retryMerge:<RotateCcw/>,markMerged:<GitMerge/>,confirmLive:<Globe/>,waitLonger:<RotateCcw/>,startTask:<CirclePlay/>,runSucceeded:<FileText/>,approveStage:<Check/>,editStageOutput:<Pencil/>,editArticleDraft:<Pencil/>,restoreArticleVersion:<History/>,[UNVERSIONED]:<Pencil/>,recordManual:<Pencil/>,retryStage:<RotateCcw/>,confirmPublish:<Rocket/>,linkContent:<Link2/>,linkPage:<Link2/>,setAgent:<Bot/>,setOwner:<UserRound/>,setCollaborators:<Users/>,handoff:<ArrowRightLeft/>,moveWork:<Move/>,selectPlaybook:<BookOpen/>,revertRelease:<Undo2/>,snoozeTask:<Clock/>,snoozeChanged:<Clock/>,unsnoozeTask:<Clock/>,snoozeEnded:<Clock/>,snoozeDue:<Clock/>,restartWithPlaybook:<ArrowRightLeft/>,cancelRun:<Square/>,cancelTask:<Archive/>,archiveTask:<Archive/>,unarchiveTask:<ArchiveRestore/>,effect:<ChartLine/>};
+const eventIcons:Record<string,ReactNode>={articleDrafted:<Upload/>,articleCmsLive:<Check/>,articleCmsPublished:<Check/>,articleDraftMissing:<AlertCircle/>,repushDraft:<RotateCcw/>,merged:<GitMerge/>,live:<Globe/>,notSeen:<AlertCircle/>,retryMerge:<RotateCcw/>,markMerged:<GitMerge/>,confirmLive:<Globe/>,waitLonger:<RotateCcw/>,startTask:<CirclePlay/>,runSucceeded:<FileText/>,approveStage:<Check/>,editStageOutput:<Pencil/>,editArticleDraft:<Pencil/>,restoreArticleVersion:<History/>,updateTranslations:<Languages/>,[UNVERSIONED]:<Pencil/>,recordManual:<Pencil/>,retryStage:<RotateCcw/>,confirmPublish:<Rocket/>,linkContent:<Link2/>,linkPage:<Link2/>,setAgent:<Bot/>,setOwner:<UserRound/>,setCollaborators:<Users/>,handoff:<ArrowRightLeft/>,moveWork:<Move/>,selectPlaybook:<BookOpen/>,revertRelease:<Undo2/>,snoozeTask:<Clock/>,snoozeChanged:<Clock/>,unsnoozeTask:<Clock/>,snoozeEnded:<Clock/>,snoozeDue:<Clock/>,restartWithPlaybook:<ArrowRightLeft/>,cancelRun:<Square/>,cancelTask:<Archive/>,archiveTask:<Archive/>,unarchiveTask:<ArchiveRestore/>,effect:<ChartLine/>};
 const RECENT=8;
 // The events that made a version, each opened from its line.
 const VERSION_EVENTS=['runSucceeded','editArticleDraft','restoreArticleVersion'];
@@ -805,7 +902,7 @@ const getPlainEvents=():Record<string,string>=>({merged:$t('taskDetail.eventPubl
 // under review are asked for too.
 function ActivityCard({data,update,busy,members,membersLoaded,error,onFailed}:{data:Data;update:Update;busy:boolean;members:Member[];membersLoaded:boolean;error:string;onFailed:()=>void}){
  const [message,setMessage,clearMessage]=useTaskDraft('comment',''),w=data.work,stages=w.flow?.stages||[],done=w.stage==='done',closed=Boolean(w.cancelledAt||w.archivedAt);
- const [all,setAll]=useState(false),[view,setView]=useState<Artifact>(),{versionsAsk}=useContext(TaskActions),articleEdit=useArticleEdit(),{me}=useMe(),cardRef=useRef<HTMLElement>(null);
+ const [all,setAll]=useState(false),{versionsAsk,viewing,openVersion}=useContext(TaskActions),view=viewing?.artifact,articleEdit=useArticleEdit(),{me}=useMe(),cardRef=useRef<HTMLElement>(null);
  // View all versions, from the article card's menu: every line shown, and the card brought into view.
  useEffect(()=>{if(!versionsAsk)return;setAll(true);cardRef.current?.scrollIntoView?.({block:'start',behavior:'smooth'});},[versionsAsk]);
  const executor=getStageExecutor().agent;
@@ -846,11 +943,13 @@ function ActivityCard({data,update,busy,members,membersLoaded,error,onFailed}:{d
    if(e.action==='comment'||e.action==='requestStageChanges')return <li key={`${e.at}:${e.action}:${e.comment}`} className="flex items-start gap-2">{pending?null:<ActorAvatar type="user" name={who} size="xs"/>}<div className="flex min-w-0 flex-1 flex-col gap-0.5"><p className={cn(text.body,'flex flex-wrap items-center gap-x-2 gap-y-1')}><span data-actor="">{name}</span>{e.action==='requestStageChanges'&&<Tag tone="violet">{$t('taskDetail.requestChanges')}</Tag>}<time className="ml-auto text-muted-foreground">{when(e.at)}</time></p><p className={cn(text.body,'break-words whitespace-pre-wrap')}>{e.comment}</p>{e.images&&<MessageImages images={e.images}/>}{e.documents&&<MessageDocuments documents={e.documents}/>}</div></li>;
    const artifact=VERSION_EVENTS.includes(e.action)&&e.artifactId?artifacts.get(e.artifactId):undefined;
    const unversioned=e.action===UNVERSIONED?edits:null,mine=Boolean(unversioned&&me?.id&&unversioned.savedBy===me.id);
-   const line=unversioned?unversionedLine(unversioned,mine):!artifact?plain[e.action]||t!.text:e.action==='editArticleDraft'?editsLine($t('taskDetail.editedArticleVersion',{0:artifact.version}),artifact.edits):e.action==='restoreArticleVersion'?(artifact.restoredFrom?$t('taskDetail.restoredArticleVersion',{0:artifact.restoredFrom.version,1:artifact.version}):t!.text):$t('taskDetail.deliveredVersion',{0:artifact.version,1:stepOf(artifact)});
-   const actor=unversioned?(mine?$t('common.you'):people.get(unversioned.savedBy)||unversioned.savedByName):e.action==='runSucceeded'?executor:name,open=unversioned?showArticle:artifact?()=>setView(artifact):undefined;
+   // Since 2026-11-30 a version a person made names the languages it changed, and one sent for review says so.
+   const langs=e.locales?.length?languageNames(e.locales):'';
+   const line=unversioned?unversionedLine(unversioned,mine):!artifact?plain[e.action]||t!.text:e.action==='editArticleDraft'?(e.submitted?(langs?$t('articleCard.eventFilledIn',{0:langs,1:artifact.version}):$t('articleCard.eventSubmitted',{0:artifact.version})):editsLine(langs?$t('articleCard.eventEditedLanguages',{0:langs,1:artifact.version}):$t('taskDetail.editedArticleVersion',{0:artifact.version}),artifact.edits)):e.action==='restoreArticleVersion'?(artifact.restoredFrom?.locale?$t('articleCard.eventRestoredLanguage',{0:languageName(artifact.restoredFrom.locale),1:artifact.restoredFrom.version,2:artifact.version}):artifact.restoredFrom?$t('taskDetail.restoredArticleVersion',{0:artifact.restoredFrom.version,1:artifact.version}):t!.text):$t('taskDetail.deliveredVersion',{0:artifact.version,1:stepOf(artifact)});
+   const actor=unversioned?(mine?$t('common.you'):people.get(unversioned.savedBy)||unversioned.savedByName):e.action==='runSucceeded'?executor:name,open=unversioned?showArticle:artifact?()=>openVersion({artifact,locale:artifact.restoredFrom?.locale||e.locales?.[0]}):undefined;
    return <li key={`${e.at}:${e.action}:${e.runId||''}:${i}`} className={cn(text.muted,'flex items-start gap-2')}><span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center [&_svg]:size-3.5">{eventIcons[e.action]||<Play/>}</span><p className="min-w-0 flex-1 break-words"><span data-actor="" className="text-foreground">{actor}</span>{getCurrentLocale()==='ru-RU'?' — ':' '}{line}{open&&<> <Button variant="link" size="sm" className="h-auto font-normal p-0 align-baseline" onClick={open}>{$t('common.view')}</Button></>}</p><time className="shrink-0">{when(e.at)}</time></li>;})}
    {!rows.length&&<li className={text.muted}>{$t('taskDetail.noActivityYet')}</li>}</ol>
-  {view&&<VersionReader data={data} artifact={view} versions={[...artifacts.values()]} who={people.get(view.createdBy)||$t('common.member')} title={`${stepOf(view)} · ${$t('taskDetail.versionNumber',{0:view.version})}`} update={update} busy={busy} onClose={()=>setView(undefined)}/>}
+  {view&&<VersionReader key={`${view.id}:${viewing?.locale||''}`} data={data} artifact={view} locale={viewing?.locale} versions={[...artifacts.values()]} who={people.get(view.createdBy)||$t('common.member')} title={`${stepOf(view)} · ${$t('taskDetail.versionNumber',{0:view.version})}`} update={update} busy={busy} onClose={()=>openVersion(undefined)}/>}
   {/* The send button is disabled while the box is empty; the box itself stays as it is. */}
   {composer&&(writing?<InputGroup className='has-disabled:bg-transparent has-disabled:opacity-100 dark:has-disabled:bg-input/30' onDragOver={e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();}} onDrop={images.onDrop}>
    <InputGroupTextarea id='nr-composer' aria-label={$t('taskDetail.noteExecutor')} rows={1} className='max-h-60 min-h-8 px-2.5 pt-2' value={message} disabled={busy} placeholder={hint} onChange={e=>{setMessage(e.target.value);}} onPaste={images.onPaste}/>

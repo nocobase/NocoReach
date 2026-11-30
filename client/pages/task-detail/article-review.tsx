@@ -215,15 +215,20 @@ function ConflictList({
   );
 }
 
-/** The article's languages as tabs, by name only (2026-10-24 user request: no change counts). */
+/**
+ * The article's languages as tabs, by name only (2026-10-24 user request: no change counts); since 2026-11-30 each
+ * with its state where it has one (Approved, Translating, Not translated; article-card.tsx `LanguageStateTag`).
+ */
 export function LanguageTabs({
   locales,
   tab,
   onTab,
+  tags,
 }: {
   locales: string[];
   tab: string;
   onTab: (locale: string) => void;
+  tags?: Record<string, ReactNode>;
 }) {
   return (
     <div
@@ -241,6 +246,7 @@ export function LanguageTabs({
           onClick={() => onTab(l)}
         >
           {localeName(l, getCurrentLocale())}
+          {tags?.[l]}
         </button>
       ))}
     </div>

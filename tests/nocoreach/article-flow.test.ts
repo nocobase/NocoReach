@@ -3302,7 +3302,9 @@ test('the primary stays editable while the other languages are translated; the t
     artifactId: current(d).id,
     article: {
       slug: 'new-post',
-      locales: { en: { title: 'A new post', body: 'Edited while translating' } },
+      locales: {
+        en: { title: 'A new post', body: 'Edited while translating' },
+      },
     },
   });
   expect(d.work.history.at(-1)).toMatchObject({
@@ -3437,7 +3439,7 @@ test('Update translations for the changes edits only what the primary changed si
   );
 });
 
-test('a translation that failed is filled in by hand and goes to review and publishing like the Agent\'s', async () => {
+test("a translation that failed is filled in by hand and goes to review and publishing like the Agent's", async () => {
   const f = await fixture();
   let { d, run } = await translating(f);
   await finish(f, {
@@ -3486,6 +3488,44 @@ test('a translation that failed is filled in by hand and goes to review and publ
   });
 });
 
+test('a version saved on a failed step goes to review as it is', async () => {
+  const f = await fixture();
+  let { d, run } = await translating(f);
+  await finish(f, {
+    taskId: '1',
+    runId: run.id,
+    ok: false,
+    error: 'agent_failed',
+    message: 'stuck',
+  });
+  d = await f.view();
+  d = await f.command('editArticleDraft', {
+    stageKey: step(d).key,
+    artifactId: current(d).id,
+    article: {
+      slug: 'new-post',
+      locales: {
+        en: { title: 'A new post', body: 'Approved body' },
+        zh: { title: '手写的标题', body: '手写的正文' },
+      },
+    },
+  });
+  expect(step(d).kind).toBe('agent');
+  const saved = current(d);
+  d = await f.command('editArticleDraft', {
+    stageKey: step(d).key,
+    artifactId: saved.id,
+    submit: true,
+  });
+  expect(step(d).kind).toBe('review');
+  expect(d.work.results[d.work.stageIndex - 1].id).toBe(saved.id);
+  expect(d.work.history.at(-1)).toMatchObject({
+    action: 'editArticleDraft',
+    submitted: true,
+    artifactId: saved.id,
+  });
+});
+
 test('a change requested to the primary after the translation rewrites it alone; Try again translates the primary as it is', async () => {
   const f = await fixture();
   let { d, run } = await translating(f);
@@ -3530,7 +3570,12 @@ test('a change requested to the primary after the translation rewrites it alone;
   const g = await fixture();
   ({ d, run } = await translating(g));
   d = await g.command('cancelRun', { runId: run.id });
-  await finish(g, { taskId: '1', runId: run.id, ok: false, error: 'cancelled' });
+  await finish(g, {
+    taskId: '1',
+    runId: run.id,
+    ok: false,
+    error: 'cancelled',
+  });
   d = await g.view();
   d = await g.command('editArticleDraft', {
     stageKey: step(d).key,

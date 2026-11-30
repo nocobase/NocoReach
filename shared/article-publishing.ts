@@ -553,3 +553,23 @@ export const ARTICLE_TARGET_PRESETS: {
     pages: { en: 'https://www.example.com/blog/{slug}' },
   },
 };
+
+/**
+ * The flow step that writes an article task's article (2026-11-30): the Agent step before the review that precedes
+ * publishing, or -1. Its versions stay on the task page from the first one on (the article card), and a person can
+ * edit them while the step runs, failed or stopped; the server checks the same step (article-flow.ts `changing`).
+ */
+export function articleStepIndex(w: {
+  flow?: { stages: readonly { kind: string }[] } | null;
+  delivery?: { kind?: string } | null;
+}) {
+  const stages = w.flow?.stages || [];
+  const review = stages.findIndex(
+    (s, i) => s.kind === 'review' && stages[i + 1]?.kind === 'release',
+  );
+  return review > 0 &&
+    stages[review - 1]?.kind === 'agent' &&
+    w.delivery?.kind === 'article'
+    ? review - 1
+    : -1;
+}

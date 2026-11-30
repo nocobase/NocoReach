@@ -11,7 +11,7 @@ import {
   bodyBlocks,
   changedRuns,
   editPlaces,
-} from '../../server/nocoreach/articles/edit-places';
+} from '../../shared/article-edit-places';
 import {
   ARTICLE_REWRITE_SYSTEM,
   ArticleRewrites,
