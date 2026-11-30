@@ -7941,6 +7941,7 @@
   "articleCard.stateNotTranslated": "未翻訳",
   "articleCard.statePrimaryChanged": "{0}に変更あり",
   "articleCard.agentWritingHint": "エージェントが{0}を書いています。これはその前のバージョンです。編集するにはエージェントを停止してください。",
+  "articleCard.agentWritingEmptyHint": "エージェントが{0}を書いています。完了するとここに表示されます。",
   "articleCard.fillInHint": "自分で入力するか、他のツールの翻訳を貼り付けてください。エージェントの翻訳と同じくレビューに進みます。",
   "articleCard.translatingHint": "エージェントが{1}に翻訳している間も{0}の原稿は編集できます。その間の変更は、翻訳の完了後に「変更に合わせて翻訳を更新」で反映できます。",
   "articleCard.primaryChangedOne": "{0}の原稿は翻訳後に 1 か所変更されました（{2}）。{3}：変更前の原稿からの翻訳のままです。",

@@ -7943,6 +7943,7 @@
   "articleCard.stateNotTranslated": "번역 안 됨",
   "articleCard.statePrimaryChanged": "{0} 변경됨",
   "articleCard.agentWritingHint": "에이전트가 지금 {0}을(를) 작성하고 있습니다. 이것은 그 이전 버전입니다. 수정하려면 에이전트를 중지하세요.",
+  "articleCard.agentWritingEmptyHint": "에이전트가 지금 {0}을(를) 작성하고 있습니다. 완료되면 여기에 표시됩니다.",
   "articleCard.fillInHint": "직접 입력하거나 다른 도구의 번역을 붙여 넣으세요. 에이전트의 번역과 마찬가지로 검토를 거칩니다.",
   "articleCard.translatingHint": "에이전트가 {1}(으)로 번역하는 동안에도 {0} 원고를 수정할 수 있습니다. 그동안 수정한 내용은 번역이 끝난 뒤 \"변경 사항에 맞춰 번역 업데이트\"로 반영할 수 있습니다.",
   "articleCard.primaryChangedOne": "{0} 원고가 번역 후 1곳 변경되었습니다({2}). {3}: 아직 이전 버전에서 번역된 상태입니다.",

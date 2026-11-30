@@ -7941,6 +7941,7 @@
   "articleCard.stateNotTranslated": "Nicht übersetzt",
   "articleCard.statePrimaryChanged": "{0} geändert",
   "articleCard.agentWritingHint": "Der Agent schreibt gerade {0}; dies ist die Version davor. Halten Sie den Agent an, um sie zu bearbeiten.",
+  "articleCard.agentWritingEmptyHint": "Der Agent schreibt gerade {0}; der Text erscheint hier, sobald er fertig ist.",
   "articleCard.fillInHint": "Füllen Sie es selbst aus oder fügen Sie eine Übersetzung aus einem anderen Tool ein; sie wird wie die des Agents geprüft.",
   "articleCard.translatingHint": "Sie können den Entwurf in {0} weiter bearbeiten, während der Agent ihn in {1} übersetzt. Änderungen aus dieser Zeit lassen sich danach mit „Übersetzungen an Änderungen anpassen“ übernehmen.",
   "articleCard.primaryChangedOne": "Der Entwurf in {0} hat sich seit der Übersetzung an 1 Stelle geändert ({2}). {3}: noch aus der früheren Version übersetzt.",

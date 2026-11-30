@@ -7941,6 +7941,7 @@
   "articleCard.stateNotTranslated": "Não traduzido",
   "articleCard.statePrimaryChanged": "{0} alterado",
   "articleCard.agentWritingHint": "O agente está escrevendo {0}; esta é a versão anterior. Pare o agente para editá-la.",
+  "articleCard.agentWritingEmptyHint": "O agente está escrevendo {0}; o texto aparece aqui quando terminar.",
   "articleCard.fillInHint": "Preencha você mesmo ou cole uma tradução de outra ferramenta; ela vai para revisão como a do agente.",
   "articleCard.translatingHint": "Você ainda pode editar o rascunho em {0} enquanto o agente o traduz para {1}. As alterações feitas nesse meio-tempo podem ser aplicadas com \"Atualizar traduções com as alterações\" quando terminar.",
   "articleCard.primaryChangedOne": "O rascunho em {0} mudou em 1 ponto desde a tradução ({2}). {3}: ainda traduzido da versão anterior.",

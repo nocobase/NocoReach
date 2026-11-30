@@ -7941,6 +7941,7 @@
   "articleCard.stateNotTranslated": "Belum diterjemahkan",
   "articleCard.statePrimaryChanged": "{0} berubah",
   "articleCard.agentWritingHint": "Agen sedang menulis {0}; ini versi sebelumnya. Hentikan agen untuk mengeditnya.",
+  "articleCard.agentWritingEmptyHint": "Agen sedang menulis {0}; teksnya muncul di sini setelah selesai.",
   "articleCard.fillInHint": "Isi sendiri atau tempel terjemahan dari alat lain; terjemahan ini ditinjau seperti milik agen.",
   "articleCard.translatingHint": "Anda tetap bisa mengedit draf {0} selama agen menerjemahkannya ke {1}. Perubahan selama itu dapat diterapkan dengan \"Perbarui terjemahan sesuai perubahan\" setelah selesai.",
   "articleCard.primaryChangedOne": "Draf {0} berubah di 1 tempat sejak diterjemahkan ({2}). {3}: masih diterjemahkan dari versi sebelumnya.",

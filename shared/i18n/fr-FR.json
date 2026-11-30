@@ -7941,6 +7941,7 @@
   "articleCard.stateNotTranslated": "Non traduit",
   "articleCard.statePrimaryChanged": "{0} modifié",
   "articleCard.agentWritingHint": "L’agent rédige {0} en ce moment ; voici la version précédente. Arrêtez l’agent pour la modifier.",
+  "articleCard.agentWritingEmptyHint": "L’agent rédige {0} en ce moment ; le texte apparaîtra ici une fois terminé.",
   "articleCard.fillInHint": "Remplissez-la vous-même ou collez une traduction d’un autre outil ; elle passe en revue comme celle de l’agent.",
   "articleCard.translatingHint": "Vous pouvez toujours modifier le brouillon en {0} pendant que l’agent le traduit en {1}. Les modifications faites entre-temps pourront être reportées avec « Mettre à jour les traductions selon les modifications » une fois la traduction terminée.",
   "articleCard.primaryChangedOne": "Le brouillon en {0} a changé à 1 endroit depuis sa traduction ({2}). {3} : encore traduit de la version précédente.",

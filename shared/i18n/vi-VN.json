@@ -7941,6 +7941,7 @@
   "articleCard.stateNotTranslated": "Chưa dịch",
   "articleCard.statePrimaryChanged": "{0} đã thay đổi",
   "articleCard.agentWritingHint": "Tác nhân AI đang viết {0}; đây là phiên bản trước đó. Hãy dừng tác nhân AI để chỉnh sửa.",
+  "articleCard.agentWritingEmptyHint": "Tác nhân AI đang viết {0}; văn bản sẽ hiện ở đây khi xong.",
   "articleCard.fillInHint": "Hãy tự điền hoặc dán bản dịch từ công cụ khác; bản này được duyệt như bản của tác nhân AI.",
   "articleCard.translatingHint": "Bạn vẫn có thể sửa bản nháp {0} khi tác nhân AI đang dịch sang {1}. Những chỗ sửa trong lúc đó có thể áp dụng bằng \"Cập nhật bản dịch theo thay đổi\" khi dịch xong.",
   "articleCard.primaryChangedOne": "Bản nháp {0} đã thay đổi 1 chỗ kể từ khi dịch ({2}). {3}: vẫn được dịch từ phiên bản trước.",

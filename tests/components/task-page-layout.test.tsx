@@ -2106,6 +2106,94 @@ test('an article in two languages approves the primary to translate, and the car
   expect(steps()).toHaveTextContent('Agent 修改（英语）');
 });
 
+// 2026-11-30 (T-98): a translation that failed no longer takes the article's place. Each language says where it stands,
+// one is filled in by hand, and Send for review appears once every language has its text.
+test('a failed translation keeps the article to fill in by hand, and Send for review waits for every language', async () => {
+  const user = userEvent.setup();
+  const data = reviewArticle();
+  data.articleTargets = [
+    { ...data.articleTargets![0], locales: ['en', 'zh'] },
+  ] as TaskData['articleTargets'];
+  const approved = {
+    title: 'Top 12 Open Source No-Code AI Tools (2026)',
+    description: 'Updated for 2026 with star counts.',
+    body: 'Body',
+  };
+  data.work.delivery = {
+    kind: 'article',
+    targetId: 'cms',
+    articleId: '7',
+    sourceKey: 'base-1',
+    locales: ['en', 'zh'],
+    translateFrom: {
+      artifactId: 'artifact-1',
+      at: '2026-10-24T00:00:00Z',
+      text: approved,
+    },
+  };
+  data.work.stageIndex = 0;
+  data.runs = [
+    {
+      id: 'run-t',
+      status: 'failed',
+      planVersion: 0,
+      stepId: 'change',
+      mode: 'article',
+      createdAt: '2026-10-24T00:01:00Z',
+      error: 'agent_failed',
+      writes: ['zh'],
+    },
+  ] as TaskData['runs'];
+  action.mockImplementation((resource: string, command: string) =>
+    Promise.resolve(
+      command === 'advance'
+        ? data
+        : resource === 'nrPlaybooks'
+          ? { playbooks: [] }
+          : command === 'members'
+            ? [{ id: '1', name: 'Super Admin' }]
+            : [],
+    ),
+  );
+  mount(data);
+  expect(screen.getByText('Agent 没能完成翻译')).toBeVisible();
+  // The article stays, with each language's state on its tab.
+  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+    '英语已通过',
+    '中文未翻译',
+  ]);
+  expect(screen.queryByRole('button', { name: '提交审核' })).toBeNull();
+  await user.click(screen.getByRole('tab', { name: '中文未翻译' }));
+  expect(
+    screen.getByText(
+      '可以自己填写，或粘贴其他工具的译文；填完和 Agent 翻的一样走审核。',
+    ),
+  ).toBeVisible();
+  await user.type(
+    screen.getByRole('textbox', { name: '标题' }),
+    '自己译的标题',
+  );
+  // Filled in, the language has its text: the version goes to review as the Agent's would.
+  await user.click(await screen.findByRole('button', { name: '提交审核' }));
+  await waitFor(() =>
+    expect(
+      action.mock.calls
+        .filter(([, c]) => c === 'advance')
+        .map(([, , o]) => o.body),
+    ).toEqual([
+      expect.objectContaining({
+        command: 'editArticleDraft',
+        submit: true,
+        article: expect.objectContaining({
+          locales: expect.objectContaining({
+            zh: expect.objectContaining({ title: '自己译的标题' }),
+          }),
+        }),
+      }),
+    ]),
+  );
+});
+
 // 2026-10-28 (T-53): an existing article's other languages get the primary's changes in place, and a version that
 // changed none of them read "Translation done".
 function updatingArticle(round: 'primary' | 'writing' | 'updated' | 'none') {

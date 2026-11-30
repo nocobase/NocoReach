@@ -178,22 +178,26 @@ export function LanguageFoot({
 }) {
   const list = languageVersions(data, out, locale),
     name = languageName(locale);
+  // The language's own version, as its History lists it: the one it last changed in, not the article's latest.
+  const own = list.find((x) => x.current)?.v || out;
   const approved =
     locale === progress.primary && progress.approvedAt
       ? stepVersions(data, out).find((v) => v.id === progress.approvedFrom)
       : undefined;
   const at = progress.approvedAt ? formatDateTime(progress.approvedAt) : '';
   const line =
-    approved && approved.id !== out.id
+    approved &&
+    approved.id !== own.id &&
+    progress.states[locale] === 'editedAfterApproval'
       ? $t('articleCard.footApprovedEarlier', {
           0: name,
-          1: out.version,
+          1: own.version,
           2: approved.version,
           3: at,
         })
       : locale === progress.primary && at
-        ? $t('articleCard.footApproved', { 0: name, 1: out.version, 2: at })
-        : $t('articleCard.foot', { 0: name, 1: out.version });
+        ? $t('articleCard.footApproved', { 0: name, 1: own.version, 2: at })
+        : $t('articleCard.foot', { 0: name, 1: own.version });
   return (
     <div className='flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-2.5 text-xs text-muted-foreground'>
       <span>{line}</span>

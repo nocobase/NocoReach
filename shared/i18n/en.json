@@ -7941,6 +7941,7 @@
   "articleCard.stateNotTranslated": "Not translated",
   "articleCard.statePrimaryChanged": "{0} changed",
   "articleCard.agentWritingHint": "The Agent is writing {0} now; this is the version before it. Stop the Agent to edit it.",
+  "articleCard.agentWritingEmptyHint": "The Agent is writing {0} now; the text appears here when it is done.",
   "articleCard.fillInHint": "Fill it in yourself or paste a translation from another tool; it goes to review like the Agent's.",
   "articleCard.translatingHint": "You can still edit the {0} draft while the Agent translates it into {1}. Edits made meanwhile can be applied with Update translations for the changes once it is done.",
   "articleCard.primaryChangedOne": "The {0} draft changed in 1 place since it was translated ({2}). {3}: still translated from the earlier version.",

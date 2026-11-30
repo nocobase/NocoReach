@@ -7941,6 +7941,7 @@
   "articleCard.stateNotTranslated": "未翻译",
   "articleCard.statePrimaryChanged": "{0}稿有改动",
   "articleCard.agentWritingHint": "Agent 正在写{0}，这里是上一版。要改请先停下 Agent。",
+  "articleCard.agentWritingEmptyHint": "Agent 正在写{0}，写好后显示在这里。",
   "articleCard.fillInHint": "可以自己填写，或粘贴其他工具的译文；填完和 Agent 翻的一样走审核。",
   "articleCard.translatingHint": "Agent 翻译成{1}时也能直接改{0}稿。期间改的地方，翻译完成后用“按改动更新译文”更新到译文。",
   "articleCard.primaryChangedOne": "{0}稿在翻译后改过 1 处（{2}）。{3}还是按改动前翻译的。",

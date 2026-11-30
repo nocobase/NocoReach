@@ -86,10 +86,27 @@ export function articleProgress(
       ? ARTICLE_FIELDS.filter((f) => current[f] !== (since[f] || ''))
       : [];
   const translated = started ? others.filter((l) => hasText(now(l))) : [];
+  // The primary's own tag compares it with the version approved, which the translations need not have come from: a
+  // language first filled in by hand is written from the primary as it is then (article-flow.ts editArticleDraft).
+  const approvedVersion =
+    started && t?.artifactId
+      ? [...(data.artifacts || []), ...data.work.results].find(
+          (v) => v?.id === t.artifactId,
+        )
+      : undefined;
+  const approvedText =
+    approvedVersion && primary
+      ? versionText(data, approvedVersion, primary)
+      : since;
+  const edited = Boolean(
+    current &&
+    approvedText &&
+    ARTICLE_FIELDS.some((f) => current[f] !== (approvedText[f] || '')),
+  );
   const states: Record<string, LanguageState> = {};
   if (primary && writing.includes(primary)) states[primary] = 'agentWriting';
   else if (started)
-    states[primary] = changed.length ? 'editedAfterApproval' : 'approved';
+    states[primary] = edited ? 'editedAfterApproval' : 'approved';
   if (started)
     for (const l of others)
       if (writing.includes(l)) states[l] = 'translating';
@@ -292,6 +309,9 @@ export function tabHint(
   editable: boolean,
 ) {
   const state = progress.states[tab];
+  // A language with no text yet has no version before it to show, only that it comes.
+  if (state === 'translating' && !progress.translated.includes(tab))
+    return $t('articleCard.agentWritingEmptyHint', { 0: languageName(tab) });
   if (state === 'agentWriting' || state === 'translating')
     return $t('articleCard.agentWritingHint', { 0: languageName(tab) });
   if (state === 'notTranslated' && editable)

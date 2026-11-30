@@ -531,7 +531,9 @@ function ArticleReviewCard({data,stage,out,article:a,session,act,busy,members,st
  const foot=(l:string)=><LanguageFoot data={data} out={out} locale={l} progress={progress} who={who} onView={(v,locale)=>openVersion({artifact:v,locale})} onRestore={allowed&&!session.holder?restore:undefined}/>;
  // Approving without Update translations for the changes is allowed (2026-11-30): what it publishes is said beside it.
  const old=progress.changed.length>0&&progress.translated.length>0&&!step;
- const info=<>{round.toCms&&<InfoTip label={$t('taskDetail.aboutPublishing')}>{$t('articleTask.pushDraftHint')}</InfoTip>}{old&&<InfoTip label={$t('articleCard.aboutOldTranslations')}>{$t('articleCard.approveOldTranslations',{0:languageNames(progress.translated),1:localeName(primary,getCurrentLocale())})}</InfoTip>}</>;
+ const oldNote=old?$t('articleCard.approveOldTranslations',{0:languageNames(progress.translated),1:localeName(primary,getCurrentLocale())}):'';
+ // One ⓘ beside Approve, holding both notes when there are two.
+ const info=round.toCms?<InfoTip label={$t('taskDetail.aboutPublishing')}>{oldNote?<><span className="block">{oldNote}</span><span className="mt-1.5 block">{$t('articleTask.pushDraftHint')}</span></>:$t('articleTask.pushDraftHint')}</InfoTip>:oldNote?<InfoTip label={$t('articleCard.aboutOldTranslations')}>{oldNote}</InfoTip>:null;
  const body=<>
   {targetGone&&<p role='alert' className='text-sm text-destructive'>{$t('articles.targetMissing')}</p>}
   {!step&&round.nothing&&<p className={text.muted}>{round.hint}</p>}
@@ -545,8 +547,10 @@ function ArticleReviewCard({data,stage,out,article:a,session,act,busy,members,st
    onSend={async(comment,files)=>{const d=await versioned('requestStageChanges',{comment,locale:shownTab,...files});if(d)setAsking(false);return Boolean(d);}}/>}
  </>;
  if(step){
-  // Languages filled in by hand, or a version edited after the step failed, go to review as the Agent's would.
-  const send=step.send&&allowed&&idle&&(!out.rejectedAt||session.changed)?{label:$t('articleCard.sendForReview'),primary:step.send.primary,disabled:session.readOnly,run:()=>void submit.prepare({submit:true})}:undefined;
+  // Languages filled in by hand, or a version edited after the step failed, go to review as the Agent's would; once the
+  // other languages are being written, only when each has its text (the form's, so a language just pasted counts).
+  const filled=progress.others.every(l=>progress.translated.includes(l));
+  const send=step.send&&allowed&&idle&&(!out.rejectedAt||session.changed)&&(!progress.started||filled)?{label:$t('articleCard.sendForReview'),primary:step.send.primary||(progress.started&&!progress.writing.length),disabled:session.readOnly,run:()=>void submit.prepare({submit:true})}:undefined;
   return <StageCard id={ARTICLE_REVIEW_ID} title={step.title} sub={step.sub} label={step.label} spinning={step.spinning} error={step.error}
    actions={allowed?<ArticleEditActions session={session} version={out.version} busy={busy} fullScreenTo={fullScreen(shownTab)} onVersions={showVersions} lead={step.actions} approve={send}/>:step.actions}>{body}</StageCard>;
  }
@@ -772,7 +776,7 @@ function ClosedCard({data,update,busy}:{data:Data;update:Update;busy:boolean}){
 function PublishedArticle({data}:{data:Data}){
  const w=data.work,id=w.release?.article?.artifactId,v=id?[...(data.artifacts||[]),...w.results.filter(Boolean) as Artifact[]].find(a=>a.id===id):undefined;
  if(!v?.article)return null;
- return <div className="flex flex-col gap-3 border-t pt-3"><CardHint>{$t('articleCard.publishedReadOnly')}</CardHint><ArticleReview data={data} article={v.article} notes='' summary='' settled/></div>;
+ return <div className="flex flex-col gap-3 border-t pt-3"><CardHint>{$t('articleCard.publishedReadOnly')}</CardHint><ArticleReview data={data} article={v.article} notes='' summary='' settled tags={false}/></div>;
 }
 // After the task: the effect once a change is live, otherwise the accepted result itself.
 // How going live was known: the page check saw the change, the check saw the draft published in the CMS (2026-11-12),

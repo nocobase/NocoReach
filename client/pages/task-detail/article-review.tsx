@@ -481,6 +481,7 @@ export function ArticleReview({
   notes,
   summary = a.draft.summary,
   settled = false,
+  tags = true,
   against,
   readerTo,
   tab: asked,
@@ -494,6 +495,8 @@ export function ArticleReview({
   summary?: string;
   /** Looking back at a delivered version rather than reviewing it: what review settled (conflicts, adoption) is left out. */
   settled?: boolean;
+  /** The target, kind and address above the languages; left out where the card above already says them. */
+  tags?: boolean;
   /** The version before, which Changes compares with instead of the article it was written from (againstPrevious). */
   against?: ArticleContent;
   /** Where Read full screen opens the language and view being shown; left out where there is no reading page. */
@@ -519,7 +522,7 @@ export function ArticleReview({
   return (
     <div className='flex flex-col gap-4'>
       <AgentNotes summary={summary} notes={notes} />
-      <PrimaryTags target={target} a={a} base={base} />
+      {tags && <PrimaryTags target={target} a={a} base={base} />}
       {!settled && !a.changes.length && a.carried?.length ? (
         <p className='text-sm text-muted-foreground'>
           {$t('articleTask.alreadyPublished', {
