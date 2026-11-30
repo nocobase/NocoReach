@@ -3241,8 +3241,9 @@ test('restoring is refused to others than the owner, for a stale view, the curre
   ).rejects.toMatchObject({ status: 409 });
 });
 
-test('restoring stays within the round under review: the primary versions are not restored while the translation is', async () => {
-  const f = await fixture();
+// 2026-11-30 (T-98): the primary approved by mistake could neither be edited nor brought back once the translation
+// started, and the failed translation left nothing to fill in. Results stay editable; nothing is locked by the step.
+async function translating(f) {
   await f.command('startTask', {
     playbookId: 'blog-post',
     delivery: { targetId: 'cms', locales: ['en', 'zh'] },
@@ -3259,52 +3260,361 @@ test('restoring stays within the round under review: the primary versions are no
     },
   });
   let d = await f.view();
-  const stageKey = d.work.flow.stages[d.work.stageIndex].key,
-    primary = review(d);
-  await f.command('editArticleDraft', {
+  const first = review(d),
+    stageKey = d.work.flow.stages[d.work.stageIndex].key;
+  d = await f.command('editArticleDraft', {
     stageKey,
-    artifactId: primary.id,
+    artifactId: first.id,
     article: {
       slug: 'new-post',
-      locales: { en: { title: 'A new post', body: 'Edited body' } },
+      locales: { en: { title: 'A new post', body: 'Approved body' } },
     },
   });
-  await approveCurrent(f);
+  const approved = review(d);
+  d = await approveCurrent(f);
   ({ run } = await claim(f));
+  return { d: await f.view(), run, first, approved };
+}
+const step = (d) => d.work.flow.stages[d.work.stageIndex];
+const current = (d) => d.work.results[d.work.stageIndex];
+
+test('the primary stays editable while the other languages are translated; the translation lands on the edited version', async () => {
+  const f = await fixture();
+  let { d, run, first } = await translating(f);
+  expect(step(d).kind).toBe('agent');
+  expect(d.runs.find((r) => r.id === run.id).writes).toEqual(['zh']);
+  // A language the Agent is writing cannot be changed meanwhile.
+  await expect(
+    f.command('editArticleDraft', {
+      stageKey: step(d).key,
+      artifactId: current(d).id,
+      article: {
+        slug: 'new-post',
+        locales: {
+          en: { title: 'A new post', body: 'Approved body' },
+          zh: { title: '自己写的' },
+        },
+      },
+    }),
+  ).rejects.toMatchObject({ status: 409 });
+  d = await f.command('editArticleDraft', {
+    stageKey: step(d).key,
+    artifactId: current(d).id,
+    article: {
+      slug: 'new-post',
+      locales: { en: { title: 'A new post', body: 'Edited while translating' } },
+    },
+  });
+  expect(d.work.history.at(-1)).toMatchObject({
+    action: 'editArticleDraft',
+    locales: ['en'],
+  });
+  // The run continues on the edited version and its result keeps the edit.
   await finish(f, {
     taskId: '1',
     runId: run.id,
     ok: true,
     content: 'Translated',
-    article: { locales: { zh: { title: '一篇新文章', body: '新文章的正文' } } },
+    article: {
+      locales: {
+        en: { title: 'Changed by the translation' },
+        zh: { title: '一篇新文章', body: '批准的正文' },
+      },
+      summary: 'Translated into Chinese',
+    },
+  });
+  d = await f.view();
+  expect(step(d).kind).toBe('review');
+  expect(review(d).article.draft.locales).toEqual({
+    en: { title: 'A new post', body: 'Edited while translating' },
+    zh: { title: '一篇新文章', body: '批准的正文' },
+  });
+  // The page says the primary changed since: the translation was written from the approved text.
+  expect(d.work.delivery.translateFrom.text.body).toBe('Approved body');
+  // Any earlier version of the primary is restored as one language, the translation kept.
+  d = await f.command('restoreArticleVersion', {
+    stageKey: step(d).key,
+    artifactId: first.id,
+    currentId: review(d).id,
+    locale: 'en',
+  });
+  expect(review(d).article.draft.locales).toMatchObject({
+    en: { title: 'A new post', body: 'Body of the new post' },
+    zh: { title: '一篇新文章', body: '批准的正文' },
+  });
+  expect(review(d).restoredFrom).toMatchObject({
+    artifactId: first.id,
+    version: 1,
+    locale: 'en',
+  });
+  // Publishing without updating the translation sends the current primary.
+  d = await approveCurrent(f);
+  expect(f.cms.state.rows.find((r) => r.slug === 'new-post')).toMatchObject({
+    title: 'A new post',
+    content: 'Body of the new post',
+    title_cn: '一篇新文章',
+    content_cn: '批准的正文',
+  });
+});
+
+test('Update translations for the changes edits only what the primary changed since, when asked', async () => {
+  const f = await fixture();
+  let { d, run } = await translating(f);
+  await finish(f, {
+    taskId: '1',
+    runId: run.id,
+    ok: true,
+    content: 'Translated',
+    article: { locales: { zh: { title: '一篇新文章', body: '批准的正文' } } },
+  });
+  d = await f.view();
+  // Nothing changed in the primary: nothing to update.
+  await expect(
+    f.command('updateTranslations', {
+      stageKey: step(d).key,
+      artifactId: review(d).id,
+    }),
+  ).rejects.toMatchObject({ status: 409 });
+  d = await f.command('editArticleDraft', {
+    stageKey: step(d).key,
+    artifactId: review(d).id,
+    article: {
+      slug: 'new-post',
+      locales: {
+        en: { title: 'A new post', body: 'Approved body, one more line' },
+        zh: { title: '一篇新文章', body: '批准的正文' },
+      },
+    },
+  });
+  // Editing the primary updates nothing by itself.
+  expect(step(d).kind).toBe('review');
+  expect(d.runs.filter((r) => r.status === 'queued')).toHaveLength(0);
+  d = await f.command('updateTranslations', {
+    stageKey: step(d).key,
+    artifactId: review(d).id,
+  });
+  expect(d.work.history.at(-1)).toMatchObject({
+    action: 'updateTranslations',
+    note: 'update',
+  });
+  ({ run } = await claim(f));
+  expect(run.input.article.languages).toMatchObject({
+    phase: 'update',
+    write: ['zh'],
+    update: ['zh'],
+    translate: [],
+    changes: [
+      {
+        field: 'body',
+        edits: [
+          expect.objectContaining({
+            before: expect.stringContaining('Approved body'),
+            after: expect.stringContaining('one more line'),
+          }),
+        ],
+      },
+    ],
+  });
+  // The Agent edits from the translated version, given whole.
+  expect(run.input.article.previous.article.locales.zh).toMatchObject({
+    title: '一篇新文章',
+    body: '批准的正文',
+  });
+  await finish(f, {
+    taskId: '1',
+    runId: run.id,
+    ok: true,
+    content: 'Updated',
+    article: { locales: { zh: { body: '批准的正文，多一行' } } },
+  });
+  d = await f.view();
+  expect(review(d).article.draft.locales).toEqual({
+    en: { title: 'A new post', body: 'Approved body, one more line' },
+    zh: { title: '一篇新文章', body: '批准的正文，多一行' },
+  });
+  expect(d.work.delivery.translateFrom.text.body).toBe(
+    'Approved body, one more line',
+  );
+});
+
+test('a translation that failed is filled in by hand and goes to review and publishing like the Agent\'s', async () => {
+  const f = await fixture();
+  let { d, run } = await translating(f);
+  await finish(f, {
+    taskId: '1',
+    runId: run.id,
+    ok: false,
+    error: 'agent_failed',
+    message: 'stuck',
+  });
+  d = await f.view();
+  expect(step(d).kind).toBe('agent');
+  // The primary is corrected first, then the translation pasted from elsewhere.
+  d = await f.command('editArticleDraft', {
+    stageKey: step(d).key,
+    artifactId: current(d).id,
+    article: {
+      slug: 'new-post',
+      locales: { en: { title: 'A new post', body: 'Corrected body' } },
+    },
+  });
+  d = await f.command('editArticleDraft', {
+    stageKey: step(d).key,
+    artifactId: current(d).id,
+    submit: true,
+    article: {
+      slug: 'new-post',
+      locales: {
+        en: { title: 'A new post', body: 'Corrected body' },
+        zh: { title: '手写的标题', body: '手写的正文' },
+      },
+    },
+  });
+  expect(step(d).kind).toBe('review');
+  expect(d.work.history.at(-1)).toMatchObject({
+    action: 'editArticleDraft',
+    submitted: true,
+    locales: ['zh'],
+  });
+  // Filled in where there was nothing, they count as written from the primary as it is now.
+  expect(d.work.delivery.translateFrom.text.body).toBe('Corrected body');
+  await approveCurrent(f);
+  expect(f.cms.state.rows.find((r) => r.slug === 'new-post')).toMatchObject({
+    content: 'Corrected body',
+    title_cn: '手写的标题',
+    content_cn: '手写的正文',
+  });
+});
+
+test('a change requested to the primary after the translation rewrites it alone; Try again translates the primary as it is', async () => {
+  const f = await fixture();
+  let { d, run } = await translating(f);
+  await finish(f, {
+    taskId: '1',
+    runId: run.id,
+    ok: true,
+    content: 'Translated',
+    article: { locales: { zh: { title: '一篇新文章', body: '批准的正文' } } },
+  });
+  d = await f.view();
+  d = await f.command('requestStageChanges', {
+    stageKey: step(d).key,
+    artifactId: review(d).id,
+    comment: 'Shorter title',
+    locale: 'en',
+  });
+  expect(d.work.delivery.rewrite).toBe('primary');
+  ({ run } = await claim(f));
+  expect(run.input.article.languages).toMatchObject({
+    phase: 'primary',
+    write: ['en'],
+  });
+  await finish(f, {
+    taskId: '1',
+    runId: run.id,
+    ok: true,
+    content: 'Shorter',
+    article: {
+      slug: 'new-post',
+      locales: { en: { title: 'Post', body: 'Approved body' } },
+    },
+  });
+  d = await f.view();
+  expect(d.work.delivery.rewrite).toBeUndefined();
+  expect(review(d).article.draft.locales).toEqual({
+    en: { title: 'Post', body: 'Approved body' },
+    zh: { title: '一篇新文章', body: '批准的正文' },
+  });
+
+  // A translation stopped before it wrote anything starts again from the primary as it is now.
+  const g = await fixture();
+  ({ d, run } = await translating(g));
+  d = await g.command('cancelRun', { runId: run.id });
+  await finish(g, { taskId: '1', runId: run.id, ok: false, error: 'cancelled' });
+  d = await g.view();
+  d = await g.command('editArticleDraft', {
+    stageKey: step(d).key,
+    artifactId: current(d).id,
+    article: {
+      slug: 'new-post',
+      locales: { en: { title: 'A new post', body: 'Body after the stop' } },
+    },
+  });
+  d = await g.command('retryStage', { stageKey: step(d).key });
+  ({ run } = await claim(g));
+  expect(run.input.article.languages).toMatchObject({
+    phase: 'translate',
+    approved: { body: 'Body after the stop' },
+  });
+});
+
+test('restoring one language: any earlier version, while no Agent writes that language', async () => {
+  const f = await fixture();
+  let { d, run, first } = await translating(f);
+  // The primary can be restored while the translation runs; not a language it writes.
+  d = await f.command('restoreArticleVersion', {
+    stageKey: step(d).key,
+    artifactId: first.id,
+    currentId: current(d).id,
+    locale: 'en',
+  });
+  expect(current(d).article.draft.locales.en.body).toBe('Body of the new post');
+  await expect(
+    f.command('restoreArticleVersion', {
+      stageKey: step(d).key,
+      artifactId: first.id,
+      currentId: current(d).id,
+      locale: 'zh',
+    }),
+  ).rejects.toMatchObject({ status: 409 });
+  await finish(f, {
+    taskId: '1',
+    runId: run.id,
+    ok: true,
+    content: 'Translated',
+    article: { locales: { zh: { title: '一篇新文章', body: '正文' } } },
   });
   d = await f.view();
   const translated = review(d);
-  await expect(
-    f.command('restoreArticleVersion', {
-      stageKey,
-      artifactId: primary.id,
-      currentId: translated.id,
-    }),
-  ).rejects.toMatchObject({ status: 409 });
-  // A version of the translation round can be.
   d = await f.command('editArticleDraft', {
-    stageKey,
+    stageKey: step(d).key,
     artifactId: translated.id,
     article: {
       slug: 'new-post',
       locales: {
-        en: { title: 'A new post', body: 'Edited body' },
-        zh: { title: '新文章', body: '新文章的正文' },
+        en: { title: 'A new post', body: 'Body of the new post' },
+        zh: { title: '新文章', body: '正文' },
       },
     },
   });
   d = await f.command('restoreArticleVersion', {
-    stageKey,
+    stageKey: step(d).key,
     artifactId: translated.id,
     currentId: review(d).id,
+    locale: 'zh',
   });
-  expect(review(d).article).toEqual(translated.article);
+  expect(review(d).article.draft.locales.zh).toEqual({
+    title: '一篇新文章',
+    body: '正文',
+  });
+  // The version already current, or a language a version has no text in, is not restored.
+  await expect(
+    f.command('restoreArticleVersion', {
+      stageKey: step(d).key,
+      artifactId: first.id,
+      currentId: review(d).id,
+      locale: 'zh',
+    }),
+  ).rejects.toMatchObject({ status: 409 });
+  // Restored whole (a client from before), any version of the step against the same article, whatever the round.
+  d = await f.command('restoreArticleVersion', {
+    stageKey: step(d).key,
+    artifactId: first.id,
+    currentId: review(d).id,
+  });
+  expect(review(d).article.draft.locales).toEqual({
+    en: { title: 'A new post', body: 'Body of the new post' },
+  });
 });
 
 test('the run after a restore revises the restored version, a hand edit only when a person wrote its text', async () => {

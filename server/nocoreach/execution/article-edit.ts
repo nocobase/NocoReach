@@ -30,11 +30,28 @@ export type EditProblem = {
   params?: Record<string, unknown>;
 };
 
-/** The version `artifactId` when it is the article under review in the task's current step, else null. */
+/**
+ * The version `artifactId` when it is the article a person may change now, else null: the one under review in the
+ * task's current step, or on the article step itself (2026-11-30) its latest version, while the step's Agent writes
+ * the other languages or once it stopped or failed. Which languages a running Agent leaves to the person is checked
+ * when the edits become a version (article-flow.ts saveVersion).
+ */
 export function underReview(w: Work, artifactId: string): Artifact | null {
   const index = w.stageIndex ?? 0,
-    stage = w.flow?.stages[index];
-  if (w.stage !== 'flow' || stage?.kind !== 'review' || index < 1) return null;
+    stages = w.flow?.stages || [],
+    stage = stages[index];
+  if (w.stage !== 'flow' || !stage) return null;
+  if (stage.kind === 'agent') {
+    const out = w.results[index];
+    return w.delivery?.kind === 'article' &&
+      stages[index + 1]?.kind === 'review' &&
+      stages[index + 2]?.kind === 'release' &&
+      out?.article &&
+      out.id === artifactId
+      ? out
+      : null;
+  }
+  if (stage.kind !== 'review' || index < 1) return null;
   const out = w.results[index - 1];
   return out?.article && out.id === artifactId && !out.rejectedAt ? out : null;
 }
@@ -197,6 +214,32 @@ export class ArticleEditing {
   /** The kept changes became a version, or another version replaced the one they were made to. */
   clear(project: string, taskId: string, tx: unknown) {
     return this.drop(this.s.key(EDIT_KIND, project, taskId), tx);
+  }
+  /**
+   * An Agent run's version replaced the one the kept changes were made to (2026-11-30: the primary edited while the
+   * other languages were translated): they stay, for the new version, without the languages the run wrote.
+   */
+  async carry(
+    project: string,
+    taskId: string,
+    from: string | undefined,
+    to: string,
+    written: readonly string[],
+    tx: unknown,
+  ) {
+    const key = this.s.key(EDIT_KIND, project, taskId);
+    const draft = (await this.s.snapshot(key, tx)) as ArticleEditDraft | null;
+    if (!from || !draft || draft.artifactId !== from) return;
+    const locales = Object.fromEntries(
+      Object.entries(draft.form.locales || {}).filter(
+        ([l]) => !written.includes(l),
+      ),
+    );
+    await this.s.put(
+      key,
+      { ...draft, artifactId: to, form: { ...draft.form, locales } },
+      tx,
+    );
   }
   /**
    * The kept changes to the version under review, without the form, for the task's view: whoever may read the task
