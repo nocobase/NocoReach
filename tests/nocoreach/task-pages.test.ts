@@ -163,12 +163,15 @@ function service(tasks: Record<string, any>[]) {
         return structuredClone(t);
       },
       // A page is linkable unless its address says it is not on the site.
-      linkablePages: async (_project: string, urls: string[]) =>
-        urls.map((url) => {
+      linkablePages: async (_project: string, urls: string[]) => {
+        if (urls.length > MAX_TASK_PAGES)
+          throw Object.assign(new Error('too many'), { status: 400 });
+        return urls.map((url) => {
           if (url.includes('/not-on-site'))
             throw Object.assign(new Error('not linkable'), { status: 404 });
           return { url, title: `Title of ${url}` };
-        }),
+        });
+      },
       playbooks: {
         list: async () => ({ playbooks: SYSTEM_PLAYBOOKS }),
         get: async (_project: string, id: string) =>
@@ -283,6 +286,57 @@ it('a hand-off from a page saves the pages picked as the related pages of the ta
   // A hand-off that names no pages to link keeps creating the task without a work record.
   await f.s.confirmDirection(1, { ...draft }, f.ctx);
   expect(f.created[1].values.evidence.work).toBeUndefined();
+});
+
+it('the related pages a hand-off saves are only the ones read on the server, whatever else the request names', async () => {
+  const f = service([]);
+  const draft = {
+    title: 'Improve pricing',
+    brief: 'Pricing page numbers',
+    objective: 'More clicks',
+    playbookId: 'optimize-page',
+    page: pricing,
+  };
+  const forged = Array.from({ length: MAX_TASK_PAGES + 5 }, (_, i) => ({
+    url: `https://other.example/p${i}`,
+    title: 'Forged',
+  }));
+  // Pages named in the request as already read are never saved.
+  await f.s.confirmDirection(1, { ...draft, linked: forged }, f.ctx);
+  expect(f.created[0].values.evidence.work).toBeUndefined();
+  // Beside pages to link, they change nothing: the task gets the pages that were read.
+  await f.s.confirmDirection(
+    1,
+    { ...draft, linkPages: [pricing, features], linked: forged },
+    f.ctx,
+  );
+  expect(
+    f.created[1].values.evidence.work.linkedPages.map(
+      (p: { url: string }) => p.url,
+    ),
+  ).toEqual([pricing, features]);
+  // More than MAX_TASK_PAGES to link, or one off the site, is refused and creates nothing.
+  await expect(
+    f.s.confirmDirection(
+      1,
+      {
+        ...draft,
+        linkPages: Array.from({ length: MAX_TASK_PAGES + 1 }, (_, i) =>
+          site(`/p${i}`),
+        ),
+        linked: forged,
+      },
+      f.ctx,
+    ),
+  ).rejects.toMatchObject({ status: 400 });
+  await expect(
+    f.s.confirmDirection(
+      1,
+      { ...draft, linkPages: [site('/not-on-site')], linked: forged },
+      f.ctx,
+    ),
+  ).rejects.toMatchObject({ status: 404 });
+  expect(f.created).toHaveLength(2);
 });
 
 it('pages in two places: Create separate tasks hands the rest off as siblings with the same brief and playbook', async () => {
