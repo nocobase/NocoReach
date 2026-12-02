@@ -137,6 +137,9 @@ const currentSystemText = new Map<string, MessageKey>(
     'analysisSkills.untitled',
     'analysisSkills.rivalKeywords',
     'analysisSkills.impressionsChip',
+    // Trends time range (2026-12-02), shown through $legacyText like the rest of the page's server errors.
+    'trendsSource.timeRangeNotSupported',
+    'trendsSource.topicNotFound',
   ].map((key) => [chinese[key as MessageKey], key as MessageKey]),
 );
 

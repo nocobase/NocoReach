@@ -1765,26 +1765,61 @@ function dataforseo(
     ]);
   }
   if (operation === 'keywords_data/google_trends/explore/live') {
+    // Like Google Trends, a range of up to 270 days is answered by day (the 30- and 90-day ranges of Trends), a longer
+    // one by week; the related searches of a short range differ from the year's.
+    const from =
+        typeof b.date_from === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(b.date_from)
+          ? Date.parse(b.date_from)
+          : NaN,
+      to =
+        typeof b.date_to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.date_to)
+          ? Date.parse(b.date_to)
+          : NaN,
+      days =
+        Number.isFinite(from) && Number.isFinite(to)
+          ? Math.round((to - from) / DAY) + 1
+          : 0,
+      daily = days > 0 && days <= 270;
     const words = names(b.keywords).slice(0, 5),
-      weekly = Array.from({ length: empty(c) ? 0 : 52 }, (_, i) => ({
-        date_from: day(utcDay(c) - (52 - i) * 7 * DAY),
-        date_to: day(utcDay(c) - (51 - i) * 7 * DAY - DAY),
-        timestamp: (utcDay(c) - (52 - i) * 7 * DAY) / 1000,
-        missing_data: false,
-        is_partial: false,
-        values: words.map((w, j) =>
-          Math.min(100, 25 + fixtureNumber(c, `${w}:${i}`, 45) + i / 3 + j * 2),
-        ),
-      }));
+      series = daily
+        ? Array.from({ length: empty(c) ? 0 : days }, (_, i) => ({
+            date_from: day(from + i * DAY),
+            date_to: day(from + i * DAY),
+            timestamp: (from + i * DAY) / 1000,
+            missing_data: false,
+            is_partial: false,
+            values: words.map((w, j) =>
+              Math.min(
+                100,
+                30 +
+                  fixtureNumber(c, `${w}:d${day(from + i * DAY)}`, 50) +
+                  j * 2,
+              ),
+            ),
+          }))
+        : Array.from({ length: empty(c) ? 0 : 52 }, (_, i) => ({
+            date_from: day(utcDay(c) - (52 - i) * 7 * DAY),
+            date_to: day(utcDay(c) - (51 - i) * 7 * DAY - DAY),
+            timestamp: (utcDay(c) - (52 - i) * 7 * DAY) / 1000,
+            missing_data: false,
+            is_partial: false,
+            values: words.map((w, j) =>
+              Math.min(
+                100,
+                25 + fixtureNumber(c, `${w}:${i}`, 45) + i / 3 + j * 2,
+              ),
+            ),
+          }));
     const all = [
       {
         type: 'google_trends_graph',
         keywords: words,
-        data: weekly,
+        data: series,
         averages: words.map((_, i) =>
           Math.round(
-            weekly.reduce((sum, p) => sum + p.values[i], 0) /
-              Math.max(1, weekly.length),
+            series.reduce((sum, p) => sum + p.values[i], 0) /
+              Math.max(1, series.length),
           ),
         ),
       },
@@ -1813,13 +1848,16 @@ function dataforseo(
           top: empty(c)
             ? []
             : keywords
-                .slice(0, 5)
+                .slice(daily ? 3 : 0, daily ? 8 : 5)
                 .map((query, i) => ({ query, value: 100 - i * 13 })),
           rising: empty(c)
             ? []
             : keywords
-                .slice(5, added(c) ? 11 : 8)
-                .map((query, i) => ({ query, value: 80 + i * 40 })),
+                .slice(daily ? 9 : 5, daily ? 12 : added(c) ? 11 : 8)
+                .map((query, i) => ({
+                  query,
+                  value: (daily ? 120 : 80) + i * 40,
+                })),
         },
       },
     ];

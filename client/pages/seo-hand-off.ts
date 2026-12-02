@@ -181,13 +181,14 @@ export function visitPageDraft(page: string, period: string, views: number, conv
 
 // 趋势: related searches picked on the 趋势 page, to see whether a page should answer them (内容选题与大纲).
 export type TrendQuery = { query: string; value: number; kind: "rising" | "top" };
-export function trendsDraft(term: string, place: string, rows: TrendQuery[]): TaskDraft {
+// `range` is a 30- or 90-day range picked on the page; without it the searches are the weekly 12 months.
+export function trendsDraft(term: string, place: string, rows: TrendQuery[], range?: { from: string; to: string } | null): TaskDraft {
   const lines = rows.slice(0, 40).map((r) => `- ${labelValue(r.query, r.kind === "rising" ? $t('seoHandOff.rising',{0:n(r.value)}) : $t('seoHandOff.interest',{0:n(r.value)}))}`);
   return {
     title: clip(rows.length === 1 ? $t('seoHandOff.contentTopic',{0:rows[0].query}) : $t('seoHandOff.contentTopicRelatedSearches',{0:rows.length,1:term}), 200),
     subject: clip(rows.length === 1 ? rows[0].query : $t('taskSubject.relatedSearches', { 0: rows.length, 1: term }), 160),
     objective: clip($t('seoHandOff.understandWhatPeopleWantKnow'), 1000),
-    brief: clip([$t('seoHandOff.relatedSearchesGoogleTrendsPast',{0:term,1:place}), ...lines, "", $t('seoHandOff.contentGapAdvice')].join("\n"), 20000),
+    brief: clip([(range ? $t('seoHandOff.relatedSearchesGoogleTrendsRange',{0:term,1:place,2:formatDate(range.from,{withYear:true}),3:formatDate(range.to,{withYear:true})}) : $t('seoHandOff.relatedSearchesGoogleTrendsPast',{0:term,1:place})), ...lines, "", $t('seoHandOff.contentGapAdvice')].join("\n"), 20000),
   };
 }
 
