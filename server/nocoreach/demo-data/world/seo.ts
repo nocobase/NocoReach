@@ -453,8 +453,81 @@ function redditSerp(world: World, keyword: string) {
   }));
 }
 
+function dailyTrends(
+  world: World,
+  b: Json,
+  words: string[],
+  end: number,
+  days: number,
+) {
+  const at = (i: number) => end - (days - 1 - i) * DAY;
+  const series = words.map((w) => {
+    const term = TRENDS.find(
+      (x) => world.text(x.term).toLowerCase() === w.toLowerCase(),
+    );
+    const base = term?.base ?? 20 + world.seeded.int(`tb:${w}`, 50);
+    return Array.from(
+      { length: days },
+      (_, i) =>
+        base *
+        (term?.season?.[new Date(at(i)).getUTCMonth()] ?? 1) *
+        world.seeded.jitter(`td:${w}:${iso(at(i)).slice(0, 10)}`, 0.2),
+    );
+  });
+  const peak = Math.max(1, ...series.flat());
+  const related = words.length
+    ? around(world, words[0]).filter(
+        (k) => k.keyword.toLowerCase() !== words[0].toLowerCase(),
+      )
+    : [];
+  const all = [
+    {
+      type: 'google_trends_graph',
+      keywords: words,
+      data: Array.from({ length: days }, (_, i) => ({
+        date_from: iso(at(i)).slice(0, 10),
+        date_to: iso(at(i)).slice(0, 10),
+        timestamp: at(i) / 1000,
+        missing_data: false,
+        is_partial: i === days - 1,
+        values: series.map((s) => Math.round((s[i] / peak) * 100)),
+      })),
+    },
+    {
+      type: 'google_trends_queries_list',
+      keywords: words,
+      data: {
+        // Another order than the year's: the recent days' own top and rising searches.
+        top: [...related.slice(2), ...related.slice(0, 2)]
+          .slice(0, 8)
+          .map((k, i) => ({ query: k.keyword, value: 100 - i * 11 })),
+        rising: related
+          .slice(-3)
+          .reverse()
+          .map((k, i) => ({ query: k.keyword, value: 500 - i * 80 })),
+      },
+    },
+  ];
+  const requested = names(b.item_types);
+  return {
+    datetime: dfsTime(world.now),
+    keywords: words,
+    check_url: `https://trends.google.com/trends/explore?q=${encodeURIComponent(words.join(','))}`,
+    items: all.filter((x) => !requested.length || requested.includes(x.type)),
+  };
+}
+
 function trends(world: World, b: Json) {
   const words = names(b.keywords).slice(0, 5);
+  // Like Google Trends, a range of up to 270 days (Trends' 30 and 90 days) is answered by day, ending on its last day.
+  const dated = (v: unknown) =>
+    typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+      ? Date.parse(v)
+      : NaN;
+  const end = dated(b.date_to),
+    span = Math.round((end - dated(b.date_from)) / DAY) + 1,
+    daily = span > 0 && span <= 270;
+  if (daily) return dailyTrends(world, b, words, end, span);
   const weeks = 52;
   const series = words.map((w) => {
     const term = TRENDS.find(

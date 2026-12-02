@@ -102,7 +102,7 @@ export const FIXTURE_COVERAGE = Object.freeze({
       'on_page/lighthouse/live/json',
     ],
     limits:
-      'One task per request; up to 250 list rows, 52 trend weeks and 13 history months; zero billed cost',
+      'One task per request; up to 250 list rows, 52 trend weeks (270 trend days for a short range) and 13 history months; zero billed cost',
   },
   github: {
     operations: [
