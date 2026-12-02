@@ -9180,5 +9180,10 @@
   "playbook.unlinkedPageValue": "desvinculou a página \"{0}\"",
   "taskExecution.pageNotLinked": "Esta página não está vinculada à tarefa. Atualize a página e tente novamente.",
   "taskExecution.pageAlreadyLinked": "Esta página já está vinculada à tarefa",
-  "taskExecution.relatedPagesFull": "Esta tarefa já tem o máximo de páginas vinculadas. Remova uma para adicionar outra."
+  "taskExecution.relatedPagesFull": "Esta tarefa já tem o máximo de páginas vinculadas. Remova uma para adicionar outra.",
+  "pageHandOff.description": "Adicione as outras páginas desta tarefa e depois crie-a. Cada página é vinculada à tarefa e o agente recebe todas.",
+  "pageHandOff.count": "{0} de {1} páginas escolhidas",
+  "pageHandOff.create": "Criar tarefa ({0} páginas)",
+  "pageHandOff.creating": "Criando a tarefa…",
+  "pageHandOff.otherPages": "Outras páginas desta tarefa: {0}"
 }

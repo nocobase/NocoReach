@@ -9180,5 +9180,10 @@
   "playbook.unlinkedPageValue": "removed the related page \"{0}\"",
   "taskExecution.pageNotLinked": "This page is not linked to the task. Refresh the page and try again.",
   "taskExecution.pageAlreadyLinked": "This page is already linked to the task",
-  "taskExecution.relatedPagesFull": "This task already has as many related pages as it can. Remove one to add another."
+  "taskExecution.relatedPagesFull": "This task already has as many related pages as it can. Remove one to add another.",
+  "pageHandOff.description": "Add the other pages this task is about, then create it. Each page is linked to the task and the Agent gets them all.",
+  "pageHandOff.count": "{0} of {1} pages picked",
+  "pageHandOff.create": "Create task ({0} pages)",
+  "pageHandOff.creating": "Creating the task…",
+  "pageHandOff.otherPages": "Other pages in this task: {0}"
 }

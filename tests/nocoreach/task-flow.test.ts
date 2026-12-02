@@ -18,6 +18,7 @@ import * as __members from '../../server/nocoreach/members.js';
 import * as __effect from '../../server/nocoreach/execution/effect.js';
 import * as __model from '../../server/nocoreach/execution/model.js';
 import * as __snooze from '../../server/nocoreach/execution/snooze.js';
+import * as __effectModel from '../../client/pages/effect-model.js';
 const test=__vitest_test;
 
 const signals=[{key:'gsc-low-ctr:/a',action:'optimize'},{key:'community-gap:q',action:'create'},{key:'github-release',action:'distribute'},{key:'gsc-site-impressions',action:null}];
@@ -546,6 +547,10 @@ test('related pages: several are linked one at a time, each once, up to MAX_TASK
  const g=fixture();g.state.nrSnapshots.push({id:9005,key:'site-content:1',payload:{pages:urls.map((url,i)=>({url,title:`Page ${i}`,type:'docs'}))}});
  for(const url of urls.slice(0,MAX_TASK_PAGES))d=await g.command('linkPage',{url});
  assert.equal(d.work.linkedPages.length,MAX_TASK_PAGES);
+ const released={...d.work,release:{pages:['https://example.com/index',urls[0]]},receipt:{url:'https://example.com/published'}};
+ assert.deepEqual(g.s.effectPages(released),urls.slice(0,MAX_TASK_PAGES),'with every place taken by related pages, none is left out for a released page');
+ assert.deepEqual(__effectModel.effectPages(released),urls.slice(0,MAX_TASK_PAGES),'the task page compares the same pages');
+ assert.deepEqual(g.s.effectPages({...released,linkedPages:released.linkedPages.slice(0,2)}),[urls[0],urls[1],'https://example.com/index','https://example.com/published'],'released pages fill the places left');
  await assert.rejects(g.command('linkPage',{url:urls[MAX_TASK_PAGES]}),e=>e.status===409&&e.message===systemMessageText('taskExecution.relatedPagesFull'),'no more than MAX_TASK_PAGES');
 });
 

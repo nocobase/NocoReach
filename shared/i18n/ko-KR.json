@@ -9182,5 +9182,10 @@
   "playbook.unlinkedPageValue": "\"{0}\" 페이지 연결을 해제했습니다",
   "taskExecution.pageNotLinked": "이 페이지는 작업에 연결되어 있지 않습니다. 페이지를 새로 고친 후 다시 시도하세요.",
   "taskExecution.pageAlreadyLinked": "이 페이지는 이미 작업에 연결되어 있습니다",
-  "taskExecution.relatedPagesFull": "이 작업의 관련 페이지가 최대 개수에 도달했습니다. 하나를 제거한 후 추가하세요."
+  "taskExecution.relatedPagesFull": "이 작업의 관련 페이지가 최대 개수에 도달했습니다. 하나를 제거한 후 추가하세요.",
+  "pageHandOff.description": "이 작업과 관련된 다른 페이지를 추가한 뒤 작업을 만드세요. 각 페이지가 작업에 연결되고 에이전트가 모두 받습니다.",
+  "pageHandOff.count": "{1}개 중 {0}개 페이지 선택됨",
+  "pageHandOff.create": "작업 만들기({0}개 페이지)",
+  "pageHandOff.creating": "작업을 만드는 중…",
+  "pageHandOff.otherPages": "이 작업의 다른 페이지: {0}"
 }

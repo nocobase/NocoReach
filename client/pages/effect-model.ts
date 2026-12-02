@@ -32,8 +32,9 @@ export function lackingText(l:Lacking){
  if(totals.length)return $t('effect.tooLittleTotals',{0:l.day,1:totals.join(getCurrentLocale().startsWith('zh')?'、':', ')});
  return $t(l.missingDays?'effect.tooManyMissingDaysJudge':'effect.noSearchTrafficDataPage');
 }
-// Pages the observation compares: released pages, the published page and the related pages (same as the server).
-export function effectPages(w:Partial<Work>){const ok=(u?:string)=>{try{return u&&new URL(u).protocol==='https:'?u:'';}catch{return '';}};return [...new Set([...(w.release?.pages||[]),w.receipt?.url,...linkedPagesOf(w).map(p=>p.url)].map(ok).filter(Boolean) as string[])].slice(0,MAX_TASK_PAGES);}
+// Pages the observation compares (same as the server): the related pages first, then released pages and the published
+// page in the places left, at most MAX_TASK_PAGES.
+export function effectPages(w:Partial<Work>){const ok=(u?:string)=>{try{return u&&new URL(u).protocol==='https:'?u:'';}catch{return '';}};return [...new Set([...linkedPagesOf(w).map(p=>p.url),...(w.release?.pages||[]),w.receipt?.url].map(ok).filter(Boolean) as string[])].slice(0,MAX_TASK_PAGES);}
 // Each checkpoint: its result, or the day it is expected (Google data arrives about three days late).
 export function effectItems(w:Partial<Work>){
  if(!w.observeFrom)return [];

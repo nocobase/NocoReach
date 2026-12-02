@@ -553,9 +553,9 @@ export class TaskService {
       }
     }
   }
-  // The pages a finished task changed: what was released, the published page and the related pages (each compared on
-  // its own, effect.ts byPage), at most MAX_TASK_PAGES.
-  effectPages(w: Work) { return [...new Set([...(w.release?.pages || []), w.receipt?.url || '', ...linkedPagesOf(w).map(p => p.url)].map(httpsUrl).filter(Boolean))].slice(0, MAX_TASK_PAGES); }
+  // The pages a finished task changed, each compared on its own (effect.ts byPage), at most MAX_TASK_PAGES: the related
+  // pages first, so none is left out, then what was released and the published page in the places left.
+  effectPages(w: Work) { return [...new Set([...linkedPagesOf(w).map(p => p.url), ...(w.release?.pages || []), w.receipt?.url || ''].map(httpsUrl).filter(Boolean))].slice(0, MAX_TASK_PAGES); }
   // The pages the task page shows numbers for (2026-10-22): those the observation compares, then the task's pages as
   // the start card reads them (pageUrlsOf: the pages it was handed off with, or the opportunity's page and the cited
   // changes' pages), or the ones it was started to change when it left others to other tasks (`w.pages`). One of an

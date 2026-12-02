@@ -9180,5 +9180,10 @@
   "playbook.unlinkedPageValue": "取消关联页面“{0}”",
   "taskExecution.pageNotLinked": "这个页面没有关联到任务。请刷新页面后重试。",
   "taskExecution.pageAlreadyLinked": "这个页面已经关联到任务",
-  "taskExecution.relatedPagesFull": "这个任务关联的页面已达上限。移除一个后才能再添加。"
+  "taskExecution.relatedPagesFull": "这个任务关联的页面已达上限。移除一个后才能再添加。",
+  "pageHandOff.description": "添加这个任务涉及的其他页面，然后创建任务。每个页面都会关联到任务，Agent 会读到全部页面。",
+  "pageHandOff.count": "已选 {0} 个页面，最多 {1} 个",
+  "pageHandOff.create": "创建任务（{0} 个页面）",
+  "pageHandOff.creating": "正在创建任务…",
+  "pageHandOff.otherPages": "这个任务的其他页面：{0}"
 }

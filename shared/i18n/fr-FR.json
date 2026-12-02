@@ -9180,5 +9180,10 @@
   "playbook.unlinkedPageValue": "a dissocié la page \"{0}\"",
   "taskExecution.pageNotLinked": "Cette page n'est pas associée à la tâche. Actualisez la page et réessayez.",
   "taskExecution.pageAlreadyLinked": "Cette page est déjà associée à la tâche",
-  "taskExecution.relatedPagesFull": "Cette tâche a déjà le nombre maximal de pages associées. Retirez-en une pour en ajouter une autre."
+  "taskExecution.relatedPagesFull": "Cette tâche a déjà le nombre maximal de pages associées. Retirez-en une pour en ajouter une autre.",
+  "pageHandOff.description": "Ajoutez les autres pages concernées, puis créez la tâche. Chaque page est associée à la tâche et l'agent les reçoit toutes.",
+  "pageHandOff.count": "{0} pages choisies sur {1}",
+  "pageHandOff.create": "Créer la tâche ({0} pages)",
+  "pageHandOff.creating": "Création de la tâche…",
+  "pageHandOff.otherPages": "Autres pages de cette tâche : {0}"
 }

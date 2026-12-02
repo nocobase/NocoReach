@@ -9180,5 +9180,10 @@
   "playbook.unlinkedPageValue": "hat die Verknüpfung mit der Seite \"{0}\" aufgehoben",
   "taskExecution.pageNotLinked": "Diese Seite ist nicht mit der Aufgabe verknüpft. Laden Sie die Seite neu und versuchen Sie es erneut.",
   "taskExecution.pageAlreadyLinked": "Diese Seite ist bereits mit der Aufgabe verknüpft",
-  "taskExecution.relatedPagesFull": "Diese Aufgabe hat bereits die maximale Anzahl verknüpfter Seiten. Entfernen Sie eine, um eine weitere hinzuzufügen."
+  "taskExecution.relatedPagesFull": "Diese Aufgabe hat bereits die maximale Anzahl verknüpfter Seiten. Entfernen Sie eine, um eine weitere hinzuzufügen.",
+  "pageHandOff.description": "Fügen Sie die anderen Seiten dieser Aufgabe hinzu und erstellen Sie sie dann. Jede Seite wird mit der Aufgabe verknüpft, und der Agent erhält alle.",
+  "pageHandOff.count": "{0} von {1} Seiten ausgewählt",
+  "pageHandOff.create": "Aufgabe erstellen ({0} Seiten)",
+  "pageHandOff.creating": "Aufgabe wird erstellt…",
+  "pageHandOff.otherPages": "Weitere Seiten dieser Aufgabe: {0}"
 }

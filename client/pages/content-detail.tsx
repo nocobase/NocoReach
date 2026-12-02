@@ -23,7 +23,7 @@ import {stateTone} from './task-list-model';
 import {getTypeLabels} from './site-content-connect';
 import {Bot} from 'lucide-react';
 import {Button} from '#components/ui/button';
-import {DraftHandOffDialog} from './keyword-hand-off';
+import {PageHandOffDialog,otherPagesLine} from './page-hand-off';
 import {HandOffNotice,type HandOffResult} from './strategy/hand-off';
 import {contentPageDraft} from './seo-hand-off';
 import { formatDate } from '#lib/format';
@@ -54,7 +54,8 @@ export function ContentDetail({projectId,googleScope,page,tasks,identity,range,f
   <div className="space-y-5 text-sm">
    <div className="flex flex-wrap items-center justify-between gap-2"><a className="nr-link block min-w-0 break-all" href={page.url} target="_blank" rel="noreferrer">{page.url}</a><Button size="sm" variant="outline" onClick={()=>navigate(`/audit?lighthouse=${encodeURIComponent(page.url)}`)}>{$t('contentDetail.performanceCheck')}</Button></div>
    <HandOffNotice result={handed}/>
-   {handing&&<DraftHandOffDialog projectId={projectId} draft={contentPageDraft(page,rangeLabel)} playbookId="optimize-page" page={page.url} description={$t('contentDetail.pageRecentTrafficSearchData')} onClose={()=>setHanding(false)} onDone={r=>{setHanding(false);setHanded(r);}}/>}
+   {/* More pages of the site are picked before the task is created (2026-12-02), the page itself first. */}
+   {handing&&<PageHandOffDialog projectId={projectId} page={{url:page.url,title:page.title||''}} identity={identity} draft={pages=>{const d=contentPageDraft(page,rangeLabel),more=otherPagesLine(pages);return {...d,pages:pages.map(p=>p.url),brief:more?`${d.brief}\n${more}`.slice(0,20000):d.brief};}} playbookId="optimize-page" onClose={()=>setHanding(false)} onDone={r=>{setHanding(false);setHanded(r);}}/>}
    <section className="space-y-2"><div className="flex items-center gap-1"><h3 className="text-sm font-semibold">{$t('contentDetail.dailyTrafficSearchClicks')}</h3>{data?.window&&<InfoTip label={$t('common.howReadChart')}>{$tj('contentDetail.dashedLinesMarkDaysChanges',{0:formatDate(data.window.start),1:formatDate(data.window.end),2:formatDate(data.ga4Cutoff),3:formatDate(data.gscCutoff)})}</InfoTip>}</div>
     {error?<p className="nr-error" role="alert">{$t('contentDetail.notLoadPageData')}</p>:!data?<ListSkeleton rows={3}/>:!hasData?<p className="text-muted-foreground">{$t('contentDetail.noTrafficSearchDataPage')}</p>:
      <div className="nr-chart-box" data-content-chart><ResponsiveContainer width="100%" height={220}><TrendChart as={LineChart} data={data.daily} margin={{top:16,right:8,left:0,bottom:0}}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="date" tickFormatter={(d:string)=>d.slice(5)} minTickGap={24} fontSize={11}/><YAxis yAxisId="v" fontSize={11} width={40} allowDecimals={false}/><YAxis yAxisId="c" orientation="right" fontSize={11} width={32} allowDecimals={false}/><Tooltip/><ChartLegend order={['views', 'clicks']} />

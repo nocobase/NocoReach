@@ -9180,5 +9180,10 @@
   "playbook.unlinkedPageValue": "memutus tautan halaman \"{0}\"",
   "taskExecution.pageNotLinked": "Halaman ini tidak ditautkan ke tugas. Muat ulang halaman lalu coba lagi.",
   "taskExecution.pageAlreadyLinked": "Halaman ini sudah ditautkan ke tugas",
-  "taskExecution.relatedPagesFull": "Tugas ini sudah mencapai batas halaman terkait. Hapus satu untuk menambahkan yang lain."
+  "taskExecution.relatedPagesFull": "Tugas ini sudah mencapai batas halaman terkait. Hapus satu untuk menambahkan yang lain.",
+  "pageHandOff.description": "Tambahkan halaman lain untuk tugas ini, lalu buat tugasnya. Setiap halaman ditautkan ke tugas dan agen menerima semuanya.",
+  "pageHandOff.count": "{0} dari {1} halaman dipilih",
+  "pageHandOff.create": "Buat tugas ({0} halaman)",
+  "pageHandOff.creating": "Membuat tugas…",
+  "pageHandOff.otherPages": "Halaman lain dalam tugas ini: {0}"
 }
