@@ -571,7 +571,7 @@ async function seedTasks(p: DemoHost, id: string, clock: string) {
         boardState: state,
         stage: state === 'done' ? 'done' : state === 'todo' ? 'plan' : 'flow',
         kind: 'research',
-        page: { url: FIXTURE_PRODUCT.origin + path, title: topic },
+        linkedPages: [{ url: FIXTURE_PRODUCT.origin + path, title: topic }],
       });
       if (state !== 'todo') {
         work.flow = {

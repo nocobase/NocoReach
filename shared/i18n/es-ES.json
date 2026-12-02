@@ -9169,5 +9169,16 @@
   "trendsRange.comparedWith12Months": "frente a los 12 meses anteriores ({0} – {1})",
   "seoHandOff.relatedSearchesGoogleTrendsRange": "Búsquedas relacionadas con \"{0}\" en Google Trends ({1}, {2} – {3}):",
   "trendsSource.timeRangeNotSupported": "Este periodo no es compatible",
-  "trendsSource.topicNotFound": "Este tema ya no se sigue"
+  "trendsSource.topicNotFound": "Este tema ya no se sigue",
+  "taskDetail.relatedPages": "Páginas vinculadas",
+  "taskDetail.removeRelatedPage": "Quitar {0}",
+  "taskDetail.relatedPagesFull": "Hasta {0} páginas vinculadas. Quita una para añadir otra.",
+  "taskDetail.relatedPagesCount": "{0} de {1} páginas vinculadas",
+  "taskDetail.addRelatedPage": "Busca para añadir otra página",
+  "taskPages.editPages": "Añadir o quitar páginas",
+  "taskPages.addPages": "Añadir páginas",
+  "playbook.unlinkedPageValue": "ha desvinculado la página «{0}»",
+  "taskExecution.pageNotLinked": "Esta página no está vinculada a la tarea. Actualiza la página e inténtalo de nuevo.",
+  "taskExecution.pageAlreadyLinked": "Esta página ya está vinculada a la tarea",
+  "taskExecution.relatedPagesFull": "Esta tarea ya tiene el máximo de páginas vinculadas. Quita una para añadir otra."
 }

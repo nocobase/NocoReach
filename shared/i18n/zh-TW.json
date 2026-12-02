@@ -9169,5 +9169,16 @@
   "trendsRange.comparedWith12Months": "和前 12 個月（{0} – {1}）比",
   "seoHandOff.relatedSearchesGoogleTrendsRange": "「{0}」在 Google Trends 的相關搜尋（{1}，{2} – {3}）：",
   "trendsSource.timeRangeNotSupported": "不支援這個時間範圍",
-  "trendsSource.topicNotFound": "這個話題已不再關注"
+  "trendsSource.topicNotFound": "這個話題已不再關注",
+  "taskDetail.relatedPages": "關聯頁面",
+  "taskDetail.removeRelatedPage": "移除 {0}",
+  "taskDetail.relatedPagesFull": "最多關聯 {0} 個頁面。移除一個後才能再新增。",
+  "taskDetail.relatedPagesCount": "已關聯 {0} 個頁面，最多 {1} 個",
+  "taskDetail.addRelatedPage": "搜尋並新增更多頁面",
+  "taskPages.editPages": "新增或移除頁面",
+  "taskPages.addPages": "新增頁面",
+  "playbook.unlinkedPageValue": "取消關聯頁面「{0}」",
+  "taskExecution.pageNotLinked": "這個頁面沒有關聯到任務。請重新整理頁面後重試。",
+  "taskExecution.pageAlreadyLinked": "這個頁面已經關聯到任務",
+  "taskExecution.relatedPagesFull": "這個任務關聯的頁面已達上限。移除一個後才能再新增。"
 }

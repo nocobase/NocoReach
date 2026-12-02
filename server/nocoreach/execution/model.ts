@@ -7,6 +7,7 @@ import { sameAttempt } from '../../../shared/playbook-change.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { FlowSnapshot } from './flow';
 import type { PlaybookSnapshot } from './playbook';
+import type { LinkedPage } from '../../../shared/linked-pages.js';
 export const fail = (message: string, status = 400): never => { throw Object.assign(new Error(message), { status }); };
 export function text(v: unknown, max = 30000): string {
   if (typeof v !== 'string' || !v.trim() || v.length > max) return fail(systemMessageText('taskWork.fillFullContentCheckLength'));
@@ -32,7 +33,10 @@ export type Work = {
   schemaVersion: 2; boardState?: BoardState; sortOrder?: number; simple?: boolean; kind?: 'content' | 'research'; contentId?: string; revision: number; stage: string; plan: Plan | null; planVersion: number; approvedPlanVersion?: number;
   step: number; results: (Artifact | null)[]; history: any[]; operations: string[]; receipt: any; verification: any;
   agentId?: string; agentName?: string;
-  humanOwnerId?: string; humanOwnerName?: string; collaborators?: { id: string; name: string }[]; page?: { url: string; title: string }; latestRun?: { id: string; status: string; stopped?: boolean }; legacyStatus?: string;
+  humanOwnerId?: string; humanOwnerName?: string; collaborators?: { id: string; name: string }[];
+  // The task's related pages (2026-12-02: several, at most MAX_TASK_PAGES; shared/linked-pages.ts). `page` is the one a
+  // task kept before, moved into the list by projectWork.
+  linkedPages?: LinkedPage[]; page?: LinkedPage; latestRun?: { id: string; status: string; stopped?: boolean }; legacyStatus?: string;
   // Flow tasks (stage 'flow'): the chosen flow before start, its snapshot after start, the current stage and the person's note to the AI.
   flowId?: string; flow?: FlowSnapshot; stageIndex?: number; note?: string; observeFrom?: string; release?: Release; cancelledAt?: string; cancelledBy?: string; archivedAt?: string; archivedBy?: string; snooze?: import('../../../shared/task-pending.js').TaskSnooze | null; prClose?: { number: number; state: 'closing' | 'closed' | 'failed'; error?: string }; revert?: { of: number; state: 'opening' | 'opened' | 'failed'; number?: number; url?: string; at?: string; error?: string }; observation?: { results: import('./effect').EffectResult[] };
   // The pages a task was started to change when it left some of its pages to other tasks (2026-10-29).
@@ -89,7 +93,12 @@ export function planInput(v: any): Plan {
 // Read-only projection: no writes, no invented owner, run, usage or approval.
 export function projectWork(task: any): Work {
   const old = task.evidence?.work;
-  if (old?.schemaVersion === 2) return structuredClone(old);
+  if (old?.schemaVersion === 2) {
+    const w = structuredClone(old);
+    // A task saved before related pages became a list (2026-12-02) kept one: it is saved as a list of it from now on.
+    if (w.page) { if (!Array.isArray(w.linkedPages)) w.linkedPages = w.page.url ? [w.page] : []; delete w.page; }
+    return w;
+  }
   const w: Work = { schemaVersion: 2, revision: old?.revision || 0, stage: old?.stage || (task.status === '已完成' ? 'done' : 'plan'), plan: null, planVersion: old?.plan ? 1 : 0, step: old?.step || 0, results: [], history: structuredClone(old?.history || []), operations: [...(old?.operations || [])], receipt: old?.receipt || null, verification: old?.verification || null, legacyStatus: task.status };
   // A new task belongs to whoever created it (2026-10-08); older tasks keep no owner until someone takes them.
   const by = task.evidence?.createdBy;

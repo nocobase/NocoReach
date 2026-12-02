@@ -9171,5 +9171,16 @@
   "trendsRange.comparedWith12Months": "이전 12개월({0} – {1}) 대비",
   "seoHandOff.relatedSearchesGoogleTrendsRange": "Google Trends의 관련 검색어, 검색어: \"{0}\" ({1}, {2} – {3}):",
   "trendsSource.timeRangeNotSupported": "지원하지 않는 기간입니다",
-  "trendsSource.topicNotFound": "더 이상 팔로우하지 않는 주제입니다"
+  "trendsSource.topicNotFound": "더 이상 팔로우하지 않는 주제입니다",
+  "taskDetail.relatedPages": "관련 페이지",
+  "taskDetail.removeRelatedPage": "{0} 제거",
+  "taskDetail.relatedPagesFull": "관련 페이지는 최대 {0}개입니다. 하나를 제거한 후 추가하세요.",
+  "taskDetail.relatedPagesCount": "{1}개 중 {0}개 페이지 연결됨",
+  "taskDetail.addRelatedPage": "검색해서 다른 페이지 추가",
+  "taskPages.editPages": "페이지 추가 또는 제거",
+  "taskPages.addPages": "페이지 추가",
+  "playbook.unlinkedPageValue": "\"{0}\" 페이지 연결을 해제했습니다",
+  "taskExecution.pageNotLinked": "이 페이지는 작업에 연결되어 있지 않습니다. 페이지를 새로 고친 후 다시 시도하세요.",
+  "taskExecution.pageAlreadyLinked": "이 페이지는 이미 작업에 연결되어 있습니다",
+  "taskExecution.relatedPagesFull": "이 작업의 관련 페이지가 최대 개수에 도달했습니다. 하나를 제거한 후 추가하세요."
 }

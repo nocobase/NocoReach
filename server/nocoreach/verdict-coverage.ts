@@ -14,6 +14,10 @@ import { taskStanding, type TaskWork } from '../../shared/task-pending.js';
 import { mergeCards, withoutIgnored } from './opportunity-board.js';
 import { ownSignalIds } from '../../shared/opportunity-parts.js';
 import { pageKey, type PageIdentity } from '../../shared/page-identity.js';
+import {
+  linkedPagesOf,
+  type LinkedPagesWork,
+} from '../../shared/linked-pages.js';
 
 /** A task as read from nrTasks: its number, state and the pages it is about. */
 export type CoverTask = {
@@ -21,7 +25,7 @@ export type CoverTask = {
   status?: string;
   evidence?: {
     no?: number;
-    work?: (TaskWork & { page?: { url?: string } | null }) | null;
+    work?: (TaskWork & LinkedPagesWork) | null;
     page?: unknown;
     signalKey?: unknown;
     part?: { signalIds?: unknown } | null;
@@ -40,7 +44,7 @@ function taskPages(t: CoverTask, identity?: PageIdentity | null) {
   const e = t.evidence || {},
     ids = new Set<unknown>(ownSignalIds(e));
   return [
-    e.work?.page?.url,
+    ...linkedPagesOf(e.work).map((p) => p.url),
     e.page,
     e.part ? undefined : e.insight?.target,
     ...(e.context?.signals?.items || [])

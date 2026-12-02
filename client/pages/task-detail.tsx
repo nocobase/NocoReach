@@ -13,7 +13,7 @@ import { failureOf, failureStreak, sentences } from './task-detail/failure-model
 import { EvidenceDialog } from './task-detail/evidence.js';
 import { taskEvidence, whyText } from './task-detail/evidence-model.js';
 import { VisibleChanges } from './task-detail/visible-changes.js';
-import { DeliveryDialog, DeliverySummary, HandoffLanguage, PrimaryLanguage, WhereField } from './task-detail/article-start.js';
+import { DeliveryDialog, DeliverySummary, HandoffLanguage, PageList, PrimaryLanguage, WhereField } from './task-detail/article-start.js';
 import { defaultLocales, inPlaceLocales } from '../../shared/article-publishing.js';
 import { PagePicker, RestNotice } from './task-detail/start-pages.js';
 import { linkText, type SiteHit } from './task-detail/page-hits.js';
@@ -43,7 +43,9 @@ import { TaskNumbers } from './task-detail/task-numbers.js';
 import { Card, Clamped, Field } from './task-detail/layout.js';
 import { GAP, text } from './task-detail/styles.js';
 import { TaskStatusTag, TaskStandingTag } from './task-status-tag';
-import { choiceRepo, startAgent, startBlockers, type StartBlocker } from '../../shared/task-start.js';
+import { choiceRepo, MAX_TASK_PAGES, startAgent, startBlockers, type StartBlocker } from '../../shared/task-start.js';
+import { linkedPagesOf } from '../../shared/linked-pages.js';
+import { pageKey } from '../../shared/page-identity.js';
 import { MarkdownEditor } from './task-detail/markdown-editor.js';
 import { AttachButton, ComposerDocuments, ComposerImages, ImageProblem, MessageDocuments, MessageImages } from './task-detail/task-images.js';
 import { TaskImageContext, readMessageFiles, useComposerFiles } from './task-detail/task-images-model.js';
@@ -214,7 +216,7 @@ function TaskDetailContent({projectId,taskId,initial}:{projectId:number;taskId:s
   <SnoozeDialog projectId={projectId} open={snoozeOpen} onClose={()=>setSnoozeOpen(false)} data={data} busy={busy} update={update}/>
   {/* The article's reading page (task-detail/article-reader.tsx) covers this page and keeps its scroll position. */}
   <Outlet context={{data,update,busy,error,allowed:access.allowed,draftScope,crumb:no?`T-${no}`:data.task.title,heading} satisfies TaskPageContext}/>
-  <Dialog open={pageOpen} onOpenChange={o=>{if(!o)setPageOpen(false);}}><DialogContent className="sm:max-w-md"><DialogHeader><DialogTitle>{$t('common.relatedPage')}</DialogTitle></DialogHeader><PageLinkEditor data={data} projectId={projectId} taskId={taskId} busy={busy} update={update}/></DialogContent></Dialog>
+  <Dialog open={pageOpen} onOpenChange={o=>{if(!o)setPageOpen(false);}}><DialogContent className="sm:max-w-md"><DialogHeader><DialogTitle>{$t('taskDetail.relatedPages')}</DialogTitle></DialogHeader><PageLinkEditor data={data} projectId={projectId} taskId={taskId} busy={busy} update={update}/></DialogContent></Dialog>
  </PageContainer></ArticleEditContext.Provider></TaskActions.Provider></TaskAccess.Provider>;
 }
 // The header, two lines (2026-10-22 user decision): the title with its number in grey, the status and the task's menu;
@@ -316,7 +318,7 @@ function MoreMenu({data,busy,members,update,onPage}:{data:Data;busy:boolean;memb
   <DropdownMenuContent align="end" className="w-auto min-w-40">
    {technical&&<DropdownMenuItem onClick={()=>tech.open(hasCode?'result':'runs')}><Code2/>{$t('taskDetail.technicalDetails')}</DropdownMenuItem>}
    {manual&&<DropdownMenuItem disabled={busy} onClick={askManual}><Hand/>{$t('taskDetail.completeManually')}</DropdownMenuItem>}
-   {allowed&&<DropdownMenuItem disabled={busy} onClick={onPage}><Link2/>{$t('common.relatedPage')}</DropdownMenuItem>}
+   {allowed&&<DropdownMenuItem disabled={busy} onClick={onPage}><Link2/>{$t('taskDetail.relatedPages')}</DropdownMenuItem>}
    {allowed&&<DropdownMenuSub><DropdownMenuSubTrigger disabled={busy||!members.length}><Users/>{$t('taskDetail.collaborators')}</DropdownMenuSubTrigger>
     <DropdownMenuSubContent>{others.map(m=><DropdownMenuCheckboxItem key={m.id} checked={collabIds.includes(m.id)} onCheckedChange={on=>void update('setCollaborators',{userIds:on?[...collabIds,m.id]:collabIds.filter(x=>x!==m.id)})}>{m.name}</DropdownMenuCheckboxItem>)}{others.length===0&&<p className="nr-td-muted nr-td-menu-empty">{$t('taskDetail.noOtherMembers')}</p>}</DropdownMenuSubContent></DropdownMenuSub>}
    {reopen&&<DropdownMenuItem disabled={busy} onClick={()=>void update('reopenReview')}><RotateCcw/>{$t('workshop.reopen')}</DropdownMenuItem>}
@@ -392,6 +394,9 @@ function StartCard({data:task,list,pick,setPick,update,reload,busy,projectId,tas
  const notice=known&&!known.article?guess?$t('taskPages.guessNotFound',{0:data.articleTargets?.find(t=>t.id===guess.targetId)?.name||guess.targetId}):$t(known.unchecked?'articleTask.matchUnavailable':'articleTask.noArticleForPage'):undefined;
  // No page known (2026-10-29): the card asks which page, until one is picked or the exception chosen in the dialog.
  const picking=articleChoice&&!translate&&!choice&&!pages.length&&!savedArticle&&current.mode==='existing';
+ // Related pages (2026-12-02): more pages are added, and linked ones removed, in the same dialog as the task's menu
+ // opens; a page picked here is linked to the task, so the lookup reads where every page is changed.
+ const {choosePage}=useContext(TaskActions),linked=linkedPagesOf(data.work),editPages=allowed&&!translate&&<Button variant="link" size="sm" className="h-auto self-start p-0 font-normal" disabled={busy} data-edit-pages="" onClick={choosePage}>{$t(linked.length?'taskPages.editPages':'taskPages.addPages')}</Button>;
  // Changes go to (2026-10-29): with a second website repository or a publishing target beside one, the card offers them
  // all in one select; the repository serving the task's pages comes preselected. With several and none clear, the
  // person picks one before the start.
@@ -435,7 +440,10 @@ function StartCard({data:task,list,pick,setPick,update,reload,busy,projectId,tas
   {changes&&(picking?<PagePicker data={data} projectId={projectId} taskId={taskId} allowed={allowed} busy={busy} onPage={url=>void update('linkPage',{url})} onArticle={(targetId,articleId,found)=>restart?setChoiceState({target:targetId,mode:'existing',also:[],article:{targetId,articleId,slug:'',title:found.title,url:found.url},playbook:pick}):void link(targetId,articleId)} onChange={()=>setChoosing(true)}/>
    :(articleChoice||split.pages.length>0)&&<DeliverySummary data={data} choice={current} finding={finding} notice={notice} allowed={allowed} busy={busy} translate={translate} pages={split.pages} changeable={articleChoice} hidePlace={showWhere} onChange={()=>setChoosing(true)}>
     {plan.ready&&split.rest.length>0&&<RestNotice rest={split.rest} related={data.related} identity={data.pageIdentity} allowed={allowed&&!restart} busy={busy||splitting} error={splitError} onSplit={groups=>void splitOff(groups)}/>}
+    {editPages}
    </DeliverySummary>)}
+  {/* Where neither shows, the task's pages are still what the Agent reads (2026-12-02): listed, and can be changed. */}
+  {!(changes&&(picking||articleChoice||split.pages.length>0))&&(pages.length>0||editPages)&&<Field label={$t('taskDetail.relatedPages')}><PageList pages={pages.map(url=>({url,title:linked.find(l=>l.url===url)?.title}))}/>{editPages}</Field>}
   {/* Changes go to (2026-10-30 user decision, merging #322 and #324): with more than one place a change can go, the
       select follows the page list and replaces its line; while the card asks which page, the page decides first. */}
   {changes&&showWhere&&p&&!picking&&<WhereField data={data} choice={current} playbookId={p.id} found={known?.article??null} allowed={allowed} busy={busy||finding} onChange={c=>setChoiceState({...c,playbook:pick})}/>}
@@ -966,20 +974,23 @@ function ActivityCard({data,update,busy,members,membersLoaded,error,onFailed}:{d
   {error&&<p role="alert" className="nr-error">{error}</p>}
  </Card>;
 }
-// Related page: the pages of Website content a search finds, by link too; a link on the site it has not read is offered
-// as Use this link (start-pages.tsx).
+// Related pages (2026-12-02: several, at most MAX_TASK_PAGES, shared/linked-pages.ts): the linked pages, each with
+// Remove, and a search of Website content that adds one at a time and stays open for the next; a link on the site it has
+// not read is offered as Use this link (start-pages.tsx). A page already linked is not offered again.
 function PageLinkEditor({data,projectId,taskId,busy,update}:{data:Data;projectId:number;taskId:string;busy:boolean;update:Update}){
- const page=data.work.page,[q,setQ]=useState(''),[hits,setHits]=useState<SiteHit[]>(),[editing,setEditing]=useState(!page),[focused,setFocused]=useState(false);
- useEffect(()=>{setEditing(!page);},[page?.url]);
- useEffect(()=>{if(!editing)return;const t=setTimeout(()=>{void call<SiteHit[]>(projectId,taskId,'pages',{q}).then(r=>setHits(Array.isArray(r)?r:[])).catch(()=>setHits([]));},250);return()=>clearTimeout(t);},[q,editing,projectId,taskId]);
+ const linked=linkedPagesOf(data.work),full=linked.length>=MAX_TASK_PAGES,[q,setQ]=useState(''),[hits,setHits]=useState<SiteHit[]>(),[focused,setFocused]=useState(!linked.length);
+ useEffect(()=>{if(full)return;const t=setTimeout(()=>{void call<SiteHit[]>(projectId,taskId,'pages',{q}).then(r=>setHits(Array.isArray(r)?r:[])).catch(()=>setHits([]));},250);return()=>clearTimeout(t);},[q,full,projectId,taskId]);
  const path=(u:string)=>{try{return new URL(u).pathname;}catch{return u;}};
- const link=hits?.find(h=>h.link),shown=[...(hits||[]).filter(h=>!h.link).slice(0,link?5:6),...(link?[link]:[])];
- return <div className="flex flex-col gap-2 text-sm">
-  {page&&!editing?<div className="nr-td-page"><a className="nr-link" href={page.url} target="_blank" rel="noreferrer">{page.title||path(page.url)}<ExternalLink aria-hidden="true"/></a><small>{path(page.url)}</small>
-   <div className="nr-td-row-actions"><Button size="sm" variant="ghost" disabled={busy} onClick={()=>setEditing(true)}>{$t('taskDetail.change')}</Button><Button size="sm" variant="ghost" disabled={busy} onClick={()=>void update('linkPage',{url:''})}>{$t('common.remove')}</Button></div></div>
-  :<><label className="nr-td-search"><Search aria-hidden="true"/><input aria-label={$t('common.searchPages')} value={q} placeholder={$t('taskDetail.searchPagesWebsiteContent')} onFocus={()=>setFocused(true)} onChange={e=>setQ(e.target.value)}/></label>
-   {hits&&(focused||q)&&(shown.length?<>{shown.length===1&&link&&<p className='nr-td-muted'>{$t('taskDetail.noMatchingPages')}</p>}<ul className="nr-td-hits">{shown.map(h=><li key={`${h.link?'link':'page'}:${h.url}`}><button type="button" data-use-link={h.link?'':undefined} disabled={busy} onClick={()=>void update('linkPage',{url:h.url}).then(d=>{if(d){setQ('');setEditing(false);}})}><b>{h.link?$t('taskPages.useLink'):h.title||path(h.url)}</b><small>{h.link?linkText(h.url):path(h.url)}</small></button></li>)}</ul></>:<p className="nr-td-muted">{q?$t('taskDetail.noMatchingPages'):$t('taskDetail.websiteContentNoPagesYet')}</p>)}
-   {page&&<Button size="sm" variant="ghost" className="self-start" onClick={()=>setEditing(false)}>{$t('common.cancel')}</Button>}</>}
-  {!page&&data.work.contentId&&<p className="nr-td-muted">{$t('taskDetail.linkedOldContentMappingPicking')}</p>}
+ const keys=new Set(linked.map(p=>pageKey(p.url,data.pageIdentity))),fresh=(hits||[]).filter(h=>!keys.has(pageKey(h.url,data.pageIdentity)));
+ const link=fresh.find(h=>h.link),shown=[...fresh.filter(h=>!h.link).slice(0,link?5:6),...(link?[link]:[])];
+ return <div className="flex flex-col gap-3 text-sm">
+  {linked.length>0&&<ul className="-mr-1 flex max-h-72 flex-col gap-1.5 overflow-y-auto pr-1" data-linked-pages="">{linked.map(p=><li key={p.url} className="flex items-start justify-between gap-2 rounded-md border px-2.5 py-1.5">
+   <div className="nr-td-page min-w-0"><a className="nr-link" href={p.url} target="_blank" rel="noreferrer">{p.title||path(p.url)}<ExternalLink aria-hidden="true" className="shrink-0"/></a><small>{path(p.url)}</small></div>
+   <Button size="sm" variant="ghost" disabled={busy} aria-label={$t('taskDetail.removeRelatedPage',{0:p.title||path(p.url)})} onClick={()=>void update('linkPage',{url:p.url,unlink:true})}>{$t('common.remove')}</Button></li>)}</ul>}
+  {full?<p className="nr-td-muted" data-pages-full="">{$t('taskDetail.relatedPagesFull',{0:MAX_TASK_PAGES})}</p>:<>
+   <label className="nr-td-search"><Search aria-hidden="true"/><input aria-label={$t('common.searchPages')} value={q} placeholder={$t(linked.length?'taskDetail.addRelatedPage':'taskDetail.searchPagesWebsiteContent')} onFocus={()=>setFocused(true)} onChange={e=>setQ(e.target.value)}/></label>
+   {hits&&(focused||q)&&(shown.length?<>{shown.length===1&&link&&<p className='nr-td-muted'>{$t('taskDetail.noMatchingPages')}</p>}<ul className="nr-td-hits">{shown.map(h=><li key={`${h.link?'link':'page'}:${h.url}`}><button type="button" data-use-link={h.link?'':undefined} disabled={busy} onClick={()=>void update('linkPage',{url:h.url}).then(d=>{if(d)setQ('');})}><b>{h.link?$t('taskPages.useLink'):h.title||path(h.url)}</b><small>{h.link?linkText(h.url):path(h.url)}</small></button></li>)}</ul></>:<p className="nr-td-muted">{q||linked.length?$t('taskDetail.noMatchingPages'):$t('taskDetail.websiteContentNoPagesYet')}</p>)}
+   {linked.length>0&&<p className="nr-td-muted" data-pages-count="">{$t('taskDetail.relatedPagesCount',{0:linked.length,1:MAX_TASK_PAGES})}</p>}</>}
+  {!linked.length&&data.work.contentId&&<p className="nr-td-muted">{$t('taskDetail.linkedOldContentMappingPicking')}</p>}
  </div>;
 }

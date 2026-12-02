@@ -9169,5 +9169,16 @@
   "trendsRange.comparedWith12Months": "vs. the previous 12 months ({0} – {1})",
   "seoHandOff.relatedSearchesGoogleTrendsRange": "Related searches for \"{0}\" in Google Trends ({1}, {2} – {3}):",
   "trendsSource.timeRangeNotSupported": "This time range is not supported",
-  "trendsSource.topicNotFound": "This topic is no longer followed"
+  "trendsSource.topicNotFound": "This topic is no longer followed",
+  "taskDetail.relatedPages": "Related pages",
+  "taskDetail.removeRelatedPage": "Remove {0}",
+  "taskDetail.relatedPagesFull": "Up to {0} related pages. Remove one to add another.",
+  "taskDetail.relatedPagesCount": "{0} of {1} pages linked",
+  "taskDetail.addRelatedPage": "Search to add another page",
+  "taskPages.editPages": "Add or remove pages",
+  "taskPages.addPages": "Add pages",
+  "playbook.unlinkedPageValue": "removed the related page \"{0}\"",
+  "taskExecution.pageNotLinked": "This page is not linked to the task. Refresh the page and try again.",
+  "taskExecution.pageAlreadyLinked": "This page is already linked to the task",
+  "taskExecution.relatedPagesFull": "This task already has as many related pages as it can. Remove one to add another."
 }

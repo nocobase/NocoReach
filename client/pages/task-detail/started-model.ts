@@ -10,6 +10,10 @@ import {
 import type { TaskData, Work } from '../task-execution-types';
 import { namedPlaybook, type PlaybookOrigin } from '../playbook-snapshot';
 import { startedPageUrls } from './article-model';
+import {
+  linkedPagesOf,
+  type LinkedPage,
+} from '../../../shared/linked-pages.js';
 import { articlePageUrl } from './article-page';
 
 // What a started task was started with, as the start's record on the task page shows it (started-card.tsx), and what
@@ -83,14 +87,15 @@ export function startedDelivery(data: TaskData) {
   };
 }
 
-/** Whether the task's related page is one the start's record already shows as a page to change. */
-export function relatedPageShown(data: TaskData) {
-  const key = pageKey(data.work.page?.url, data.pageIdentity);
-  return Boolean(
-    key &&
-    startedDelivery(data)?.pages.some(
-      (p) => pageKey(p.url, data.pageIdentity) === key,
+/** The task's related pages the start's record does not already show as pages to change. */
+export function relatedPagesNotShown(data: TaskData): LinkedPage[] {
+  const shown = new Set(
+    (startedDelivery(data)?.pages || []).map((p) =>
+      pageKey(p.url, data.pageIdentity),
     ),
+  );
+  return linkedPagesOf(data.work).filter(
+    (p) => !shown.has(pageKey(p.url, data.pageIdentity)),
   );
 }
 

@@ -12,6 +12,7 @@ import { validateFlow, flowRunInput } from '../../server/nocoreach/execution/flo
 import { SYSTEM_PLAYBOOKS, stagesFor, validatePlaybook, defaultPlaybookId, normalize } from '../../server/nocoreach/execution/playbook.js';
 import { repoInput, allowedPath } from '../../server/nocoreach/execution/agent.js';
 import { systemMessageText } from '../../shared/i18n/messages.js';
+import { MAX_TASK_PAGES } from '../../shared/task-start.js';
 import * as __playbook from '../../server/nocoreach/execution/playbook.js';
 import * as __members from '../../server/nocoreach/members.js';
 import * as __effect from '../../server/nocoreach/execution/effect.js';
@@ -483,7 +484,7 @@ test('people and page: owner changes between runs, collaborators and linked page
  assert.deepEqual((await f.s.members()).map(m=>m.name),['tester','Lin'],'only people who joined can own a task');
  assert.deepEqual((await f.s.pages('1','安装')).map(p=>p.url),['https://example.com/docs/install']);assert.equal((await f.s.pages('1','')).length,2);
  await assert.rejects(f.command('linkPage',{url:'https://example.com/nope'}),e=>e.status===404);
- let d=await f.command('linkPage',{url:'https://example.com/docs/install'});assert.deepEqual(d.work.page,{url:'https://example.com/docs/install',title:'安装指南'});
+ let d=await f.command('linkPage',{url:'https://example.com/docs/install'});assert.deepEqual(d.work.linkedPages,[{url:'https://example.com/docs/install',title:'安装指南'}]);
  await assert.rejects(f.command('setCollaborators',{userIds:['2','404']}),e=>e.status===404);
  await assert.rejects(f.command('setCollaborators',{userIds:['3']}),e=>e.status===409&&/还没有加入/.test(e.message));
  d=await f.command('setCollaborators',{userIds:['2','2']});assert.deepEqual(d.work.collaborators,[{id:'2',name:'Lin'}]);
@@ -493,7 +494,7 @@ test('people and page: owner changes between runs, collaborators and linked page
  await assert.rejects(f.command('setOwner',{userId:'2'}),e=>e.status===409);
  const c=await claim(f);await finish(f,{taskId:'1',runId:c.run.id,ok:true,content:'report'});d=await f.view();assert.ok(!d.runs.some(r=>r.status==='queued'||r.status==='running'));
  d=await f.command('setOwner',{userId:'2'});assert.equal(d.work.humanOwnerName,'Lin');
- d=await f.command('linkPage',{url:''});assert.equal(d.work.page,undefined);
+ d=await f.command('linkPage',{url:''});assert.deepEqual(d.work.linkedPages,[]);
 });
 
 test('pages are found by their link, and a link on the site Website content has not read can be the task\'s page (Use this link)',async()=>{
@@ -507,11 +508,11 @@ test('pages are found by their link, and a link on the site Website content has 
  assert.deepEqual(await found('https://www.example.com/en/blog/new-post?utm_source=x'),['link:https://www.example.com/en/blog/new-post'],'a link on the site no page has');
  assert.deepEqual(await found('/new-post'),['link:https://www.example.com/new-post'],'a path, on the site Website content reads');
  assert.deepEqual(await found('https://other.example/blog/new-post'),[],'never another site');
- let d=await f.command('linkPage',{url:'https://example.com/docs/install'});assert.deepEqual(d.work.page,{url:install,title:'Install guide'},'another address of a page links the page');
- d=await f.command('linkPage',{url:'https://www.example.com/en/blog/new-post'});assert.deepEqual(d.work.page,{url:'https://www.example.com/en/blog/new-post',title:''});
- d=await f.command('linkPage',{url:'https://docs.example.com/guide?x=1#y'});assert.deepEqual(d.work.page,{url:'https://docs.example.com/guide',title:''},'a host below the site\'s, without the query');
+ let d=await f.command('linkPage',{url:'https://example.com/docs/install'});assert.deepEqual(d.work.linkedPages,[{url:install,title:'Install guide'}],'another address of a page links the page');
+ d=await f.command('linkPage',{url:'https://www.example.com/en/blog/new-post'});assert.deepEqual(d.work.linkedPages.at(-1),{url:'https://www.example.com/en/blog/new-post',title:''});
+ d=await f.command('linkPage',{url:'https://docs.example.com/guide?x=1#y'});assert.deepEqual(d.work.linkedPages.at(-1),{url:'https://docs.example.com/guide',title:''},'a host below the site\'s, without the query');
  await assert.rejects(f.command('linkPage',{url:'https://other.example/blog/new-post'}),e=>e.status===404);
- assert.equal((await f.view()).work.page.url,'https://docs.example.com/guide');
+ assert.deepEqual((await f.view()).work.linkedPages.map(p=>p.url),[install,'https://www.example.com/en/blog/new-post','https://docs.example.com/guide']);
 });
 
 test('the start records the pages it was started with: relinking the task\'s page afterwards leaves them',async()=>{
@@ -520,9 +521,43 @@ test('the start records the pages it was started with: relinking the task\'s pag
  await f.command('linkPage',{url:install});
  let d=await f.command('startTask',{playbookId:'optimize-page'});const started=d.work.startedPages;
  assert.equal(started[0],install);assert.ok(!started.includes(blog));
- d=await f.command('linkPage',{url:blog});assert.deepEqual(d.work.page,{url:blog,title:'X'});
+ d=await f.command('linkPage',{url:blog});assert.deepEqual(d.work.linkedPages,[{url:install,title:'Install'},{url:blog,title:'X'}]);
  assert.deepEqual(d.work.startedPages,started,'the related page changes, the pages it was started with stay');
  assert.deepEqual((await f.s.pagePlaces('1','1',false)).pages.map(p=>p.url),started,'its record on the task page reads them');
+});
+
+test('related pages: several are linked one at a time, each once, up to MAX_TASK_PAGES, and the Agent reads them all',async()=>{
+ const f=fixture(),urls=Array.from({length:MAX_TASK_PAGES+1},(_,i)=>`https://example.com/docs/p${i}`);
+ f.state.nrSnapshots.push({id:9004,key:'site-content:1',payload:{pages:urls.map((url,i)=>({url,title:`Page ${i}`,type:'docs'}))}});
+ let d;for(const url of urls.slice(0,3))d=await f.command('linkPage',{url});
+ assert.deepEqual(d.work.linkedPages.map(p=>p.title),['Page 0','Page 1','Page 2'],'in the order they were linked');
+ await assert.rejects(f.command('linkPage',{url:'https://www.example.com/docs/p1/'}),e=>e.status===409,'a page is linked once, whatever address of it');
+ d=await f.command('linkPage',{url:'https://www.example.com/docs/p1/',unlink:true});
+ assert.deepEqual(d.work.linkedPages.map(p=>p.url),[urls[0],urls[2]],'Remove takes that page off, by any address of it');
+ assert.deepEqual([d.work.history.at(-1).note,d.work.history.at(-1).unlinked],['Page 1',true],'Activity names the page removed');
+ await assert.rejects(f.command('linkPage',{url:urls[1],unlink:true}),e=>e.status===409,'a page not linked cannot be removed');
+ d=await f.command('linkPage',{url:urls[1]});
+ assert.deepEqual(f.s.effectPages(d.work),[urls[0],urls[2],urls[1]],'the results compare every related page');
+ await connectAgent(f);
+ d=await f.command('startTask',{playbookId:'change-research'});const run=d.runs.find(r=>r.status==='queued');
+ const input=JSON.parse(f.state.nrSnapshots.find(r=>r.key.endsWith(run.id)).payload.input);
+ assert.deepEqual(input.pages,[urls[0],urls[2],urls[1]],'the run names every page the task was started with');
+ assert.equal(input.content.url,urls[0],'and reads the first as before');
+ const g=fixture();g.state.nrSnapshots.push({id:9005,key:'site-content:1',payload:{pages:urls.map((url,i)=>({url,title:`Page ${i}`,type:'docs'}))}});
+ for(const url of urls.slice(0,MAX_TASK_PAGES))d=await g.command('linkPage',{url});
+ assert.equal(d.work.linkedPages.length,MAX_TASK_PAGES);
+ await assert.rejects(g.command('linkPage',{url:urls[MAX_TASK_PAGES]}),e=>e.status===409&&e.message===systemMessageText('taskExecution.relatedPagesFull'),'no more than MAX_TASK_PAGES');
+});
+
+test('a task saved with one related page reads it as a list, and is saved as one',async()=>{
+ const f=fixture(),install='https://example.com/docs/install',blog='https://example.com/blog/x';
+ f.state.nrSnapshots.push({id:9006,key:'site-content:1',payload:{pages:[{url:install,title:'Install',type:'docs'},{url:blog,title:'X',type:'blog'}]}});
+ f.state.nrTasks[0].evidence.work={...__model.projectWork(f.state.nrTasks[0]),page:{url:install,title:'Install'}};
+ let d=await f.view();assert.deepEqual(d.work.linkedPages,[{url:install,title:'Install'}]);assert.equal(d.work.page,undefined);
+ assert.deepEqual(f.s.effectPages(__model.projectWork(f.state.nrTasks[0])),[install]);
+ d=await f.command('linkPage',{url:blog});
+ const stored=f.state.nrTasks[0].evidence.work;
+ assert.deepEqual(stored.linkedPages.map(p=>p.url),[install,blog]);assert.equal('page' in stored,false,'the single page is not kept beside the list');
 });
 
 test('roles: on a task with an owner, other members can only leave a message; the owner and 管理员 do the steps',async()=>{

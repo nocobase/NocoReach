@@ -5,6 +5,7 @@ import {
 } from './article-publishing.js';
 import { ownSignalIds, pageKey } from './opportunity-parts.js';
 import type { PageIdentity } from './page-identity.js';
+import { linkedPagesOf, type LinkedPagesWork } from './linked-pages.js';
 import { routeRepo, type RepoRef } from './repo-routing.js';
 
 // How a task starts when nobody has to choose: the start card preselects these, and a task handed over from an
@@ -54,7 +55,7 @@ export type ArticleFound = {
   pages?: PageFound[];
 };
 
-/** The most pages a task carries, as many as an audit issue's brief lists. */
+/** The most pages a task carries, as many as an audit issue's brief lists, and the most a person links to it. */
 export const MAX_TASK_PAGES = 30;
 
 /** What the defaults read: the task page's data, or the same fields the server reads for a hand-over. */
@@ -64,8 +65,7 @@ export type StartContext = {
   language?: string | null;
   /** Which of the project's addresses are one page (shared/page-identity.ts); left out, only their form is compared. */
   pageIdentity?: PageIdentity | null;
-  work: {
-    page?: { url?: string } | null;
+  work: LinkedPagesWork & {
     pages?: string[];
     startedPages?: string[];
     article?: {
@@ -104,9 +104,9 @@ export function distinctPages(
 }
 
 /**
- * The pages a task is about, most specific first: the page linked on the task, then the pages it was handed off with
- * (2026-10-29: every hand-off that concerns pages names them all, `evidence.pages`). A task handed off without them
- * reads the opportunity's target when it is an address and the pages of the changes it cites or was handed off from,
+ * The pages a task is about, most specific first: the pages linked on the task (Related pages, several since
+ * 2026-12-02), then the pages it was handed off with (2026-10-29: every hand-off that concerns pages names them all,
+ * `evidence.pages`). A task handed off without them reads the opportunity's target when it is an address and the pages of the changes it cites or was handed off from,
  * a site audit change's affected pages included.
  */
 export function pageUrlsOf(data: StartContext): string[] {
@@ -122,10 +122,11 @@ export function pageUrlsOf(data: StartContext): string[] {
       };
     };
   };
-  const listed: unknown[] = Array.isArray(e.pages) ? e.pages : [];
+  const listed: unknown[] = Array.isArray(e.pages) ? e.pages : [],
+    linked = linkedPagesOf(data.work).map((p) => p.url);
   if (listed.length)
     return distinctPages(
-      [data.work.page?.url, e.page, ...listed],
+      [...linked, e.page, ...listed],
       MAX_TASK_PAGES,
       data.pageIdentity,
     );
@@ -143,12 +144,7 @@ export function pageUrlsOf(data: StartContext): string[] {
         : []),
     ]);
   return distinctPages(
-    [
-      data.work.page?.url,
-      e.page,
-      e.part ? undefined : e.insight?.target,
-      ...cited,
-    ],
+    [...linked, e.page, e.part ? undefined : e.insight?.target, ...cited],
     MAX_TASK_PAGES,
     data.pageIdentity,
   );

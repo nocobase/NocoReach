@@ -305,7 +305,7 @@ function build(
     // Once live (or simulated), the task is done for its owner and the effect is the system's to watch.
     stage:
       change.state === 'simulated' || change.state === 'live' ? 'done' : 'flow',
-    page: { url: origin + change.path, title: text(change.title) },
+    linkedPages: [{ url: origin + change.path, title: text(change.title) }],
     note: content.taskNote,
     humanOwnerId: owner,
     humanOwnerName: content.people[change.owner].name,

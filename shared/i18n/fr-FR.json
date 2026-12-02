@@ -9169,5 +9169,16 @@
   "trendsRange.comparedWith12Months": "par rapport aux 12 mois précédents ({0} – {1})",
   "seoHandOff.relatedSearchesGoogleTrendsRange": "Recherches associées à « {0} » dans Google Trends ({1}, {2} – {3}) :",
   "trendsSource.timeRangeNotSupported": "Cette période n'est pas prise en charge",
-  "trendsSource.topicNotFound": "Ce sujet n'est plus suivi"
+  "trendsSource.topicNotFound": "Ce sujet n'est plus suivi",
+  "taskDetail.relatedPages": "Pages associées",
+  "taskDetail.removeRelatedPage": "Retirer {0}",
+  "taskDetail.relatedPagesFull": "Jusqu'à {0} pages associées. Retirez-en une pour en ajouter une autre.",
+  "taskDetail.relatedPagesCount": "{0} pages associées sur {1}",
+  "taskDetail.addRelatedPage": "Rechercher pour ajouter une autre page",
+  "taskPages.editPages": "Ajouter ou retirer des pages",
+  "taskPages.addPages": "Ajouter des pages",
+  "playbook.unlinkedPageValue": "a dissocié la page \"{0}\"",
+  "taskExecution.pageNotLinked": "Cette page n'est pas associée à la tâche. Actualisez la page et réessayez.",
+  "taskExecution.pageAlreadyLinked": "Cette page est déjà associée à la tâche",
+  "taskExecution.relatedPagesFull": "Cette tâche a déjà le nombre maximal de pages associées. Retirez-en une pour en ajouter une autre."
 }

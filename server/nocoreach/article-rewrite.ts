@@ -9,6 +9,7 @@ import { systemMessageText } from '../../shared/i18n/messages.js';
 import { editProblem, type EditProblem } from './execution/article-edit.js';
 import { memoryForAI } from './execution/memory.js';
 import { projectWork, type Work } from './execution/model.js';
+import { linkedPagesOf } from '../../shared/linked-pages.js';
 import {
   ModelPreparationError,
   ModelStreamError,
@@ -311,7 +312,7 @@ function sourcesOf(
       title: textOf(task.title),
       brief: textOf(task.brief),
       why: textOf(task.evidence?.why),
-      page: textOf(w.page?.url) || textOf(task.evidence?.page),
+      page: textOf(linkedPagesOf(w)[0]?.url) || textOf(task.evidence?.page),
       topic: textOf(task.evidence?.autoTitle?.subject),
     },
     articleUrl,

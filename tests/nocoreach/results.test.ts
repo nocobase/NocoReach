@@ -7,6 +7,10 @@ import {
 } from '../../server/nocoreach/execution/effect.js';
 import { projectWork } from '../../server/nocoreach/execution/model.js';
 import {
+  linkedPagesOf,
+  type LinkedPagesWork,
+} from '../../shared/linked-pages.js';
+import {
   boardWindow,
   listResults,
   resultBoard,
@@ -429,8 +433,8 @@ describe('results dashboard', () => {
     repo: () => ({
       find: async (options: Page) => byId(tasks as { id: number }[], options),
     }),
-    effectPages: (w: { page?: { url: string } }) =>
-      w.page?.url ? [w.page.url] : [],
+    // Tasks saved with one related page (`work.page`) read as a list of it (projectWork).
+    effectPages: (w: LinkedPagesWork) => linkedPagesOf(w).map((p) => p.url),
   });
 
   const period = () => [

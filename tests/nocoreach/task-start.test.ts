@@ -298,6 +298,26 @@ test('a task carries the pages it was handed off with, each once, ahead of the p
       view({ task: { evidence }, work: { page: { url: site('/linked') } } }),
     ),
   ).toEqual([site('/linked'), ...sitePages]);
+  // Several related pages come first, in their order; a page also handed off is listed once.
+  expect(
+    pageUrlsOf(
+      view({
+        task: { evidence },
+        work: {
+          linkedPages: [
+            { url: site('/linked'), title: 'Linked' },
+            { url: sitePages[1], title: '' },
+            { url: site('/other'), title: 'Other' },
+          ],
+        },
+      }),
+    ),
+  ).toEqual([
+    site('/linked'),
+    sitePages[1],
+    site('/other'),
+    ...sitePages.filter((u) => u !== sitePages[1]),
+  ]);
   // At most MAX_TASK_PAGES.
   const many = Array.from({ length: 40 }, (_, i) => site(`/p${i}`));
   expect(

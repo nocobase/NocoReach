@@ -260,7 +260,9 @@ export async function installEditorialDemo(
             : story.state === 'todo'
               ? 'plan'
               : 'flow',
-        page: { url: DEMO_PRODUCT.origin + story.path, title: story.title },
+        linkedPages: [
+          { url: DEMO_PRODUCT.origin + story.path, title: story.title },
+        ],
         note: '人工编写的演示情景。未指派真实 Agent，未执行模型、Runner 或对外发布。',
       });
       if (story.state !== 'todo') {

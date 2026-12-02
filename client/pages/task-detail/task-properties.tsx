@@ -18,7 +18,7 @@ import {
 } from '#components/ui/dropdown-menu';
 import type { TaskData } from '../task-execution-types';
 import { AgentMenu } from './agent-menu';
-import { relatedPageShown } from './started-model';
+import { relatedPagesNotShown } from './started-model';
 import { entryTitleKey, taskSource, type TaskSource } from '../task-source';
 import { TaskStandingTag } from '../task-status-tag';
 
@@ -141,6 +141,7 @@ export function TaskProperties({
         {ownerName}
       </span>
     );
+  const related = relatedPagesNotShown(data);
   return (
     <Card
       as='aside'
@@ -181,22 +182,33 @@ export function TaskProperties({
             </span>
           </Row>
         )}
-        {/* Left out once the start's record shows the same page among the pages to change. */}
-        {w.page && !relatedPageShown(data) && (
-          <Row label={$t('common.relatedPage')}>
-            <a
-              className='nr-link break-all'
-              href={w.page.url}
-              target='_blank'
-              rel='noreferrer'
-              title={w.page.url}
-            >
-              {pathOf(w.page.url)}
-              <ExternalLink
-                className='ml-1 inline size-3 align-baseline'
-                aria-hidden='true'
-              />
-            </a>
+        {/* Left out when the start's record shows the same pages among the pages to change. */}
+        {related.length > 0 && (
+          <Row
+            label={$t(
+              related.length > 1
+                ? 'taskDetail.relatedPages'
+                : 'common.relatedPage',
+            )}
+          >
+            <span className='flex flex-col gap-0.5' data-related-pages=''>
+              {related.map((p) => (
+                <a
+                  key={p.url}
+                  className='nr-link break-all'
+                  href={p.url}
+                  target='_blank'
+                  rel='noreferrer'
+                  title={p.url}
+                >
+                  {pathOf(p.url)}
+                  <ExternalLink
+                    className='ml-1 inline size-3 align-baseline'
+                    aria-hidden='true'
+                  />
+                </a>
+              ))}
+            </span>
           </Row>
         )}
         {started && (

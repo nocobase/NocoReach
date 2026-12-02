@@ -1,6 +1,8 @@
 import { $t, getCurrentLocale } from "#i18n";
 import { formatChange, formatCount, formatDate } from '#lib/format';
 import type {Work} from './task-execution-types';
+import { linkedPagesOf } from '../../shared/linked-pages.js';
+import { MAX_TASK_PAGES } from '../../shared/task-start.js';
 import { safeConclusion, matchesObservation, JUDGED_METRICS, type EffectMetric, type Lacking } from '../../shared/result-comparison.js';
 // Mirrors plugins/connections/server/execution/effect.ts: results are computed on the server, shown here.
 export type EffectResult=import('../../server/nocoreach/execution/effect.js').EffectResult;
@@ -30,8 +32,8 @@ export function lackingText(l:Lacking){
  if(totals.length)return $t('effect.tooLittleTotals',{0:l.day,1:totals.join(getCurrentLocale().startsWith('zh')?'、':', ')});
  return $t(l.missingDays?'effect.tooManyMissingDaysJudge':'effect.noSearchTrafficDataPage');
 }
-// Pages the observation compares: released pages, the published page and the linked page (same as the server).
-export function effectPages(w:Partial<Work>){const ok=(u?:string)=>{try{return u&&new URL(u).protocol==='https:'?u:'';}catch{return '';}};return [...new Set([...(w.release?.pages||[]),w.receipt?.url,w.page?.url].map(ok).filter(Boolean) as string[])];}
+// Pages the observation compares: released pages, the published page and the related pages (same as the server).
+export function effectPages(w:Partial<Work>){const ok=(u?:string)=>{try{return u&&new URL(u).protocol==='https:'?u:'';}catch{return '';}};return [...new Set([...(w.release?.pages||[]),w.receipt?.url,...linkedPagesOf(w).map(p=>p.url)].map(ok).filter(Boolean) as string[])].slice(0,MAX_TASK_PAGES);}
 // Each checkpoint: its result, or the day it is expected (Google data arrives about three days late).
 export function effectItems(w:Partial<Work>){
  if(!w.observeFrom)return [];
