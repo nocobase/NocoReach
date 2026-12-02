@@ -4,7 +4,7 @@ import { ProjectRuns } from './project-runs.js';
 import { systemMessageText } from '../../shared/i18n/messages.js';
 // Ported from the classic NocoReach plugin (plugins/connections/server) with its logic unchanged; see docs/PORT-PLAN.md.
 import { businessNow } from './business-clock.js';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { projectId, requireAccess } from './policy.js';
 import { DataForSeo } from './dataforseo.js';
 import { TOPIC_PRICES, TOPICS_MAX } from '../../shared/followed-topics.js';
@@ -43,6 +43,18 @@ const DATE=/^\d{4}-\d{2}-\d{2}$/;
 // date_from is left out ("the current day and month of the preceding year"). A run fixes them before it asks, and the
 // request, the snapshot and the link all use the same two dates.
 function pastYear(ms){const d=new Date(ms),to=d.toISOString().slice(0,10),from=new Date(Date.UTC(d.getUTCFullYear()-1,d.getUTCMonth(),d.getUTCDate())).toISOString().slice(0,10);return {from,to};}
+// Time range (2026-12-02 user choice): next to the weekly 12 months, the past 30 or 90 days, asked for on a click only
+// (Google Trends answers them by day) and reused for the rest of that day; the days end on the same day as the weekly
+// run's 12 months.
+const PERIODS={'30d':30,'90d':90};
+const periodOf=v=>Object.hasOwn(PERIODS,String(v))?String(v):null;
+const isoDay=ms=>new Date(ms).toISOString().slice(0,10);
+function pastDays(ms,days){const to=isoDay(ms);return {from:isoDay(Date.parse(to)-(days-1)*DAY),to};}
+// The window Google Trends compares rising searches with: the same length right before the range (the year before
+// for 12 months, the same number of days for 30 and 90).
+function previousRange(r){if(!r)return null;const from=Date.parse(r.from),days=Math.round((Date.parse(r.to)-from)/DAY)+1;
+ if(days>120){const d=new Date(from);return {from:isoDay(Date.UTC(d.getUTCFullYear()-1,d.getUTCMonth(),d.getUTCDate())),to:isoDay(from-DAY)};}
+ return {from:isoDay(from-days*DAY),to:isoDay(from-DAY)};}
 // The dates of a run handed back: its own, kept with its result; one saved before they were kept (reused from then)
 // covered the 12 months up to the day it was made.
 const ranOn=(run,range)=>run?.reused&&Number.isFinite(Date.parse(run?.createdAt))?pastYear(Date.parse(run.createdAt)):range;
@@ -68,15 +80,17 @@ function snapshotQuery(latest){const old=latest?.locationCode===undefined||!late
 // snapshot and the link use the dates of the run actually shown. The shape is the spec before dates were sent
 // (time_range past_12_months, the same window), so runs saved before then are still recognized.
 const undated=body=>{const {date_from,date_to,...rest}=body||{};return {keywords:rest.keywords,time_range:'past_12_months',...rest};};
-function identity(spec){const {range,...rest}=spec||{};return {...rest,...(rest.requests?{requests:rest.requests.map(q=>({...q,body:undated(q.body)}))}:{}),...(rest.request?{request:undated(rest.request)}:{})};}
+// A 30- or 90-day run keeps its dates: the same range asked again on the same day is that day's run, the next day is
+// another query.
+function identity(spec){const {range,...rest}=spec||{};if(rest.period)return rest;return {...rest,...(rest.requests?{requests:rest.requests.map(q=>({...q,body:undated(q.body)}))}:{}),...(rest.request?{request:undated(rest.request)}:{})};}
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:null;};
 // Up to five terms, each a phrase of 2–60 characters, the first being the product.
 function termsOf(input){const list=(Array.isArray(input)?input:String(input||'').split(/[,，、\n]/)).map(t=>String(t).trim().replace(/\s+/g,' ')).filter(Boolean),seen=new Set(),out=[];
  for(const t of list){if(t.length<2||t.length>60||/["\\]/.test(t))fail(systemMessageText('messages.invalidSearchTerm', { 0: t.slice(0,20) }));if(!seen.has(t.toLowerCase())){seen.add(t.toLowerCase());out.push(t);}}
  if(!out.length)fail(systemMessageText('trendsSource.enterLeastOneTermLike'));if(out.length>5)fail(systemMessageText('trendsSource.compareUp5Terms'));return out;}
-function specification(v){const terms=termsOf(v.terms),location=Number(v.locationCode||0),range=rangeIn(v.range)||pastYear(Date.now());if(!LOCATIONS.some(([c])=>c===location))fail(systemMessageText('trendsSource.regionNotSupported'));
+function specification(v){const terms=termsOf(v.terms),location=Number(v.locationCode||0),period=periodOf(v.period),range=rangeIn(v.range)||(period?pastDays(Date.now(),PERIODS[period]):pastYear(Date.now()));if(!LOCATIONS.some(([c])=>c===location))fail(systemMessageText('trendsSource.regionNotSupported'));
  const base={date_from:range.from,date_to:range.to,language_code:'en',...(location?{location_code:location}:{})};
- return {kind:'trends',terms,locationCode:location||null,range,requests:[{path:PATH,body:{keywords:terms,...base,item_types:['google_trends_graph']}},{path:PATH,body:{keywords:[terms[0]],...base,item_types:['google_trends_queries_list']}}],
+ return {kind:'trends',terms,locationCode:location||null,range,...(period?{period}:{}),requests:[{path:PATH,body:{keywords:terms,...base,item_types:['google_trends_graph']}},{path:PATH,body:{keywords:[terms[0]],...base,item_types:['google_trends_queries_list']}}],
   estimatedUsd:0.022,reservationUsd:0.05,timeoutMs:TIMEOUT,priceVersion:'official-list-2026-07'};}
 // Weekly points with one value per term (null where Google has none) and the related searches of the first term.
 function result(raws,spec){const tasks=raws.map(r=>(Array.isArray(r?.tasks)?r.tasks[0]:null)||{}),costs=raws.map((r,i)=>num(r?.cost)??num(tasks[i].cost));
@@ -87,8 +101,8 @@ function result(raws,spec){const tasks=raws.map(r=>(Array.isArray(r?.tasks)?r.ta
  const list=a=>(Array.isArray(a)?a:[]).map(x=>({query:String(x?.query||'').trim().slice(0,120),value:num(x?.value)||0})).filter(x=>x.query).slice(0,25);
  return {status:'completed',errorCode:null,result:{terms:spec.terms,locationCode:spec.locationCode||0,range:spec.range,points,top:list(lists.top),rising:list(lists.rising)},costUsd};}
 // One watched keyword: interest over 12 months and its related searches in one request.
-function keywordSpecification(v){const [keyword]=termsOf([v.keyword]),location=Number(v.locationCode||0),range=rangeIn(v.range)||pastYear(Date.now());if(!LOCATIONS.some(([c])=>c===location))fail(systemMessageText('trendsSource.regionNotSupported'));
- return {kind:'trends-keyword',keyword,locationCode:location||null,range,path:PATH,request:{keywords:[keyword],date_from:range.from,date_to:range.to,language_code:'en',...(location?{location_code:location}:{}),item_types:['google_trends_graph','google_trends_queries_list']},
+function keywordSpecification(v){const [keyword]=termsOf([v.keyword]),location=Number(v.locationCode||0),period=periodOf(v.period),range=rangeIn(v.range)||(period?pastDays(Date.now(),PERIODS[period]):pastYear(Date.now()));if(!LOCATIONS.some(([c])=>c===location))fail(systemMessageText('trendsSource.regionNotSupported'));
+ return {kind:'trends-keyword',keyword,locationCode:location||null,range,...(period?{period}:{}),path:PATH,request:{keywords:[keyword],date_from:range.from,date_to:range.to,language_code:'en',...(location?{location_code:location}:{}),item_types:['google_trends_graph','google_trends_queries_list']},
   estimatedUsd:TOPIC_PRICES.trendsUsd,reservationUsd:0.025,timeoutMs:TIMEOUT,priceVersion:'official-list-2026-07'};}
 function keywordResult(raw,spec){const task=(Array.isArray(raw?.tasks)?raw.tasks[0]:null)||{},costUsd=num(raw?.cost)??num(task.cost);
  if(raw?.status_code!==20000||task.status_code!==20000)return {status:'failed',errorCode:systemMessageText('trendsSource.googleTrendsCheckFailed'),result:null,costUsd};
@@ -98,16 +112,20 @@ function keywordResult(raw,spec){const task=(Array.isArray(raw?.tasks)?raw.tasks
 const keywordId=k=>createHash('sha1').update(k.toLowerCase()).digest('hex').slice(0,10);
 const KEYWORD_NOTES=[systemMessageText('trendsSource.followedTopicCheckedSeparately')];
 const avg=list=>{const v=list.filter(x=>x!==null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null;};
-// Per term: the 12-month average and the last four weeks against the four before them.
-function summary(latest){const p=latest?.points||[];return (latest?.terms||[]).map((term,i)=>{const vals=p.map(x=>x.values[i]),now=avg(vals.slice(-4)),before=avg(vals.slice(-8,-4));
+// Per term: the range's average and its last `span` points against the `span` before them: four weeks of the 12-month
+// weekly line, seven days of 30 days, 28 days (four weeks) of 90 days.
+const SPANS={'30d':7,'90d':28};
+// How long a short-range failure that left no run stays readable by the pages polling for it.
+const PERIOD_ERROR_MS=10*60000;
+function summary(latest,span=4){const p=latest?.points||[];return (latest?.terms||[]).map((term,i)=>{const vals=p.map(x=>x.values[i]),now=avg(vals.slice(-span)),before=avg(vals.slice(-2*span,-span));
  return {term,average:avg(vals)===null?null:Math.round(avg(vals)),recent:now===null?null:Math.round(now),change:now!==null&&before?Number(((now-before)/before).toFixed(3)):null};});}
-// A watched keyword's numbers: the last four weeks, their change against the four before, the 12-month average.
-function keywordSummary(k){const vals=(k.latest?.points||[]).map(x=>x.value),now=avg(vals.slice(-4)),before=avg(vals.slice(-8,-4)),all=avg(vals);
+// A watched keyword's numbers: the last four weeks (or `span` points), their change against the ones before, the average.
+function keywordSummary(k,span=4){const vals=(k.latest?.points||[]).map(x=>x.value),now=avg(vals.slice(-span)),before=avg(vals.slice(-2*span,-span)),all=avg(vals);
  return {recent:now===null?null:Math.round(now),change:now!==null&&before?Number(((now-before)/before).toFixed(3)):null,average:all===null?null:Math.round(all)};}
 const newSince=(seen,q,since)=>Boolean(seen?.[q.query.toLowerCase()])&&Date.parse(seen[q.query.toLowerCase()])>=since;
 class TrendsSource{
  readonly runs: ProjectRuns;
- constructor(p){this.p=p;this.runs=new ProjectRuns();(this.p as Connections).network?.bind(this,['connect', 'check', 'checkKeyword', 'checkAll'], 'dataforseo');this.d4s=new DataForSeo(p,{trends:{specification,result,identity,reuseMs:6*DAY},'trends-keyword':{specification:keywordSpecification,result:keywordResult,identity,reuseMs:6*DAY}});this.keywordChecks=new Set();this.runs.bindRequest(this.d4s,'run');}
+ constructor(p){this.p=p;this.runs=new ProjectRuns();(this.p as Connections).network?.bind(this,['connect', 'check', 'checkKeyword', 'checkAll', 'runPeriod'], 'dataforseo');this.d4s=new DataForSeo(p,{trends:{specification,result,identity,reuseMs:6*DAY},'trends-keyword':{specification:keywordSpecification,result:keywordResult,identity,reuseMs:6*DAY}});this.keywordChecks=new Set();this.periodChecks=new Map();this.periodErrors=new Map();this.runs.bindRequest(this.d4s,'run');}
  repo(){return this.p.db.getRepository('nrSnapshots');}
  key(id){return `trends:${id}`;}
  async state(id){return (await this.repo().findOne({filter:{key:this.key(id)}}))?.get('payload')||null;}
@@ -173,21 +191,44 @@ class TrendsSource{
  // The 趋势 page: the 12-month lines, each term's recent change, related searches (rising ones first seen this week marked).
  async view(id){await this.sync(id).catch(()=>false);await this.syncTopics(id).catch(()=>[]);const s=await this.state(id),week=businessNow(this.p,id,'dataforseo')-8*DAY,dataforseo=Boolean(this.d4s.config(id)?.verifiedAt);
   const keywords=(s?.keywords||[]).map(k=>{const q=k.latest?snapshotQuery(k.latest):null;return {id:k.id,keyword:k.keyword,addedAt:k.addedAt,checking:this.keywordChecks.has(`${id}:${k.id}`),lastRun:k.lastRun||null,checkedAt:k.latest?.at||null,
-   place:q?q.place:placeName(s?.locationCode),range:q?.range??null,checkUrl:q?trendsUrl([k.keyword],q.locationCode,q.range):null,
+   place:q?q.place:placeName(s?.locationCode),range:q?.range??null,compareRange:previousRange(q?.range),checkUrl:q?trendsUrl([k.keyword],q.locationCode,q.range):null,
    points:k.latest?.points||[],...keywordSummary(k),top:k.latest?.top||[],rising:(k.latest?.rising||[]).map(x=>({...x,isNew:newSince(k.risingSeen,x,week)}))};});
   const shared={dataforseo,checking:this.runs.has(id),keywords,maxKeywords:MAX_KEYWORDS,keywordPlace:placeName(s?.locationCode)};
   if(!s?.terms?.length||s.status==='disconnected')return {connected:false,...shared,notes:keywords.length?KEYWORD_NOTES:undefined};const l=s.latest,seen=s.risingSeen||{};
   const {competitors}=await this.rivals(id,s),q=l?snapshotQuery(l):null;
-  return {connected:true,...shared,product:s.product||s.terms[0],competitors,maxRivals:MAX_RIVALS,terms:s.terms,place:placeName(s.locationCode),checking:this.runs.has(id),lastRun:s.lastRun||null,checkedAt:l?.at||null,queryPlace:q?q.place:placeName(s.locationCode),range:q?.range??null,checkUrl:q?trendsUrl(l.terms||s.terms,q.locationCode,q.range):null,relatedUrl:q?trendsUrl([(l.terms||s.terms)[0]],q.locationCode,q.range):null,
+  return {connected:true,...shared,product:s.product||s.terms[0],competitors,maxRivals:MAX_RIVALS,terms:s.terms,place:placeName(s.locationCode),checking:this.runs.has(id),lastRun:s.lastRun||null,checkedAt:l?.at||null,queryPlace:q?q.place:placeName(s.locationCode),range:q?.range??null,compareRange:previousRange(q?.range),checkUrl:q?trendsUrl(l.terms||s.terms,q.locationCode,q.range):null,relatedUrl:q?trendsUrl([(l.terms||s.terms)[0]],q.locationCode,q.range):null,
    points:l?.points||[],summary:summary(l),top:l?.top||[],rising:(l?.rising||[]).map(q=>({...q,isNew:Boolean(seen[q.query.toLowerCase()])&&Date.parse(seen[q.query.toLowerCase()])>=week})),
    notes:[systemMessageText('trendsSource.valuesGoogleTrendsRelativeInterest'),systemMessageText('trendsSource.relatedSearchesUseFirstTerm'),...(keywords.length?KEYWORD_NOTES:[])]};}
+ // A 30- or 90-day range (`v.period`) of the comparison, or of one followed topic (`v.keywordId`): a click (`v.start`)
+ // asks DataForSEO once in the background (about $0.022 for the comparison, $0.011 for a topic, inside the monthly
+ // budget), unless that day's run of the same range exists; the page then reads it again (no `start`), which never asks.
+ // A failure that left no run (the budget is spent) is kept for every page waiting on it, until the next click or
+ // PERIOD_ERROR_MS, so a second tab reads the same error instead of an empty answer.
+ async period(id,v){const period=periodOf(v.period);if(!period)fail(systemMessageText('trendsSource.timeRangeNotSupported'));
+  if(!this.d4s.config(id)?.verifiedAt)fail(systemMessageText('trendsSource.trendsUsesDataforseoCheckGoogle'),409);
+  const s=await this.state(id),kid=v.keywordId?String(v.keywordId):null,k=kid?(s?.keywords||[]).find(x=>x.id===kid):null;
+  if(kid&&!k)fail(systemMessageText('trendsSource.topicNotFound'),404);if(!kid&&!(s?.terms?.length&&s.status!=='disconnected'))fail(systemMessageText('trendsSource.connectTrendsFirst'),409);
+  const range=pastDays(businessNow(this.p,id,'dataforseo'),PERIODS[period]),locationCode=s.locationCode||0,kind=kid?'trends-keyword':'trends',
+   input=kid?{keyword:k.keyword,locationCode,range,period}:{terms:s.terms,locationCode,range,period};
+  const {queryHash}=await this.d4s.preview(id,kind,input),key=`${id}:${queryHash}`,latest=()=>this.d4s.repo().findOne({filter:{projectId:id,queryHash},sort:'-createdAt'});
+  let row=await latest();
+  if(v.start&&!this.periodChecks.has(key)&&row?.get('status')!=='completed'){this.runs.assertCanRun(id);this.periodErrors.delete(key);
+   this.periodChecks.set(key,this.runPeriod(id,kind,input).then(()=>undefined,e=>{const now=Date.now();for(const [k,f] of this.periodErrors)if(now-f.at>PERIOD_ERROR_MS)this.periodErrors.delete(k);this.periodErrors.set(key,{message:e.message,at:now});}).finally(()=>this.periodChecks.delete(key)));row=null;}
+  const base={period,range,compareRange:previousRange(range),queryPlace:placeName(locationCode)},status=row?.get('status');
+  if(this.periodChecks.has(key)||status==='running'||status==='queued'||(v.start&&!row))return {...base,checking:true};
+  const f=this.periodErrors.get(key),failed=f&&Date.now()-f.at<=PERIOD_ERROR_MS?f.message:null;const error=failed||(status&&status!=='completed'?row.get('errorCode')||systemMessageText('common.notComplete'):null);if(error)return {...base,checking:false,error};
+  if(!row)return {...base,checking:false};
+  const r=row.get('result')||{},span=SPANS[period],checkedAt=row.get('completedAt')||row.get('createdAt');
+  if(kid)return {...base,checking:false,checkedAt,points:r.points||[],...keywordSummary({latest:r},span),top:r.top||[],rising:r.rising||[],checkUrl:trendsUrl([k.keyword],locationCode,range)};
+  const terms=r.terms||s.terms;return {...base,checking:false,checkedAt,terms,points:r.points||[],summary:summary({...r,terms},span),top:r.top||[],rising:r.rising||[],checkUrl:trendsUrl(terms,locationCode,range),relatedUrl:trendsUrl([terms[0]],locationCode,range)};}
+ runPeriod(id,kind,input){return this.d4s.run(id,kind,{...input,requestKey:`trends-period-${randomUUID()}`});}
  async tick(){if(this.busy)return;this.busy=true;try{for(const id of await this.p.projectIds()){try{if(this.runs.has(String(id)))continue;await this.syncTopics(String(id));const t=await this.state(String(id));if((!t?.terms?.length||t.status==='disconnected')&&!(t?.keywords||[]).length)continue;await this.sync(String(id));if(!this.runs.has(String(id)))await this.checkAll(String(id));}catch(e){this.p.app?.logger?.warn?.('NocoReach trends check failed',{projectId:id,message:e.message});}}}finally{this.busy=false;}}
  async close(){await this.runs.close();}
  register(){const wrap=fn=>async(ctx,next)=>{await requireAccess(ctx);ctx.set('Cache-Control','no-store');try{const v=ctx.action.params.values||{},id=projectId(v.projectId);await this.p.project(id);ctx.body=await fn(id,v);await next();}catch(e){ctx.throw(e.status||502,e.status?e.message:systemMessageText('trendsSource.notLoadTrendsTryAgain'));}};
   const actions={status:wrap(id=>this.status(id)),connect:wrap((id,v)=>this.connect(id,v)),check:wrap(async id=>{const s=await this.state(id);if(!(s?.terms?.length&&s.status!=='disconnected')&&!(s?.keywords||[]).length)fail(systemMessageText('trendsSource.connectTrendsAddKeywordsFirst'),409);void this.runAll(id,()=>this.checkAll(id,{force:true}));return this.status(id);}),
    // 重新查询 after an uncertain run: the user's own click, so the block on the same query is lifted once.
    retry:wrap(async(id,v)=>{if(v.keywordId)this.startKeyword(id,String(v.keywordId),{retry:true});else void this.runAll(id,()=>this.check(id,{force:true,retry:true}),'brand');return this.view(id);}),disconnect:wrap(id=>this.disconnect(id)),view:wrap(id=>this.view(id)),
-   pick:wrap((id,v)=>this.pick(id,v))};
+   pick:wrap((id,v)=>this.pick(id,v)),period:wrap((id,v)=>this.period(id,v))};
   this.p.app.resourceManager.define({name:'nrTrends',actions});this.p.app.acl.allow('nrTrends',Object.keys(actions),'loggedIn');}
 }
-export { TrendsSource, termsOf, specification, result, summary, keywordSummary, keywordSpecification, keywordResult, trendsUrl, pastYear, snapshotQuery, identity, LOCATIONS };
+export { TrendsSource, termsOf, specification, result, summary, keywordSummary, keywordSpecification, keywordResult, trendsUrl, pastYear, pastDays, previousRange, snapshotQuery, identity, LOCATIONS };

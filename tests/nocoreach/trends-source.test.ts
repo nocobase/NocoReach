@@ -189,3 +189,60 @@ test('Trends dates do not make a run a new query: an uncertain run before UTC mi
   vi.setSystemTime(new Date('2026-11-24T00:02:00Z'));await s.check('1',{force:true});assert.equal(sent.length,3);assert.deepEqual((await s.view('1')).range,{from:'2025-11-23',to:'2026-11-23'});
  }finally{vi.useRealTimers();}
 });
+
+test('Time range: 30 or 90 days are asked for by day only on a click, reused for the rest of that day and counted in the budget',async()=>{
+ const {pastDays,previousRange,identity,keywordSpecification}=__trends_source;
+ assert.deepEqual(pastDays(Date.UTC(2026,10,29,14),30),{from:'2026-10-31',to:'2026-11-29'});assert.deepEqual(pastDays(Date.UTC(2026,10,29),90),{from:'2026-09-01',to:'2026-11-29'});
+ assert.deepEqual(previousRange({from:'2026-10-31',to:'2026-11-29'}),{from:'2026-10-01',to:'2026-10-30'},'rising compares with the 30 days before');
+ assert.deepEqual(previousRange({from:'2025-11-29',to:'2026-11-29'}),{from:'2024-11-29',to:'2025-11-28'},'12 months compare with the year before');
+ const spec=specification({terms:'NocoBase, Retool',period:'30d',range:{from:'2026-10-31',to:'2026-11-29'}});
+ assert.equal(spec.period,'30d');assert.deepEqual(spec.requests.map(r=>[r.body.date_from,r.body.date_to]),[['2026-10-31','2026-11-29'],['2026-10-31','2026-11-29']]);assert.equal(spec.estimatedUsd,0.022);
+ assert.equal(keywordSpecification({keyword:'low-code',period:'90d',range:{from:'2026-09-01',to:'2026-11-29'}}).estimatedUsd,0.011);
+ assert.notDeepEqual(identity(spec),identity(specification({terms:'NocoBase, Retool',period:'30d',range:{from:'2026-11-01',to:'2026-11-30'}})),'the next day is another query');
+ assert.notDeepEqual(identity(spec),identity(specification({terms:'NocoBase, Retool',range:{from:'2025-11-29',to:'2026-11-29'}})),'not the weekly 12 months');
+ assert.deepEqual(summary({terms:['a'],points:Array.from({length:30},(_,i)=>({values:[i<23?10:20]}))},7)[0],{term:'a',average:12,recent:20,change:1},'30 days: the last 7 days against the 7 before');
+
+ const tables={nrSnapshots:[],nrKeywordRuns:[]};let n=0;const match=(r,f={})=>Object.entries(f).every(([k,v])=>v&&typeof v==='object'?('$in' in v?v.$in.includes(r[k]):'$gte' in v?r[k]>=v.$gte:false):k==='id'?String(r[k])===String(v):r[k]===v);
+ const wrap=r=>r&&{...r,id:r.id,get:k=>r[k],toJSON:()=>({...r})};
+ const repo=name=>({findOne:async o=>wrap(o.filterByTk!==undefined?tables[name].find(r=>r.id===o.filterByTk):tables[name].filter(r=>match(r,o.filter)).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||b.id-a.id)[0]),find:async o=>tables[name].filter(r=>match(r,o.filter)).map(wrap),
+  create:async o=>{const r={id:++n,createdAt:new Date().toISOString(),...o.values};tables[name].push(r);return wrap(r);},update:async o=>Object.assign(tables[name].find(r=>r.id===o.filterByTk),o.values.payload&&name==='nrSnapshots'?{payload:o.values.payload}:o.values)});
+ const p={db:{getRepository:repo,sequelize:{transaction:fn=>fn({}),query:async()=>{}}},app:{logger:{warn(){}}},env:()=>JSON.stringify({verifiedAt:'t',login:'l',password:'p',budget:5}),projectIds:async()=>['1'],competitors:{state:async()=>({list:[{id:'r',name:'Retool'}]})},followedTopics:{of:async()=>['low-code']}};
+ const s=new TrendsSource(p),sent=[];
+ // A Google Trends answer by day for the dates asked, the related searches of that range.
+ s.d4s.request=async(c,path,body)=>{const b=body[0],from=Date.parse(b.date_from),days=Math.round((Date.parse(b.date_to)-from)/DAY)+1;sent.push(b);
+  const data=Array.from({length:days},(_,i)=>({date_from:new Date(from+i*DAY).toISOString().slice(0,10),missing_data:false,values:b.keywords.map((_,j)=>i>=days-7?60+j:40+j)}));
+  return {status_code:20000,cost:0.011,tasks:[{status_code:20000,result:[{items:[{type:'google_trends_graph',data},{type:'google_trends_queries_list',data:{top:[{query:`top ${days}`,value:100}],rising:[{query:`rising ${days}`,value:450}]}}]}]}]};};
+ vi.useFakeTimers({toFake:['Date']});
+ try{
+  vi.setSystemTime(new Date('2026-11-29T09:00:00Z'));await s.connect('1',{terms:'NocoBase'});await s.runs.wait('1');await s.topicsChanged('1');await s.keywordRun;
+  const weekly=sent.length;assert.equal(weekly,3,'the weekly comparison (two requests) and the topic (one)');
+  vi.setSystemTime(new Date('2026-11-29T14:02:00Z'));
+  // Reading a range nobody picked asks nothing.
+  let r=await s.period('1',{period:'30d'});assert.deepEqual([r.checking,r.points,r.range],[false,undefined,{from:'2026-10-31',to:'2026-11-29'}]);assert.equal(sent.length,weekly);
+  // The click: two requests in the background, for these 30 days only.
+  r=await s.period('1',{period:'30d',start:true});assert.equal(r.checking,true);await Promise.all(s.periodChecks.values());
+  assert.deepEqual(sent.slice(weekly).map(b=>[b.keywords,b.date_from,b.date_to]),[[['NocoBase','Retool'],'2026-10-31','2026-11-29'],[['NocoBase'],'2026-10-31','2026-11-29']]);
+  r=await s.period('1',{period:'30d'});
+  assert.equal(r.points.length,30);assert.equal(r.points[0].date,'2026-10-31');assert.equal(r.points.at(-1).date,'2026-11-29');
+  assert.deepEqual(r.summary.map(x=>[x.term,x.recent,x.change]),[['NocoBase',60,0.5],['Retool',61,0.488]],'the last 7 days against the 7 before');
+  assert.deepEqual([r.top[0].query,r.rising[0].query,r.compareRange],['top 30','rising 30',{from:'2026-10-01',to:'2026-10-30'}]);assert.match(r.checkUrl,/date=2026-10-31%202026-11-29/);
+  const run=tables.nrKeywordRuns.find(x=>x.spec?.period==='30d');assert.equal(run.costUsd,0.022,'the cost is recorded against the monthly budget');
+  // Picked again the same day: the same result, nothing asked; 90 days is its own query.
+  await s.period('1',{period:'30d',start:true});await Promise.all(s.periodChecks.values());assert.equal(sent.length,weekly+2);
+  await s.period('1',{period:'90d',start:true});await Promise.all(s.periodChecks.values());r=await s.period('1',{period:'90d'});assert.equal(r.points.length,90);assert.equal(sent.length,weekly+4);
+  assert.deepEqual(r.summary[0].recent,Math.round((7*60+21*40)/28),'90 days: the last 4 weeks');
+  // One topic: one request for that topic.
+  const kid=(await s.state('1')).keywords[0].id;await s.period('1',{period:'30d',keywordId:kid,start:true});await Promise.all(s.periodChecks.values());
+  r=await s.period('1',{period:'30d',keywordId:kid});assert.equal(sent.length,weekly+5);assert.deepEqual(sent.at(-1).keywords,['low-code']);assert.deepEqual([r.points.length,r.recent,r.change,r.average],[30,60,0.5,45]);
+  // The next day the click asks again; the weekly view is untouched by all this.
+  vi.setSystemTime(new Date('2026-11-30T08:00:00Z'));await s.period('1',{period:'30d',start:true});await Promise.all(s.periodChecks.values());assert.equal(sent.length,weekly+7);assert.equal(sent.at(-1).date_to,'2026-11-30');
+  const wv=await s.view('1');assert.equal(wv.points.length,366,'the 12-month line keeps its own weekly run');
+  // Over budget: the failure is shown, nothing is asked.
+  p.env=()=>JSON.stringify({verifiedAt:'t',login:'l',password:'p',budget:0.05});await s.period('1',{period:'90d',start:true});await Promise.all(s.periodChecks.values());
+  r=await s.period('1',{period:'90d'});assert.match(r.error,/预算/);assert.equal(sent.length,weekly+7);
+  // A second page waiting on the same click reads the same failure, not an empty answer; it expires later.
+  r=await s.period('1',{period:'90d'});assert.match(r.error,/预算/);assert.equal(r.checkedAt,undefined);
+  vi.setSystemTime(new Date('2026-11-30T08:11:00Z'));r=await s.period('1',{period:'90d'});assert.deepEqual([r.error,r.checking],[undefined,false]);
+  await assert.rejects(s.period('1',{period:'7d'}),/不支持/);
+ }finally{vi.useRealTimers();}
+});
