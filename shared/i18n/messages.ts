@@ -144,6 +144,7 @@ const currentSystemText = new Map<string, MessageKey>(
     'taskExecution.pageNotLinked',
     'taskExecution.pageAlreadyLinked',
     'taskExecution.relatedPagesFull',
+    'taskExecution.handOffPageNotLinkable',
   ].map((key) => [chinese[key as MessageKey], key as MessageKey]),
 );
 

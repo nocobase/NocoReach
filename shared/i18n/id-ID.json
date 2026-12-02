@@ -9185,5 +9185,7 @@
   "pageHandOff.count": "{0} dari {1} halaman dipilih",
   "pageHandOff.create": "Buat tugas ({0} halaman)",
   "pageHandOff.creating": "Membuat tugas…",
-  "pageHandOff.otherPages": "Halaman lain dalam tugas ini: {0}"
+  "pageHandOff.otherPages": "Halaman lain dalam tugas ini: {0}",
+  "pageHandOff.sourcePage": "Diserahkan dari",
+  "taskExecution.handOffPageNotLinkable": "Satu halaman yang dipilih tidak dapat ditautkan: halaman itu tidak ada di Konten situs web atau di situs Anda. Hapus lalu buat tugas lagi."
 }

@@ -9185,5 +9185,7 @@
   "pageHandOff.count": "{0} pages choisies sur {1}",
   "pageHandOff.create": "Créer la tâche ({0} pages)",
   "pageHandOff.creating": "Création de la tâche…",
-  "pageHandOff.otherPages": "Autres pages de cette tâche : {0}"
+  "pageHandOff.otherPages": "Autres pages de cette tâche : {0}",
+  "pageHandOff.sourcePage": "Transmise depuis",
+  "taskExecution.handOffPageNotLinkable": "Une page choisie ne peut pas être associée : elle n'est ni dans le Contenu du site ni sur votre site. Retirez-la et recréez la tâche."
 }

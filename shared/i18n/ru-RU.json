@@ -9203,5 +9203,7 @@
   "pageHandOff.count": "Выбрано страниц: {0} из {1}",
   "pageHandOff.create": "Создать задачу (страниц: {0})",
   "pageHandOff.creating": "Создаём задачу…",
-  "pageHandOff.otherPages": "Другие страницы этой задачи: {0}"
+  "pageHandOff.otherPages": "Другие страницы этой задачи: {0}",
+  "pageHandOff.sourcePage": "Передано отсюда",
+  "taskExecution.handOffPageNotLinkable": "Одну из выбранных страниц нельзя связать: её нет в контенте сайта и на вашем сайте. Удалите её и создайте задачу снова."
 }

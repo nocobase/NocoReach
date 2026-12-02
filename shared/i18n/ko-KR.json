@@ -9187,5 +9187,7 @@
   "pageHandOff.count": "{1}개 중 {0}개 페이지 선택됨",
   "pageHandOff.create": "작업 만들기({0}개 페이지)",
   "pageHandOff.creating": "작업을 만드는 중…",
-  "pageHandOff.otherPages": "이 작업의 다른 페이지: {0}"
+  "pageHandOff.otherPages": "이 작업의 다른 페이지: {0}",
+  "pageHandOff.sourcePage": "넘겨준 페이지",
+  "taskExecution.handOffPageNotLinkable": "선택한 페이지 하나를 연결할 수 없습니다. 웹사이트 콘텐츠에도 사이트에도 없습니다. 제거한 뒤 작업을 다시 만드세요."
 }

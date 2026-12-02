@@ -9185,5 +9185,7 @@
   "pageHandOff.count": "已选 {0} 个页面，最多 {1} 个",
   "pageHandOff.create": "创建任务（{0} 个页面）",
   "pageHandOff.creating": "正在创建任务…",
-  "pageHandOff.otherPages": "这个任务的其他页面：{0}"
+  "pageHandOff.otherPages": "这个任务的其他页面：{0}",
+  "pageHandOff.sourcePage": "交接来源",
+  "taskExecution.handOffPageNotLinkable": "有一个所选页面无法关联：它不在网站内容里，也不在本站。移除后再创建任务。"
 }

@@ -4,6 +4,7 @@ import { $t, $legacyText, type Message, useMessageState } from '#i18n';
 import { nocobaseClient as api } from '#lib/nocoreach-api';
 import { joinList } from '#lib/format';
 import { Button } from '#components/ui/button';
+import { Tag } from '#components/reach/tag';
 import {
   Dialog,
   DialogContent,
@@ -20,7 +21,9 @@ import './task-detail.css';
 
 // Hand off to agent from a page of Website content (2026-12-02): the page comes picked, and more of the site's pages
 // are added before the task is created, at most MAX_TASK_PAGES, the way Related pages adds them on the task page. The
-// task is created with every page picked, each linked as a related page, and its page opens.
+// page it was handed off from stays picked, as the task's title, goal and brief are about it. The task is created with
+// every page picked saved as its related pages in the same request (confirmDirection `linkPages`); when that is
+// refused, nothing is created and the dialog stays open with the pages, to send again.
 
 type Picked = { url: string; title: string };
 const pathOf = (url: string) => {
@@ -146,7 +149,11 @@ export function PageHandOffDialog({
                   </a>
                   <small>{pathOf(p.url)}</small>
                 </div>
-                {picked.length > 1 && (
+                {p === picked[0] ? (
+                  <Tag tone='grey' data-source-page=''>
+                    {$t('pageHandOff.sourcePage')}
+                  </Tag>
+                ) : (
                   <Button
                     size='sm'
                     variant='ghost'

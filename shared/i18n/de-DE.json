@@ -9185,5 +9185,7 @@
   "pageHandOff.count": "{0} von {1} Seiten ausgewählt",
   "pageHandOff.create": "Aufgabe erstellen ({0} Seiten)",
   "pageHandOff.creating": "Aufgabe wird erstellt…",
-  "pageHandOff.otherPages": "Weitere Seiten dieser Aufgabe: {0}"
+  "pageHandOff.otherPages": "Weitere Seiten dieser Aufgabe: {0}",
+  "pageHandOff.sourcePage": "Übergeben von",
+  "taskExecution.handOffPageNotLinkable": "Eine ausgewählte Seite kann nicht verknüpft werden: Sie ist weder in den Website-Inhalten noch auf Ihrer Website. Entfernen Sie sie und erstellen Sie die Aufgabe erneut."
 }

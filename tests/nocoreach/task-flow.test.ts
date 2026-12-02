@@ -554,6 +554,15 @@ test('related pages: several are linked one at a time, each once, up to MAX_TASK
  await assert.rejects(g.command('linkPage',{url:urls[MAX_TASK_PAGES]}),e=>e.status===409&&e.message===systemMessageText('taskExecution.relatedPagesFull'),'no more than MAX_TASK_PAGES');
 });
 
+test('the pages a hand-off links are read before the task exists: each once, a link on the site as it is, and none off the site',async()=>{
+ const f=fixture(),install='https://www.example.com/docs/install/';
+ f.s.p.project=async()=>({name:'Synthetic',domains:['example.com']});
+ f.state.nrSnapshots.push({id:9007,key:'site-content:1',payload:{sites:[{origin:'https://www.example.com'}],pages:[{url:install,title:'Install guide',type:'docs',canonical:install}]}});
+ assert.deepEqual(await f.s.linkablePages('1',['https://example.com/docs/install',install,'https://www.example.com/new-post?x=1']),[{url:install,title:'Install guide'},{url:'https://www.example.com/new-post',title:''}]);
+ await assert.rejects(f.s.linkablePages('1',[install,'https://other.example/x']),e=>e.status===404&&e.message===systemMessageText('taskExecution.handOffPageNotLinkable'));
+ await assert.rejects(f.s.linkablePages('1',Array.from({length:MAX_TASK_PAGES+1},(_,i)=>`${install}${i}`)),e=>e.status===400);
+});
+
 test('a task saved with one related page reads it as a list, and is saved as one',async()=>{
  const f=fixture(),install='https://example.com/docs/install',blog='https://example.com/blog/x';
  f.state.nrSnapshots.push({id:9006,key:'site-content:1',payload:{pages:[{url:install,title:'Install',type:'docs'},{url:blog,title:'X',type:'blog'}]}});

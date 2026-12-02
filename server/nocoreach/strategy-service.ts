@@ -217,7 +217,12 @@ class StrategyService{
  }
  // Hand off to agent on an opportunity with several places: what the confirmation dialog lists.
  async handOffPlan(id,v,ctx){const state=await this.state(id);const batch=[state.insights,...(state.insightHistory||[])].find(b=>b?.items.some(i=>i.id===v.insightId));const card=batch?.items.find(i=>i.id===v.insightId);if(!card)fail(systemMessageText('strategy.opportunityNotFound'),404);return {parts:await this.planFor(id,state,card,batch,ctx)};}
- async confirmDirection(id,v,ctx){const fields=proposalInput(v),objective=text(v.objective,1000,true),context=await this.handOffContext(id,v,fields);return this.mutate(id,v,async(state,transaction)=>{
+ // `linkPages` (2026-12-02, a hand-off from a page of Website content): the pages picked, saved with the new task as its
+ // related pages; one that cannot be linked refuses the hand-off before anything is created, so it can be sent again.
+ async confirmDirection(id,v,ctx){const fields=proposalInput(v),objective=text(v.objective,1000,true),context=await this.handOffContext(id,v,fields);
+  const linked=v.linkPages!==undefined&&!v.insightId?await this.p.taskExecution.linkablePages(String(id),v.linkPages):[];
+  if(linked.length)v={...v,linked};
+  return this.mutate(id,v,async(state,transaction)=>{
   const batch=[state.insights,...(state.insightHistory||[])].find(b=>b?.items.some(i=>i.id===v.insightId));
   const insight=v.insightId?state.resultOpportunities?.find(i=>i.id===v.insightId)||batch?.items.find(i=>i.id===v.insightId):null;
   if(v.insightId&&!insight)fail(systemMessageText('strategy.opportunityNotExistCheckOpportunity'),409);
@@ -267,7 +272,10 @@ class StrategyService{
  async createDirectionTask(id,proposal,v,ctx,transaction){const locale=ctx?.getCurrentLocale?.()||undefined,playbookId=typeof v.playbookId==='string'&&/^[a-z0-9-]{1,60}$/.test(v.playbookId)?v.playbookId:'';
   const playbook=proposal.subject&&playbookId?await this.p.taskExecution?.playbooks.get(String(id),playbookId,transaction).catch(()=>null):null;
   if(playbook)proposal.title=playbookTitle(playbook,proposal.subject,locale);
-  return this.p.db.getRepository('nrTasks').create({values:{projectId:id,taskKey:`strategy:${proposal.id}`,title:proposal.title,brief:systemMessageText('messages.goal',{0:proposal.objective,1:proposal.brief},ctx?.getCurrentLocale?.()),status:systemMessageText('common.pending'),evidence:{source:systemMessageText('strategy.aiOpportunityActionConfirmedPerson'),objective:proposal.objective,...((proposal.why||whyInput(proposal.insight?.reason))?{why:proposal.why||whyInput(proposal.insight?.reason)}:{}),insight:proposal.insight,context:taskContext(proposal.evidence,proposal),proposalId:proposal.id,...(proposal.signalKey?{signalKey:proposal.signalKey}:{}),...(proposal.page?{page:proposal.page}:{}),...(proposal.pages?.length?{pages:proposal.pages}:{}),...(proposal.part?{part:proposal.part}:{}),...(proposal.entry?{entry:proposal.entry}:{}),...(proposal.resultSource?{resultSource:proposal.resultSource}:{}),...(proposal.subject?{autoTitle:{subject:proposal.subject,...(locale?{locale}:{})}}:{}),...creator(ctx),...(typeof v.playbookId==='string'&&/^[a-z0-9-]{1,60}$/.test(v.playbookId)?{suggestedPlaybook:v.playbookId}:{})}},transaction});}
+  // The related pages picked at the hand-off are the task's from its start, each a line in Activity as Related pages
+  // writes it.
+  const by=creator(ctx),linked=Array.isArray(v.linked)?v.linked:[],work=linked.length?(()=>{const w=projectWork({status:systemMessageText('common.pending'),evidence:by}),at=new Date().toISOString();w.linkedPages=linked;w.history.push(...linked.map(p=>({at,actor:by.createdBy?.id,action:'linkPage',stage:w.stage,step:w.step,note:p.title||p.url})));return w;})():null;
+  return this.p.db.getRepository('nrTasks').create({values:{projectId:id,taskKey:`strategy:${proposal.id}`,title:proposal.title,brief:systemMessageText('messages.goal',{0:proposal.objective,1:proposal.brief},ctx?.getCurrentLocale?.()),status:systemMessageText('common.pending'),evidence:{source:systemMessageText('strategy.aiOpportunityActionConfirmedPerson'),objective:proposal.objective,...((proposal.why||whyInput(proposal.insight?.reason))?{why:proposal.why||whyInput(proposal.insight?.reason)}:{}),insight:proposal.insight,context:taskContext(proposal.evidence,proposal),proposalId:proposal.id,...(proposal.signalKey?{signalKey:proposal.signalKey}:{}),...(proposal.page?{page:proposal.page}:{}),...(proposal.pages?.length?{pages:proposal.pages}:{}),...(proposal.part?{part:proposal.part}:{}),...(proposal.entry?{entry:proposal.entry}:{}),...(proposal.resultSource?{resultSource:proposal.resultSource}:{}),...(proposal.subject?{autoTitle:{subject:proposal.subject,...(locale?{locale}:{})}}:{}),...by,...(work?{work}:{}),...(typeof v.playbookId==='string'&&/^[a-z0-9-]{1,60}$/.test(v.playbookId)?{suggestedPlaybook:v.playbookId}:{})}},transaction});}
  // Short task numbers (T-1, T-2 …): task record ids are long generated numbers, so each new task gets the next number
  // of its project when it is created — one hook for every place that creates tasks; kept in evidence.no.
  async numberTask(model,options){

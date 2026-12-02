@@ -9185,5 +9185,7 @@
   "pageHandOff.count": "{0} of {1} pages picked",
   "pageHandOff.create": "Create task ({0} pages)",
   "pageHandOff.creating": "Creating the task…",
-  "pageHandOff.otherPages": "Other pages in this task: {0}"
+  "pageHandOff.otherPages": "Other pages in this task: {0}",
+  "pageHandOff.sourcePage": "Handed off from",
+  "taskExecution.handOffPageNotLinkable": "A picked page can't be linked: it isn't in Website content or on your site. Remove it and create the task again."
 }

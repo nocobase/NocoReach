@@ -35,7 +35,7 @@ import { setColors } from '../png-colors.js';
 import { datesBetween } from '../search-history.js';
 import { taskStanding } from '../../../shared/task-pending.js';
 import { defaultDelivery, deliveryPlan, distinctPages, lookupMatters, MAX_TASK_PAGES, pagesToStart, pageUrlsOf, startAgent, startBlockers, startedPageUrls } from '../../../shared/task-start.js';
-import { linkedPagesOf } from '../../../shared/linked-pages.js';
+import { linkedPagesOf, type LinkedPage } from '../../../shared/linked-pages.js';
 import { prRepo, routeRepo, startedRepo, taskRepo, type TaskRepo } from '../../../shared/repo-routing.js';
 import { TASK_FILES_PER_MESSAGE, TASK_IMAGES_PER_MESSAGE, type MessageDocument, type MessageImage } from '../../../shared/task-images.js';
 import { taskListRow, wantsPageView } from '../page-views.js';
@@ -834,11 +834,8 @@ export class TaskService {
           } else {
             if (linked.some(p => same(p.url))) return fail(systemMessageText('taskExecution.pageAlreadyLinked'), 409);
             if (linked.length >= MAX_TASK_PAGES) return fail(systemMessageText('taskExecution.relatedPagesFull'), 409);
-            const page = all.find(p => p.url === url) || (key ? all.find(p => pageKey(p.url, identity) === key) : undefined);
-            // A page Website content has not read is linked as it is when it is on the site's own hosts (Use this link).
-            const link = page ? '' : ownLink(url, await this.siteHosts(project, s));
-            if (!page && !link) return fail(systemMessageText('taskExecution.pageNotWebsiteContentPage'), 404);
-            const added = page ? { url: String(page.url), title: String(page.title || '').slice(0, 300) } : { url: link, title: '' };
+            const added = await this.linkablePage(project, url, s);
+            if (!added) return fail(systemMessageText('taskExecution.pageNotWebsiteContentPage'), 404);
             w.linkedPages = [...linked, added]; event.note = added.title || added.url;
           }
         }
@@ -1566,6 +1563,29 @@ export class TaskService {
   private async siteHosts(project: string, s: SiteState): Promise<string[]> {
     const context = (await Promise.resolve(this.p.project(project)).catch(() => null)) as { domains?: unknown } | null;
     return [...(Array.isArray(s?.sites) ? s.sites.map(x => x?.origin) : []), ...(Array.isArray(context?.domains) ? (context.domains as unknown[]) : [])].filter((h): h is string => typeof h === 'string' && Boolean(h));
+  }
+  // A page a task can link as a related page: a page of Website content by any of its addresses (stored as Website
+  // content lists it), or a link on the site's own hosts it has not read (Use this link); otherwise none.
+  private async linkablePage(project: string, url: string, s: SiteState): Promise<LinkedPage | null> {
+    const all = Array.isArray(s?.pages) ? s.pages : [], identity = pageIdentity(s), key = pageKey(url, identity);
+    const page = all.find(p => p.url === url) || (key ? all.find(p => pageKey(p.url, identity) === key) : undefined);
+    if (page) return { url: String(page.url), title: String(page.title || '').slice(0, 300) };
+    const link = ownLink(url, await this.siteHosts(project, s));
+    return link ? { url: link, title: '' } : null;
+  }
+  // The pages a hand-off links to the task it creates (2026-12-02, Hand off to agent from a page of Website content),
+  // each once and at most MAX_TASK_PAGES, read before the task is created: one that cannot be linked refuses the
+  // hand-off, so the task is never created with fewer pages than were picked.
+  async linkablePages(project: string, urls: unknown): Promise<LinkedPage[]> {
+    if (!Array.isArray(urls) || urls.length > MAX_TASK_PAGES || urls.some(u => typeof u !== 'string')) return fail(systemMessageText('strategy.checkInputLength'));
+    const s: SiteState = await this.snapshot(`site-content:${project}`), identity = pageIdentity(s), out: LinkedPage[] = [], keys = new Set<string>();
+    for (const u of urls as string[]) {
+      const page = await this.linkablePage(project, text(u, 2000), s);
+      if (!page) return fail(systemMessageText('taskExecution.handOffPageNotLinkable'), 404);
+      const key = pageKey(page.url, identity) || page.url;
+      if (!keys.has(key)) { keys.add(key); out.push(page); }
+    }
+    return out;
   }
   // Where each of a task's pages is changed (2026-10-29), for its start card: the article a publishing target holds it
   // in, or none, a page of the site itself; with its title in Website content. Read-only. Without `match` only the

@@ -9185,5 +9185,7 @@
   "pageHandOff.count": "Đã chọn {0}/{1} trang",
   "pageHandOff.create": "Tạo nhiệm vụ ({0} trang)",
   "pageHandOff.creating": "Đang tạo nhiệm vụ…",
-  "pageHandOff.otherPages": "Các trang khác của nhiệm vụ này: {0}"
+  "pageHandOff.otherPages": "Các trang khác của nhiệm vụ này: {0}",
+  "pageHandOff.sourcePage": "Bàn giao từ",
+  "taskExecution.handOffPageNotLinkable": "Không thể liên kết một trang đã chọn: trang này không có trong Nội dung trang web hoặc trên trang của bạn. Hãy xóa rồi tạo lại nhiệm vụ."
 }
