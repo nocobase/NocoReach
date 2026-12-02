@@ -47,7 +47,7 @@ export function taskHistory(
       at: new Date(Date.parse(createdAt) + 0.2 * HOUR).toISOString(),
       actor: owner,
       action: 'linkPage',
-      note: work.page?.url,
+      note: work.linkedPages?.[0]?.url,
     },
     {
       at: new Date(Date.parse(createdAt) + 0.3 * HOUR).toISOString(),
@@ -92,14 +92,18 @@ export function taskHistory(
       event(0.15, {
         type: 'toolUse',
         tool: 'task data',
-        input: { projectId, page: work.page?.url, scope: 'task-materials' },
+        input: {
+          projectId,
+          page: work.linkedPages?.[0]?.url,
+          scope: 'task-materials',
+        },
       }),
       event(0.3, {
         type: 'toolResult',
         tool: 'task data',
         output: {
           brief: story.originalBrief,
-          source: work.page?.url,
+          source: work.linkedPages?.[0]?.url,
           evidence: study.evidence,
           limitations: study.limitation,
         },
@@ -108,7 +112,7 @@ export function taskHistory(
         type: 'toolUse',
         tool: 'Read',
         input: {
-          source: work.page?.url,
+          source: work.linkedPages?.[0]?.url,
           section: 'working-example',
           simulated: true,
         },
@@ -123,7 +127,7 @@ export function taskHistory(
         tool: 'Review checklist',
         input: {
           checks: study.checks,
-          source: work.page?.url,
+          source: work.linkedPages?.[0]?.url,
           simulated: true,
         },
       }),
@@ -179,7 +183,7 @@ export function taskHistory(
       input: JSON.stringify({
         title: story.title,
         brief: story.brief,
-        page: work.page,
+        page: work.linkedPages?.[0],
         previousArtifactId: previous?.id,
       }),
       model: { llmService: 'demo', model: 'demo-agent' },

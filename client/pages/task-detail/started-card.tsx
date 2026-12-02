@@ -15,6 +15,7 @@ import { PlaybookDrawer } from './playbook-drawer';
 import { startedPlace } from './step-place';
 import { startBrief, startedDelivery, startedPlaybook } from './started-model';
 import { text } from './styles';
+import { linkedPagesOf } from '../../../shared/linked-pages.js';
 
 // What the task was started with (2026-11-02 user decision, ui-references/task-brief-2026-11-02/brief-after-start-b.png):
 // once it starts, the start card's content stays on the page, read-only, under the card for what to do now, with the
@@ -84,12 +85,12 @@ export function StartedCard({
   const pages =
     delivery?.kind === 'site'
       ? site.map((p) => {
-          // The server names the same addresses; the linked page may be another address of the page.
-          const linked =
-            pageKey(w.page?.url, data.pageIdentity) ===
-            pageKey(p.url, data.pageIdentity)
-              ? w.page?.title
-              : '';
+          // The server names the same addresses; a related page may be another address of the page.
+          const linked = linkedPagesOf(w).find(
+            (l) =>
+              pageKey(l.url, data.pageIdentity) ===
+              pageKey(p.url, data.pageIdentity),
+          )?.title;
           return {
             url: p.url,
             title: titles?.get(pageKey(p.url)) || linked || undefined,

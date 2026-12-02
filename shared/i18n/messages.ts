@@ -140,6 +140,11 @@ const currentSystemText = new Map<string, MessageKey>(
     // Trends time range (2026-12-02), shown through $legacyText like the rest of the page's server errors.
     'trendsSource.timeRangeNotSupported',
     'trendsSource.topicNotFound',
+    // Related pages (2026-12-02), refused by linkPage and shown through $legacyText like the task page's other errors.
+    'taskExecution.pageNotLinked',
+    'taskExecution.pageAlreadyLinked',
+    'taskExecution.relatedPagesFull',
+    'taskExecution.handOffPageNotLinkable',
   ].map((key) => [chinese[key as MessageKey], key as MessageKey]),
 );
 

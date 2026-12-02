@@ -4,6 +4,7 @@ import { lastActivityAt } from '../../shared/task-activity.js';
 import { summary } from './execution/effect.js';
 import { canonicalUrl, pageIdentity } from '../../shared/page-identity.js';
 import { tasksInOrder } from './execution/task-scan.js';
+import { linkedPagesOf } from '../../shared/linked-pages.js';
 // Ported from the classic NocoReach plugin (plugins/connections/server) with its logic unchanged; see docs/PORT-PLAN.md.
 
 // What the local Agent and the online AI know about each other's side (2026-10-08 user decision, see
@@ -51,7 +52,7 @@ class TaskData{
    const rank=await this.p.rankTracking?.status?.(project).catch(()=>null);
    const ranked=(rank?.keywords||[]).filter(k=>k.latest?.url&&samePath(k.latest.url)).slice(0,10).map(k=>`${k.keyword} 第 ${k.latest.position||'100+'} 位${k.previous?`（上次 ${k.previous.position||'100+'}）`:''}`);
    if(ranked.length)lines.push(`排名跟踪：${ranked.join('；')}`);
-   const earlier=(await this.tasks(project).catch(()=>[])).filter(t=>String(t.id)!==String(taskId)&&t.evidence?.work?.page?.url&&samePath(t.evidence.work.page.url)).slice(0,5)
+   const earlier=(await this.tasks(project).catch(()=>[])).filter(t=>String(t.id)!==String(taskId)&&linkedPagesOf(t.evidence?.work).some(p=>samePath(p.url))).slice(0,5)
     .map(t=>{const w=t.evidence.work,e=effectLines(w);return `${t.evidence?.no?`T-${t.evidence.no} `:''}${t.title}（${taskState(t,w)}${e.length?`；${e.join('；')}`:''}）`;});
    if(earlier.length)lines.push(`这页以前的任务：${earlier.join('；')}`);
    if(!lines.length)lines.push('这页在已同步的数据里没有找到搜索和访问记录（可能是新页面，或 Google 还没接入）。');
@@ -77,6 +78,6 @@ class TaskData{
  async recent(project,now=Date.now()){
   const since=new Date(now-30*DAY).toISOString();
   return (await this.tasks(project)).filter(t=>(lastActivityAt(t)||'')>=since||t.evidence?.work?.flow?.stages?.[t.evidence.work.stageIndex||0]?.kind==='observe').slice(0,30)
-   .map(t=>{const w=t.evidence?.work;return {no:t.evidence?.no?`T-${t.evidence.no}`:null,title:t.title,playbook:w?.playbook?.name||null,page:w?.page?.url||null,state:taskState(t,w),effects:effectLines(w),opportunity:t.evidence?.insight?.id||null};});}
+   .map(t=>{const w=t.evidence?.work;return {no:t.evidence?.no?`T-${t.evidence.no}`:null,title:t.title,playbook:w?.playbook?.name||null,page:linkedPagesOf(w)[0]?.url||null,state:taskState(t,w),effects:effectLines(w),opportunity:t.evidence?.insight?.id||null};});}
 }
 export { TaskData, effectLines, taskState, pathOf };

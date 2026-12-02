@@ -102,7 +102,7 @@ export function stageInstruction(flow: Pick<FlowSnapshot, 'id' | 'system' | 'edi
   const key = flow?.system === true && flow.edited === false && SYSTEM_PLAYBOOKS.some(p => p.id === flow.id) ? systemMessageKey(instruction) : undefined;
   return key && BUILT_IN_INSTRUCTIONS.has(key) ? systemMessageText(key) : instruction;
 }
-export function flowRunInput(project: any, task: any, w: { flow?: FlowSnapshot; playbook?: { name: string }; results: ({ content: string; rejectedAt?: string } | null)[]; note?: string; history?: any[]; pages?: string[]; attempt?: number }, index: number, content: unknown, reviews: any[]) {
+export function flowRunInput(project: any, task: any, w: { flow?: FlowSnapshot; playbook?: { name: string }; results: ({ content: string; rejectedAt?: string } | null)[]; note?: string; history?: any[]; pages?: string[]; startedPages?: string[]; attempt?: number }, index: number, content: unknown, reviews: any[]) {
   const stages = w.flow!.stages, stage = stages[index];
   const insight = task?.evidence?.insight || null, part = task?.evidence?.part || null;
   // One of an opportunity's several tasks reads the changes about its own place, and the opportunity's changes that
@@ -120,8 +120,9 @@ export function flowRunInput(project: any, task: any, w: { flow?: FlowSnapshot; 
     // Messages the person left for the executor, and the document handed over by the task before this one.
     notes: runNotes(w.history || []),
     handoff: task?.evidence?.handoff?.content || null,
-    // The task's pages this task changes, when it left the others to other tasks (2026-10-29).
-    ...(w.pages?.length ? { pagesToChange: w.pages } : {}),
+    // The task's pages this task changes, when it left the others to other tasks (2026-10-29); otherwise every page it
+    // was started with (2026-12-02), its related pages first, so the Agent reads them all and not only `content`.
+    ...(w.pages?.length ? { pagesToChange: w.pages } : w.startedPages?.length ? { pages: w.startedPages } : {}),
     evidence: insight ? { insight, signals, ...(part ? { part: { target: part.label, ...(part.url ? { url: part.url } : {}) } } : {}) } : rest,
     content: content || null,
     stage: { name: stage.name, instruction: stageInstruction(w.flow, stage.instruction), ...(stage.skills?.length ? { skills: stage.skills } : {}) },

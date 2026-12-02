@@ -68,7 +68,7 @@ export const stageLabel=(s:Stage,w?:StepWork,draft?:boolean)=>s.kind==='review'?
 export const recommendedPlaybookId=(actions:(string|null)[])=>playbookForActions(actions);
 // What a task timeline says for each recorded event. Which events Activity shows is ACTIVITY_EVENTS in
 // shared/task-activity.ts, which also gives a task its latest activity time; each of them has words here.
-export function eventText(e:{at?:string;action:string;note?:string;comment?:string;stageKey?:string;cards?:number[];pages?:boolean;from?:{id?:string;name?:string;system?:boolean;edited?:boolean}|null;to?:{id?:string;name?:string;system?:boolean;edited?:boolean}|null;playbook?:PlaybookOrigin|null},stageName:(key?:string)=>string,executor:string,snooze?:{at:string;until:string}|null,effects?:EffectResult[]):{who:string;text:string}|null{
+export function eventText(e:{at?:string;action:string;note?:string;unlinked?:boolean;comment?:string;stageKey?:string;cards?:number[];pages?:boolean;from?:{id?:string;name?:string;system?:boolean;edited?:boolean}|null;to?:{id?:string;name?:string;system?:boolean;edited?:boolean}|null;playbook?:PlaybookOrigin|null},stageName:(key?:string)=>string,executor:string,snooze?:{at:string;until:string}|null,effects?:EffectResult[]):{who:string;text:string}|null{
  const s=stageName(e.stageKey);
  const snoozeTime=()=>snooze&&snooze.at===e.at?formatDateTime(snooze.until):formatDate(e.note);
  // The playbook an event names by its stored name: a built-in one in the reader's language (playbook-snapshot.ts).
@@ -125,7 +125,8 @@ export function eventText(e:{at?:string;action:string;note?:string;comment?:stri
   case 'markMerged':return {who:$t('common.you'),text:$t('playbook.mergedGithubThemselves')};
   case 'confirmLive':return {who:$t('common.you'),text:$t('common.confirmedLive')};
   case 'waitLonger':return {who:$t('common.you'),text:$t('common.waitAnother24Hours')};
-  case 'linkPage':return {who:$t('common.you'),text:e.note?$t('playbook.linkedPageValue',{0:e.note}):$t('playbook.unlinkedPage')};
+  // Related pages (2026-12-02): a page added or removed by its title; an empty note cleared every page.
+  case 'linkPage':return {who:$t('common.you'),text:e.note?$t(e.unlinked?'playbook.unlinkedPageValue':'playbook.linkedPageValue',{0:e.note}):$t('playbook.unlinkedPage')};
   case 'setAgent':return {who:$t('common.you'),text:e.note?$t('playbook.changedExecutionAgent',{0:e.note}):$t('playbook.switchedDefaultProjectAgent')};
   case 'setOwner':return {who:$t('common.you'),text:$t('playbook.changedOwner',{0:e.note})};
   case 'setCollaborators':return {who:$t('common.you'),text:e.note?$t('playbook.setCollaborators',{0:e.note}):$t('playbook.clearedCollaborators')};

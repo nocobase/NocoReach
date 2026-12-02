@@ -18,6 +18,10 @@ import type {
 } from '../../shared/strategy-model.js';
 import { taskClosed, type TaskWork } from '../../shared/task-pending.js';
 import { playbookTitle } from './execution/task-title.js';
+import {
+  linkedPagesOf,
+  type LinkedPagesWork,
+} from '../../shared/linked-pages.js';
 
 // Handing off an opportunity one place at a time (shared/opportunity-parts.ts): what each place is called, the title
 // of its task, which places a task of the opportunity already covers, and the paragraph that tells each task's Agent
@@ -47,16 +51,16 @@ export type PlanTask = {
     no?: number;
     page?: unknown;
     work?:
-      | (TaskWork & {
-          page?: { url?: string } | null;
-          release?: {
-            state: string;
-            pages?: string[];
-            articles?: { slug?: string; published?: { slug?: string } }[];
-          };
-          receipt?: { note: string; url?: string } | null;
-          article?: { slug?: string } | null;
-        })
+      | (TaskWork &
+          LinkedPagesWork & {
+            release?: {
+              state: string;
+              pages?: string[];
+              articles?: { slug?: string; published?: { slug?: string } }[];
+            };
+            receipt?: { note: string; url?: string } | null;
+            article?: { slug?: string } | null;
+          })
       | null;
   } | null;
 };
@@ -181,7 +185,12 @@ function legacyCover(
   const e = task.evidence || {},
     w = e.work || {};
   const pages = new Set(
-    [e.page, w.page?.url, w.receipt?.url, ...(w.release?.pages || [])]
+    [
+      e.page,
+      ...linkedPagesOf(w).map((p) => p.url),
+      w.receipt?.url,
+      ...(w.release?.pages || []),
+    ]
       .map((u) => pageKey(u, identity))
       .filter(Boolean),
   );

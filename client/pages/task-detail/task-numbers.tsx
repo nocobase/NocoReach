@@ -22,6 +22,7 @@ import {
 import type { TaskData } from '../task-execution-types';
 import { Card } from './layout';
 import { text } from './styles';
+import { linkedPagesOf } from '../../../shared/linked-pages.js';
 
 // Performance, the card under the task's properties (2026-10-22 user request): each page the task is about, with its
 // numbers. Before the change goes live, the latest 28 days (or the 28 days before going live, once it has); from day 7
@@ -185,7 +186,7 @@ export function TaskNumbers({
             // Read again when the pages or going live change.
             refresh={[
               w.observeFrom,
-              w.page?.url,
+              ...linkedPagesOf(w).map((p) => p.url),
               ...(w.release?.pages || []),
             ].join('\n')}
           />

@@ -34,7 +34,8 @@ import { cardStyle, cardTemplate, styleBrief } from '../../../shared/xhs-card.js
 import { setColors } from '../png-colors.js';
 import { datesBetween } from '../search-history.js';
 import { taskStanding } from '../../../shared/task-pending.js';
-import { defaultDelivery, deliveryPlan, distinctPages, lookupMatters, pagesToStart, pageUrlsOf, startAgent, startBlockers, startedPageUrls } from '../../../shared/task-start.js';
+import { defaultDelivery, deliveryPlan, distinctPages, lookupMatters, MAX_TASK_PAGES, pagesToStart, pageUrlsOf, startAgent, startBlockers, startedPageUrls } from '../../../shared/task-start.js';
+import { linkedPagesOf, type LinkedPage } from '../../../shared/linked-pages.js';
 import { prRepo, routeRepo, startedRepo, taskRepo, type TaskRepo } from '../../../shared/repo-routing.js';
 import { TASK_FILES_PER_MESSAGE, TASK_IMAGES_PER_MESSAGE, type MessageDocument, type MessageImage } from '../../../shared/task-images.js';
 import { taskListRow, wantsPageView } from '../page-views.js';
@@ -500,11 +501,12 @@ export class TaskService {
     w.latestRun = { id: run.id, status: run.status }; w.release = { ...w.release, state: 'merging', error: undefined };
     w.history.push({ at, actor, action: 'runQueued', runId: run.id, note: stage.name });
   }
-  // Pages to check after release: what the Agent changed (site paths or links) plus the linked page, on the site's origin.
+  // Pages to check after release: what the Agent changed (site paths or links) plus the related pages, on the site's origin.
   private async releasePages(project: string, paths: unknown, w: Work, tx: any) {
-    const site = await this.snapshot(`site-content:${project}`, tx), origin = (() => { try { return w.page ? new URL(w.page.url).origin : String(site?.sites?.[0]?.origin || site?.origin || ''); } catch { return ''; } })();
+    const linked = linkedPagesOf(w).map(p => p.url);
+    const site = await this.snapshot(`site-content:${project}`, tx), origin = (() => { try { return linked.length ? new URL(linked[0]).origin : String(site?.sites?.[0]?.origin || site?.origin || ''); } catch { return ''; } })();
     const out = new Set<string>();
-    for (const p of [...(Array.isArray(paths) ? paths : []), ...(w.page ? [w.page.url] : [])].slice(0, 20)) {
+    for (const p of [...(Array.isArray(paths) ? paths : []).slice(0, 20), ...linked]) {
       const s = typeof p === 'string' ? p.trim() : '';
       const url = s.startsWith('/') && origin ? httpsUrl(origin + s) : httpsUrl(s);
       if (url) out.add(url);
@@ -551,14 +553,15 @@ export class TaskService {
       }
     }
   }
-  // The pages a finished task changed: what was released, the published page and the linked page.
-  effectPages(w: Work) { return [...new Set([...(w.release?.pages || []), w.receipt?.url || '', w.page?.url || ''].map(httpsUrl).filter(Boolean))].slice(0, 10); }
+  // The pages a finished task changed, each compared on its own (effect.ts byPage), at most MAX_TASK_PAGES: the related
+  // pages first, so none is left out, then what was released and the published page in the places left.
+  effectPages(w: Work) { return [...new Set([...linkedPagesOf(w).map(p => p.url), ...(w.release?.pages || []), w.receipt?.url || ''].map(httpsUrl).filter(Boolean))].slice(0, MAX_TASK_PAGES); }
   // The pages the task page shows numbers for (2026-10-22): those the observation compares, then the task's pages as
   // the start card reads them (pageUrlsOf: the pages it was handed off with, or the opportunity's page and the cited
   // changes' pages), or the ones it was started to change when it left others to other tasks (`w.pages`). One of an
   // opportunity's several tasks (handed off one place at a time) shows its own place only, never the others'.
   numberPages(task: any, w: Work, identity?: PageIdentity) {
-    return distinctPages([...this.effectPages(w), ...(w.pages?.length ? w.pages : pageUrlsOf({ task, work: w, pageIdentity: identity }))], 10, identity);
+    return distinctPages([...this.effectPages(w), ...(w.pages?.length ? w.pages : pageUrlsOf({ task, work: w, pageIdentity: identity }))], MAX_TASK_PAGES, identity);
   }
   // Each page's numbers over 28 days, for the task page: the 28 days before the change went live once it has,
   // otherwise the latest 28 days every source has data for.
@@ -817,15 +820,24 @@ export class TaskService {
         for (const id of ids) people.push(await this.member(id, tx));
         w.collaborators = people; event.note = people.map(p => p.name).join('、');
       } else if (v.command === 'linkPage') {
-        if (v.url === '' || v.url === null) { w.page = undefined; event.note = ''; }
+        // Related pages (2026-12-02): `url` adds a page to the list, or with `unlink` takes that page off it; an empty
+        // `url` clears the list. At most MAX_TASK_PAGES, each page once whatever address of it.
+        const linked = linkedPagesOf(w);
+        if (v.url === '' || v.url === null) { w.linkedPages = []; event.note = ''; }
         else {
           const url = text(v.url, 2000), s: SiteState = await this.snapshot(`site-content:${project}`, tx), all = Array.isArray(s?.pages) ? s.pages : [];
-          const identity = pageIdentity(s), key = pageKey(url, identity);
-          const page = all.find(p => p.url === url) || (key ? all.find(p => pageKey(p.url, identity) === key) : undefined);
-          // A page Website content has not read is linked as it is when it is on the site's own hosts (Use this link).
-          const link = page ? '' : ownLink(url, await this.siteHosts(project, s));
-          if (!page && !link) return fail(systemMessageText('taskExecution.pageNotWebsiteContentPage'), 404);
-          w.page = page ? { url: String(page.url), title: String(page.title || '').slice(0, 300) } : { url: link, title: '' }; event.note = w.page.title || w.page.url;
+          const identity = pageIdentity(s), key = pageKey(url, identity), same = (u: string) => u === url || Boolean(key && pageKey(u, identity) === key);
+          if (v.unlink === true) {
+            const gone = linked.find(p => same(p.url));
+            if (!gone) return fail(systemMessageText('taskExecution.pageNotLinked'), 409);
+            w.linkedPages = linked.filter(p => p !== gone); event.note = gone.title || gone.url; event.unlinked = true;
+          } else {
+            if (linked.some(p => same(p.url))) return fail(systemMessageText('taskExecution.pageAlreadyLinked'), 409);
+            if (linked.length >= MAX_TASK_PAGES) return fail(systemMessageText('taskExecution.relatedPagesFull'), 409);
+            const added = await this.linkablePage(project, url, s);
+            if (!added) return fail(systemMessageText('taskExecution.pageNotWebsiteContentPage'), 404);
+            w.linkedPages = [...linked, added]; event.note = added.title || added.url;
+          }
         }
       }
       else if (v.command === 'savePlan') {
@@ -1486,8 +1498,9 @@ export class TaskService {
     });
   }
   async contentList(project: string) { return this.list('content',project,'index'); }
-  // The page a run works on: the page linked from 网站内容, or an older content-index entry.
-  private async contentOf(project: string, w: Work, tx: any) { return w.page ? { url: w.page.url, title: w.page.title } : w.contentId ? await this.snapshot(this.key('content', project, 'index', w.contentId), tx) : null; }
+  // The page a run works on: the first related page (all of them are the run's `pages`, flow.ts), or an older
+  // content-index entry.
+  private async contentOf(project: string, w: Work, tx: any) { const page = linkedPagesOf(w)[0]; return page ? { url: page.url, title: page.title } : w.contentId ? await this.snapshot(this.key('content', project, 'index', w.contentId), tx) : null; }
   // People who can own or join a task: the application's users (single project trial; roles decide access).
   async members() {
     if (this.p.members?.joined) return (await this.p.members.joined()).map((u: any) => ({ id: u.id, name: u.name }));
@@ -1550,6 +1563,29 @@ export class TaskService {
   private async siteHosts(project: string, s: SiteState): Promise<string[]> {
     const context = (await Promise.resolve(this.p.project(project)).catch(() => null)) as { domains?: unknown } | null;
     return [...(Array.isArray(s?.sites) ? s.sites.map(x => x?.origin) : []), ...(Array.isArray(context?.domains) ? (context.domains as unknown[]) : [])].filter((h): h is string => typeof h === 'string' && Boolean(h));
+  }
+  // A page a task can link as a related page: a page of Website content by any of its addresses (stored as Website
+  // content lists it), or a link on the site's own hosts it has not read (Use this link); otherwise none.
+  private async linkablePage(project: string, url: string, s: SiteState): Promise<LinkedPage | null> {
+    const all = Array.isArray(s?.pages) ? s.pages : [], identity = pageIdentity(s), key = pageKey(url, identity);
+    const page = all.find(p => p.url === url) || (key ? all.find(p => pageKey(p.url, identity) === key) : undefined);
+    if (page) return { url: String(page.url), title: String(page.title || '').slice(0, 300) };
+    const link = ownLink(url, await this.siteHosts(project, s));
+    return link ? { url: link, title: '' } : null;
+  }
+  // The pages a hand-off links to the task it creates (2026-12-02, Hand off to agent from a page of Website content),
+  // each once and at most MAX_TASK_PAGES, read before the task is created: one that cannot be linked refuses the
+  // hand-off, so the task is never created with fewer pages than were picked.
+  async linkablePages(project: string, urls: unknown): Promise<LinkedPage[]> {
+    if (!Array.isArray(urls) || urls.length > MAX_TASK_PAGES || urls.some(u => typeof u !== 'string')) return fail(systemMessageText('strategy.checkInputLength'));
+    const s: SiteState = await this.snapshot(`site-content:${project}`), identity = pageIdentity(s), out: LinkedPage[] = [], keys = new Set<string>();
+    for (const u of urls as string[]) {
+      const page = await this.linkablePage(project, text(u, 2000), s);
+      if (!page) return fail(systemMessageText('taskExecution.handOffPageNotLinkable'), 404);
+      const key = pageKey(page.url, identity) || page.url;
+      if (!keys.has(key)) { keys.add(key); out.push(page); }
+    }
+    return out;
   }
   // Where each of a task's pages is changed (2026-10-29), for its start card: the article a publishing target holds it
   // in, or none, a page of the site itself; with its title in Website content. Read-only. Without `match` only the

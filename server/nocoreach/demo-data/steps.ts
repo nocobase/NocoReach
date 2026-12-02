@@ -901,7 +901,7 @@ function storyTask(
         : story.state === 'todo'
           ? 'plan'
           : 'flow',
-    page: { url: origin + story.path, title: story.title },
+    linkedPages: [{ url: origin + story.path, title: story.title }],
     note: content.taskNote,
   });
   const comments = story.comments.map((comment) =>
