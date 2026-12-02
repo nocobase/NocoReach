@@ -115,6 +115,8 @@ const avg=list=>{const v=list.filter(x=>x!==null);return v.length?v.reduce((a,b)
 // Per term: the range's average and its last `span` points against the `span` before them: four weeks of the 12-month
 // weekly line, seven days of 30 days, 28 days (four weeks) of 90 days.
 const SPANS={'30d':7,'90d':28};
+// How long a short-range failure that left no run stays readable by the pages polling for it.
+const PERIOD_ERROR_MS=10*60000;
 function summary(latest,span=4){const p=latest?.points||[];return (latest?.terms||[]).map((term,i)=>{const vals=p.map(x=>x.values[i]),now=avg(vals.slice(-span)),before=avg(vals.slice(-2*span,-span));
  return {term,average:avg(vals)===null?null:Math.round(avg(vals)),recent:now===null?null:Math.round(now),change:now!==null&&before?Number(((now-before)/before).toFixed(3)):null};});}
 // A watched keyword's numbers: the last four weeks (or `span` points), their change against the ones before, the average.
@@ -200,6 +202,8 @@ class TrendsSource{
  // A 30- or 90-day range (`v.period`) of the comparison, or of one followed topic (`v.keywordId`): a click (`v.start`)
  // asks DataForSEO once in the background (about $0.022 for the comparison, $0.011 for a topic, inside the monthly
  // budget), unless that day's run of the same range exists; the page then reads it again (no `start`), which never asks.
+ // A failure that left no run (the budget is spent) is kept for every page waiting on it, until the next click or
+ // PERIOD_ERROR_MS, so a second tab reads the same error instead of an empty answer.
  async period(id,v){const period=periodOf(v.period);if(!period)fail(systemMessageText('trendsSource.timeRangeNotSupported'));
   if(!this.d4s.config(id)?.verifiedAt)fail(systemMessageText('trendsSource.trendsUsesDataforseoCheckGoogle'),409);
   const s=await this.state(id),kid=v.keywordId?String(v.keywordId):null,k=kid?(s?.keywords||[]).find(x=>x.id===kid):null;
@@ -209,10 +213,10 @@ class TrendsSource{
   const {queryHash}=await this.d4s.preview(id,kind,input),key=`${id}:${queryHash}`,latest=()=>this.d4s.repo().findOne({filter:{projectId:id,queryHash},sort:'-createdAt'});
   let row=await latest();
   if(v.start&&!this.periodChecks.has(key)&&row?.get('status')!=='completed'){this.runs.assertCanRun(id);this.periodErrors.delete(key);
-   this.periodChecks.set(key,this.runPeriod(id,kind,input).then(()=>undefined,e=>{this.periodErrors.set(key,e.message);}).finally(()=>this.periodChecks.delete(key)));row=null;}
+   this.periodChecks.set(key,this.runPeriod(id,kind,input).then(()=>undefined,e=>{const now=Date.now();for(const [k,f] of this.periodErrors)if(now-f.at>PERIOD_ERROR_MS)this.periodErrors.delete(k);this.periodErrors.set(key,{message:e.message,at:now});}).finally(()=>this.periodChecks.delete(key)));row=null;}
   const base={period,range,compareRange:previousRange(range),queryPlace:placeName(locationCode)},status=row?.get('status');
   if(this.periodChecks.has(key)||status==='running'||status==='queued'||(v.start&&!row))return {...base,checking:true};
-  const failed=this.periodErrors.get(key);this.periodErrors.delete(key);const error=failed||(status&&status!=='completed'?row.get('errorCode')||systemMessageText('common.notComplete'):null);if(error)return {...base,checking:false,error};
+  const f=this.periodErrors.get(key),failed=f&&Date.now()-f.at<=PERIOD_ERROR_MS?f.message:null;const error=failed||(status&&status!=='completed'?row.get('errorCode')||systemMessageText('common.notComplete'):null);if(error)return {...base,checking:false,error};
   if(!row)return {...base,checking:false};
   const r=row.get('result')||{},span=SPANS[period],checkedAt=row.get('completedAt')||row.get('createdAt');
   if(kid)return {...base,checking:false,checkedAt,points:r.points||[],...keywordSummary({latest:r},span),top:r.top||[],rising:r.rising||[],checkUrl:trendsUrl([k.keyword],locationCode,range)};

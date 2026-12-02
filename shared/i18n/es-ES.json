@@ -9162,6 +9162,8 @@
   "trendsRange.dayAverage": "Media de {0} días: {1}",
   "dataTrends.dayAverage": "· Media de {0} días: {1}",
   "trendsRange.dailyInterest": "Interés diario",
+  "trendsRange.interestNoteDaily": "En los últimos {0} días, el día con mayor interés entre todos los términos comparados vale 100; los demás se escalan respecto a él.",
+  "trendsRange.topicInterestDaily": "El interés relativo del tema en Google Trends: 100 es su propio día de mayor interés en los últimos {0} días. No es un número de búsquedas y no se pueden comparar temas distintos directamente.",
   "trendsRange.comparedWith30Days": "frente a los 30 días anteriores ({0} – {1})",
   "trendsRange.comparedWith90Days": "frente a los 90 días anteriores ({0} – {1})",
   "trendsRange.comparedWith12Months": "frente a los 12 meses anteriores ({0} – {1})",

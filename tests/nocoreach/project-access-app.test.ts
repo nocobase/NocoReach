@@ -115,6 +115,24 @@ test('a project-member role reaches only the projects its holder belongs to', as
       String(project.id),
     ),
   ).toEqual([first]);
+  // Trends' 30- and 90-day range belongs to the Trends use capability: a member asks it in their project only.
+  const period = (project: string) =>
+    client.fetch('/nocoreach/nrTrends/period', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://localhost',
+      },
+      body: JSON.stringify({ projectId: project, period: '30d' }),
+    });
+  expect(
+    await f.access.as(user.id, () =>
+      f.access.allows('nrTrends', 'period', first),
+    ),
+  ).toBe(true);
+  const own = await period(first);
+  expect(own.status, await own.clone().text()).toBe(409);
+  expect((await period(second)).status).toBe(403);
   const stale = await f.request(`/members/${user.id}/roles`, {
     roles: ['nr.member'],
     expectedRoles: ['nr.member'],

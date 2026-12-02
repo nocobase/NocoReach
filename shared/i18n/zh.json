@@ -9162,6 +9162,8 @@
   "trendsRange.dayAverage": "{0} 天平均 {1}",
   "dataTrends.dayAverage": "· {0} 天平均 {1}",
   "trendsRange.dailyInterest": "每天关注度",
+  "trendsRange.interestNoteDaily": "在过去 {0} 天里，所有对比对象中关注度最高的一天记为 100，其余按比例换算。",
+  "trendsRange.topicInterestDaily": "这个话题在 Google Trends 里的相对关注度：100 是它自己过去 {0} 天里最热的那天，不是搜索次数，不同话题之间不能直接比较。",
   "trendsRange.comparedWith30Days": "和前 30 天（{0} – {1}）比",
   "trendsRange.comparedWith90Days": "和前 90 天（{0} – {1}）比",
   "trendsRange.comparedWith12Months": "和前 12 个月（{0} – {1}）比",

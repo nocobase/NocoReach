@@ -240,6 +240,9 @@ test('Time range: 30 or 90 days are asked for by day only on a click, reused for
   // Over budget: the failure is shown, nothing is asked.
   p.env=()=>JSON.stringify({verifiedAt:'t',login:'l',password:'p',budget:0.05});await s.period('1',{period:'90d',start:true});await Promise.all(s.periodChecks.values());
   r=await s.period('1',{period:'90d'});assert.match(r.error,/预算/);assert.equal(sent.length,weekly+7);
+  // A second page waiting on the same click reads the same failure, not an empty answer; it expires later.
+  r=await s.period('1',{period:'90d'});assert.match(r.error,/预算/);assert.equal(r.checkedAt,undefined);
+  vi.setSystemTime(new Date('2026-11-30T08:11:00Z'));r=await s.period('1',{period:'90d'});assert.deepEqual([r.error,r.checking],[undefined,false]);
   await assert.rejects(s.period('1',{period:'7d'}),/不支持/);
  }finally{vi.useRealTimers();}
 });

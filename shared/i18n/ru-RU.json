@@ -9180,6 +9180,8 @@
   "trendsRange.dayAverage": "Среднее за {0} дн.: {1}",
   "dataTrends.dayAverage": "· среднее за {0} дн.: {1}",
   "trendsRange.dailyInterest": "Интерес по дням",
+  "trendsRange.interestNoteDaily": "За последние {0} дней день с наибольшим интересом среди всех сравниваемых запросов равен 100; остальные пересчитаны относительно него.",
+  "trendsRange.topicInterestDaily": "Относительный интерес к теме в Google Trends: 100 — её собственный пиковый день за последние {0} дней. Это не число поисков, и разные темы нельзя сравнивать напрямую.",
   "trendsRange.comparedWith30Days": "по сравнению с предыдущими 30 днями ({0} – {1})",
   "trendsRange.comparedWith90Days": "по сравнению с предыдущими 90 днями ({0} – {1})",
   "trendsRange.comparedWith12Months": "по сравнению с предыдущими 12 месяцами ({0} – {1})",

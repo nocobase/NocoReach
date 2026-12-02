@@ -9162,6 +9162,8 @@
   "trendsRange.dayAverage": "{0} 日間平均 {1}",
   "dataTrends.dayAverage": "· {0} 日間平均 {1}",
   "trendsRange.dailyInterest": "日ごとの関心度",
+  "trendsRange.interestNoteDaily": "過去 {0} 日間で、比較対象全体のうち関心度が最も高い日を 100 とし、ほかはそれに対する比率です。",
+  "trendsRange.topicInterestDaily": "Google Trends におけるこのトピックの相対的な関心度です。100 は過去 {0} 日間でこのトピック自身が最も高かった日で、検索回数ではなく、トピック同士を直接比較することはできません。",
   "trendsRange.comparedWith30Days": "前の 30 日間（{0} – {1}）との比較",
   "trendsRange.comparedWith90Days": "前の 90 日間（{0} – {1}）との比較",
   "trendsRange.comparedWith12Months": "前の 12 か月（{0} – {1}）との比較",

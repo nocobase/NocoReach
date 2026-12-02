@@ -11,7 +11,7 @@ import { usePageTab } from '#hooks/use-page-tab';
 // months (or, picked, the past 30 or 90 days by day), each term's recent change, and the searches related to the product
 // (rising ones new this week marked); picked searches go to the Agent as one content task. Followed topics (2026-11-10): the topics kept
 // in Project knowledge › Memory, each on its own line (trends-keywords.tsx).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { nocobaseClient as api } from "#lib/nocoreach-api";
 import { ExternalLink, LoaderCircle, TrendingUp } from "lucide-react";
@@ -61,6 +61,14 @@ export default function DataTrends() {
   const [live, setLive] = useState<View>();
   useEffect(() => setLive(undefined), [data]);
   const view = live ?? data;
+  // A new comparison set (Compare again, or terms changed elsewhere) drops the short range's result and the picked
+  // searches of the old set and returns to 12 months; a new short range is only asked for by the next click.
+  const termsKey = (view?.terms ?? []).join("\n"), termsRef = useRef(termsKey);
+  useEffect(() => {
+    const before = termsRef.current; termsRef.current = termsKey;
+    if (!before || before === termsKey) return;
+    setPicked({}); choose("12m");
+  }, [termsKey]);
   const pending = Boolean(view?.checking) || (view?.keywords ?? []).some((k) => k.checking || (!k.lastRun && Date.now() - Date.parse(k.addedAt) < 600000));
   // After an uncertain run the same query is held back; 重新查询 is the user's own decision to ask again.
   const retry = async (keywordId?: string) => {
@@ -142,7 +150,7 @@ export default function DataTrends() {
                 ))}
               </div>
               <Card className="gap-3 px-4">
-                <h2 className="flex items-center gap-1 text-sm font-semibold">{shortP ? $t('trendsRange.dailyInterest') : $t('dataTrends.interestWeeklyPeak100')}<InfoTip label={$t('common.info')}>{$t('dataTrends.interestNote')}</InfoTip></h2>
+                <h2 className="flex items-center gap-1 text-sm font-semibold">{shortP ? $t('trendsRange.dailyInterest') : $t('dataTrends.interestWeeklyPeak100')}<InfoTip label={$t('common.info')}>{shortP ? $t('trendsRange.interestNoteDaily', { 0: PERIOD_DAYS[shortP] }) : $t('dataTrends.interestNote')}</InfoTip></h2>
                 <div className="nr-chart-box" data-trends-chart>
                   <ResponsiveContainer width="100%" height={260}>
                     <TrendChart as={LineChart} data={chart} margin={{ left: 0, right: 12, top: 8, bottom: 0 }}>

@@ -9164,6 +9164,8 @@
   "trendsRange.dayAverage": "{0}일 평균 {1}",
   "dataTrends.dayAverage": "· {0}일 평균 {1}",
   "trendsRange.dailyInterest": "일별 관심도",
+  "trendsRange.interestNoteDaily": "지난 {0}일 동안 비교 대상 전체에서 관심도가 가장 높았던 날을 100으로 하고 나머지는 그에 맞춰 환산합니다.",
+  "trendsRange.topicInterestDaily": "Google Trends에서 이 주제의 상대적 관심도입니다. 100은 지난 {0}일 중 이 주제 자체가 가장 높았던 날이며, 검색 횟수가 아니고 주제끼리 직접 비교할 수 없습니다.",
   "trendsRange.comparedWith30Days": "이전 30일({0} – {1}) 대비",
   "trendsRange.comparedWith90Days": "이전 90일({0} – {1}) 대비",
   "trendsRange.comparedWith12Months": "이전 12개월({0} – {1}) 대비",

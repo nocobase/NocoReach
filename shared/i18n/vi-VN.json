@@ -9162,6 +9162,8 @@
   "trendsRange.dayAverage": "Trung bình {0} ngày {1}",
   "dataTrends.dayAverage": "· trung bình {0} ngày {1}",
   "trendsRange.dailyInterest": "Mức quan tâm theo ngày",
+  "trendsRange.interestNoteDaily": "Trong {0} ngày qua, ngày có mức quan tâm cao nhất trong tất cả các từ được so sánh là 100; các giá trị khác được quy đổi theo đó.",
+  "trendsRange.topicInterestDaily": "Mức quan tâm tương đối của chủ đề trên Google Trends: 100 là ngày cao điểm của chính nó trong {0} ngày qua. Đây không phải số lượt tìm kiếm và không thể so sánh trực tiếp giữa các chủ đề.",
   "trendsRange.comparedWith30Days": "so với 30 ngày trước đó ({0} – {1})",
   "trendsRange.comparedWith90Days": "so với 90 ngày trước đó ({0} – {1})",
   "trendsRange.comparedWith12Months": "so với 12 tháng trước đó ({0} – {1})",

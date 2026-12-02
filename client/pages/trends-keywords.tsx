@@ -80,7 +80,8 @@ export function usePeriod<T extends PeriodResult>(projectId: number | undefined,
 // Under the range picker of a short range: checking, the failure, or that the day's result is reused and what a check costs.
 export function PeriodStatus({ period, data, usd }: { period: ShortPeriod; data?: PeriodResult; usd: number }) {
   if (!data || data.checking) return <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground" data-period-status="checking"><LoaderCircle className="size-4 animate-spin" />{$t('trendsRange.checking', { 0: PERIOD_DAYS[period] })}</p>;
-  if (data.error) return <InlineError>{$tj('common.lastCheckNotComplete', { 0: $legacyText(data.error) })}</InlineError>;
+  // Only a result is "checked today"; an answer with neither a result nor an error is shown as not complete.
+  if (data.error || !data.checkedAt) return <InlineError>{$tj('common.lastCheckNotComplete', { 0: data.error ? $legacyText(data.error) : $t('common.notFullyChecked') })}</InlineError>;
   return <p className="nr-footnote" data-period-status="ready">{$t('trendsRange.reuseNote', { 0: usd.toFixed(3) })}</p>;
 }
 
@@ -176,7 +177,7 @@ function KeywordDetail({ projectId, k, place, onClose, onRetry }: { projectId: n
   const body = (d: { points: WatchedKeyword["points"]; recent: number | null; change: number | null; average: number | null; top: Query[]; rising: Query[]; range?: TrendsRange | null; compareRange?: TrendsRange | null; checkUrl?: string | null }) => (
     <>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm" data-topic-numbers>
-        <span className="flex items-center gap-1">{shortP ? recentLabels(shortP).last : $t('common.last4Weeks')} <b className="text-lg tabular-nums">{d.recent ?? "—"}</b><InfoTip label={$t('trendsKeywords.whatNumbersMean')}>{getOwn()}</InfoTip></span>
+        <span className="flex items-center gap-1">{shortP ? recentLabels(shortP).last : $t('common.last4Weeks')} <b className="text-lg tabular-nums">{d.recent ?? "—"}</b><InfoTip label={$t('trendsKeywords.whatNumbersMean')}>{shortP ? $t('trendsRange.topicInterestDaily', { 0: PERIOD_DAYS[shortP] }) : getOwn()}</InfoTip></span>
         <span>{shortP ? recentLabels(shortP).before : $t('common.change')} {change(d.change)}</span>
         <span className="text-muted-foreground">{shortP ? $t('trendsRange.dayAverage', { 0: PERIOD_DAYS[shortP], 1: d.average ?? "—" }) : $tj('trendsKeywords.value12MonthAverage',{0:d.average ?? "—"})}</span>
       </div>

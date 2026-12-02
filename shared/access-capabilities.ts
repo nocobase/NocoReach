@@ -203,7 +203,14 @@ const SITE_ACTIONS: Record<Site, { use: string[]; configure: string[] }> = {
     configure: list('nrX', ['connect', 'disconnect']),
   },
   trends: {
-    use: list('nrTrends', ['status', 'check', 'retry', 'view', 'pick']),
+    use: list('nrTrends', [
+      'status',
+      'check',
+      'retry',
+      'view',
+      'pick',
+      'period',
+    ]),
     configure: list('nrTrends', ['connect', 'disconnect']),
   },
   chat: {

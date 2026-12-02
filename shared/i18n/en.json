@@ -9162,6 +9162,8 @@
   "trendsRange.dayAverage": "{0}-day average {1}",
   "dataTrends.dayAverage": "· {0}-day average {1}",
   "trendsRange.dailyInterest": "Daily interest",
+  "trendsRange.interestNoteDaily": "In the past {0} days, the day with the highest interest across all compared terms is 100; the others are scaled to it.",
+  "trendsRange.topicInterestDaily": "The topic's relative interest in Google Trends: 100 is its own peak day in the past {0} days. It's not a search count, and different topics can't be compared directly.",
   "trendsRange.comparedWith30Days": "vs. the previous 30 days ({0} – {1})",
   "trendsRange.comparedWith90Days": "vs. the previous 90 days ({0} – {1})",
   "trendsRange.comparedWith12Months": "vs. the previous 12 months ({0} – {1})",

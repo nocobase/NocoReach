@@ -9162,6 +9162,8 @@
   "trendsRange.dayAverage": "Rata-rata {0} hari {1}",
   "dataTrends.dayAverage": "· rata-rata {0} hari {1}",
   "trendsRange.dailyInterest": "Minat harian",
+  "trendsRange.interestNoteDaily": "Dalam {0} hari terakhir, hari dengan minat tertinggi di antara semua istilah yang dibandingkan bernilai 100; sisanya diskalakan terhadapnya.",
+  "trendsRange.topicInterestDaily": "Minat relatif topik di Google Trends: 100 adalah hari puncaknya sendiri dalam {0} hari terakhir. Ini bukan jumlah penelusuran, dan topik yang berbeda tidak bisa dibandingkan langsung.",
   "trendsRange.comparedWith30Days": "vs. 30 hari sebelumnya ({0} – {1})",
   "trendsRange.comparedWith90Days": "vs. 90 hari sebelumnya ({0} – {1})",
   "trendsRange.comparedWith12Months": "vs. 12 bulan sebelumnya ({0} – {1})",
