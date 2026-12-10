@@ -64,10 +64,12 @@ git clone https://github.com/nocobase/nocoreach.git
 cd nocoreach
 pnpm install
 pnpm nocobase config init
-pnpm dev
+APP_SAMPLE_DATA=true pnpm dev
 ```
 
-Open the address printed in the terminal, sign in with the initial administrator from `config.yml`, create a project and connect data under Settings › Data sources. For production deployment, see [Build and deploy](docs/APP-TEMPLATE.md). SQLite is the default; see [Multi-database deployment](docs/DATABASE-DEPLOYMENT.md) for PostgreSQL and MySQL preparation, configuration and verification.
+`APP_SAMPLE_DATA=true` loads the demo data on the first start: two fictional products, ACME and ACME CRM, with their traffic, keywords, community, tasks and team accounts. The data is in the application's default language when it is Simplified Chinese or English, and in English otherwise. It is added once, and the first start takes a few minutes longer; leave the variable out, on a new database, when you start for real.
+
+Open the address printed in the terminal and sign in with the initial administrator from `config.yml`. To use your own site, create a project and connect data under Settings › Data sources. For production deployment, see [Build and deploy](docs/APP-TEMPLATE.md). SQLite is the default; see [Multi-database deployment](docs/DATABASE-DEPLOYMENT.md) for PostgreSQL and MySQL preparation, configuration and verification.
 
 ## License
 

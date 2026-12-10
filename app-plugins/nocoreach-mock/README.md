@@ -72,8 +72,6 @@ Scenarios: normal, newdata, empty, pagination, rate-limit, login-expired, timeou
 
 Run pnpm typecheck, pnpm build and pnpm pack in this directory, inspect every export target and verify host registration. Both client and server exports must exist and work in the consuming host; server compilation or tarball creation alone does not establish a releasable full plugin. Packaging does not publish to npm, and the source PR #7 beneath this change is unmerged. Test commands and manual checks are documented in the source application's docs/MOCK-DATA.md; their presence is not a claim of passing results.
 
-## NocoReach 自动演示数据
+## NocoReach 演示数据
 
-NocoReach 宿主在模拟隔离检查通过后，默认接通演示项目的所有已支持数据源（包括 GitHub Traffic、Discussions、代码仓库和已确认资源的 Google 接入），并创建带历史指标、各接入点数据、36 条任务、108 条讨论评论、18 份示例交付物和 6 篇知识资料的 NocoBloom 演示项目。宿主负责业务数据初始化；单独注册本插件到其他应用不会自动创建 NocoReach 业务表。已有模拟部署升级后自动补建，重复启动保留用户修改。
-
-演示项目默认使用分页场景，以便浏览较丰富的列表和对应详情。需要空白测试库时设置宿主选项 `nocoreachMock.initializeData: false` 或 `NOCOREACH_MOCK_INITIALIZE_DATA=false`。该选项不会清空已生成的数据。详细覆盖和续建规则见 [模拟数据部署说明](../../docs/MOCK-DATA.md#自动初始化演示项目)。
+本插件不创建业务数据，NocoReach 宿主在模拟部署启动时也不再自动创建演示项目。需要演示数据时，在新数据库首次启动时设置 `APP_SAMPLE_DATA=true`，载入宿主的示例数据，见[模拟数据部署说明](../../docs/MOCK-DATA.md#演示数据)。

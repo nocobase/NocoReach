@@ -39,7 +39,7 @@ Bilibili、小红书仍在采集器协议边界接收模拟响应，YouTube 仍�
 
 ## 从空项目验证新站点
 
-关闭自动演示初始化（`nocoreachMock.initializeData: false`），正常新建项目并填写站点地址，再创建或选择模拟 Profile。以 `supabase.com` 为例，不需要把该域名加入代码白名单。
+在模拟部署中正常新建项目并填写站点地址，再创建或选择模拟 Profile。以 `supabase.com` 为例，不需要把该域名加入代码白名单。
 
 网站响应由当前项目的主域名生成，支持对应的 `www`、`docs`、`blog` 子域名、首页、robots、sitemap 和已生成的页面详情；Google 模拟授权后的 GA4 资源名称、Search Console 站点和报表页面与项目对应。GitHub 已支持的只读接口按请求中的合法 `owner/repo` 返回合成仓库数据，可正常预览、连接和同步。这些响应仍经过原有采集器解析和保存，不直接填充最终业务记录。
 
@@ -66,7 +66,7 @@ Bilibili、小红书仍在采集器协议边界接收模拟响应，YouTube 仍�
 | Slack、Discord                             | 当前项目命名的工作区/服务器/频道、消息和已发现的论坛线程；选用返回的 ID 而非复制别的项目 ID                                                            |
 | Bilibili、小红书、YouTube                  | 项目相关的搜索结果和指标；Bilibili 合法 BV 号详情，YouTube 合法视频 ID 和字幕；小红书保持原采集器提供的字段范围                                        |
 
-需要完整演示时，可继续使用自动演示初始化；需要证明新项目可用时应关闭初始化，逐项配置后触发采集。示例新项目 `Supabase` / `supabase.com` 可配 `supabase/supabase`、`@supabase/supabase-js`、PyPI `supabase`、Docker `supabase/postgres`、论坛 `https://forum.supabase.com`，搜索词填项目名称。所有信息均为合成测试数据，不能当成上述真实资源的实际情况。
+需要完整演示时，在新数据库首次启动时设置 `APP_SAMPLE_DATA=true` 载入示例数据；需要证明新项目可用时，逐项配置后触发采集。示例新项目 `Supabase` / `supabase.com` 可配 `supabase/supabase`、`@supabase/supabase-js`、PyPI `supabase`、Docker `supabase/postgres`、论坛 `https://forum.supabase.com`，搜索词填项目名称。所有信息均为合成测试数据，不能当成上述真实资源的实际情况。
 
 假 token 仍须满足原表单格式校验，使用[测试凭据示例](MOCK-DATA.md#4-从真实数据接入页面连接)，不要提交真实凭据。选择 Profile **不代替**连接确认、资源选择和手动同步，也不悄悄写入最终报表。
 
@@ -78,7 +78,7 @@ Docker 首次只有累计值属于原产品语义，不应伪造历史。验证�
 
 通过永久模拟数据标记检查后，升级会为旧版已启用的模拟项目创建 Profile，并迁移原来的场景、种子和固定时间，显式选择到各接入组。旧版暂停的项目仍保持暂停，即使它以前在全局模拟开关后保存过真实代理选择，也不会切回真实请求。已有真实代理和加密凭据保留。迁移不会为了交互界面的 50 个 Profile 上限而丢弃项目。
 
-自动演示初始化会先显式创建并选择自己的模拟 Profile，再运行原来的连接与同步流程。已完成的初始化阶段和用户修改保持不变。`nocoreachMock.initializeData: false` 仍可用于空白测试环境，但不会删除已经生成的数据。**选择网络 Profile 不会自动创建演示业务记录**；演示初始化仍是宿主应用的独立功能。
+**选择网络 Profile 不会自动创建演示业务记录**；演示数据来自应用的示例数据（首次启动时设置 `APP_SAMPLE_DATA=true`），与模拟开关无关。
 
 旧地址 `/mock-integrations` 重定向到 `/proxy-profiles`，应用内重复的模拟设置菜单已移除。`nrMock/status` 按原权限保留只读兼容状态，**不负责按接入路由请求**。这个项目级兼容视图仍使用既定接入顺序中的第一个已选择的模拟 Profile；跨来源总览和综合分析仍使用项目级时间。需要在同一日期比较多个来源时，应为这些 Profile 使用相同种子和固定时间；场景可以不同。
 

@@ -1,10 +1,21 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { sampleDataToken } from '@nocobase/app-server/sample-data';
 
 import {
+  registerNocoReachSampleData,
   sampleClock,
   sampleLanguage,
 } from '../../server/nocoreach/demo-data/sample-data';
+import type { DemoHost } from '../../server/nocoreach/demo-data/host';
+
+const generate = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../../server/nocoreach/demo-data/samples', () => ({
+  generateNocoReachSamples: generate,
+}));
+vi.mock('@nocobase/app-plugin-demo-mode/server', () => ({
+  isDemoMode: () => false,
+}));
 
 describe('the sample data clock', () => {
   const now = new Date('2026-11-02T12:00:00.000Z');
@@ -47,5 +58,44 @@ describe('the sample data language', () => {
     [undefined, 'en-US'],
   ])('uses %s as %s', (locale, language) => {
     expect(sampleLanguage(locale)).toBe(language);
+  });
+});
+
+describe('the sample data run', () => {
+  it('leaves a database that already holds the demo projects as it is', async () => {
+    let run: (() => Promise<void>) | undefined;
+    const app = {
+      container: {
+        has: (token: unknown) => token === sampleDataToken,
+        resolve: (token: unknown) => {
+          if (token !== sampleDataToken)
+            throw new Error('Nothing else is read before the check.');
+          return {
+            register: (registration: { run: () => Promise<void> }) => {
+              run = registration.run;
+            },
+          };
+        },
+      },
+    };
+    const host = {
+      db: {
+        getRepository: () => ({
+          find: async () => [
+            {
+              get: () => ({
+                id: 1,
+                name: 'Acme',
+                domains: ['acme.example'],
+                demo: { dataset: 'nocoreach', language: 'en-US' },
+              }),
+            },
+          ],
+        }),
+      },
+    } as unknown as DemoHost;
+    registerNocoReachSampleData(app as never, () => host);
+    await run!();
+    expect(generate).not.toHaveBeenCalled();
   });
 });

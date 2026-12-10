@@ -12,6 +12,7 @@ import { sampleDataToken } from '@nocobase/app-server/sample-data';
 
 import { DEMO_LANGUAGES, demoTimeZone } from './content.js';
 import type { DemoHost } from './host.js';
+import { demoProjectsOf } from './index.js';
 import { generateNocoReachSamples } from './samples.js';
 
 /** The UTC offset of `timeZone` at `date`, in minutes. */
@@ -151,8 +152,11 @@ export function registerNocoReachSampleData(
   app.container.resolve(sampleDataToken).register({
     name: 'nocoreach/demo',
     packageName: 'nocoreach',
-    run: async () =>
-      generateNocoReachSamples(
+    run: async () => {
+      // Demo projects already in the database (an earlier sample or import) are the sample; a second set would only
+      // duplicate the team's accounts, which Users refuses.
+      if ((await demoProjectsOf(host())).length) return;
+      await generateNocoReachSamples(
         host(),
         sampleContext(
           app,
@@ -160,6 +164,7 @@ export function registerNocoReachSampleData(
           sampleLanguage(app.config.get('i18n.defaultLocale')),
           new Date(),
         ),
-      ),
+      );
+    },
   });
 }

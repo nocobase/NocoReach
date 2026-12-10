@@ -42,7 +42,6 @@ const test = createAppTest({
     nocoreachMock: {
       enabled: true,
       environment: 'test',
-      initializeData: false,
     },
     agents: { server: { enabled: false } },
     nocoreach: { publicDns: '' },
