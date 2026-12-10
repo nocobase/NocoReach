@@ -27,7 +27,6 @@ test('timezone saves validate before writes, isolate tasks, roll back, and survi
       nocoreachMock: {
         enabled: true,
         environment: 'test',
-        initializeData: false,
       },
     },
   });

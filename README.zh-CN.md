@@ -64,10 +64,12 @@ git clone https://github.com/nocobase/nocoreach.git
 cd nocoreach
 pnpm install
 pnpm nocobase config init
-pnpm dev
+APP_SAMPLE_DATA=true pnpm dev
 ```
 
-打开终端中显示的地址，用 `config.yml` 中的初始管理员登录，新建项目后在“设置 › 数据接入”中接入数据。生产部署请参考[构建与部署](docs/APP-TEMPLATE.md)；默认使用 SQLite，PostgreSQL 和 MySQL 的准备、配置与验证步骤见[多数据库部署](docs/DATABASE-DEPLOYMENT.zh-CN.md)。
+`APP_SAMPLE_DATA=true` 会在首次启动时载入演示数据：两个虚构产品 ACME 和 ACME CRM，包含流量、关键词、社区、任务和团队账号。应用默认语言是简体中文或英文时，演示数据使用该语言，其他语言下使用英文。演示数据只载入一次，首次启动会多花几分钟；正式使用时，请在新数据库上去掉这个变量启动。
+
+打开终端中显示的地址，用 `config.yml` 中的初始管理员登录。要接入自己的网站，新建项目后在“设置 › 数据接入”中接入数据。生产部署请参考[构建与部署](docs/APP-TEMPLATE.md)；默认使用 SQLite，PostgreSQL 和 MySQL 的准备、配置与验证步骤见[多数据库部署](docs/DATABASE-DEPLOYMENT.zh-CN.md)。
 
 ## 许可证
 

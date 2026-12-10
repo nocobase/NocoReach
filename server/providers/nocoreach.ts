@@ -58,8 +58,6 @@ import { LegacyUsers } from '../nocoreach/legacy/users.js';
 import { LegacyVariables } from '../nocoreach/legacy/variables.js';
 import { Connections } from '../nocoreach/plugin.js';
 import { mockEngineToken } from '../../app-plugins/nocoreach-mock/server/index.js';
-import { initializeMockDemo } from '../nocoreach/mock-demo.js';
-import type { NocoReachMockConfig } from '../config/nocoreach-mock.js';
 import { roleOf, setCallbackPath } from '../nocoreach/policy.js';
 import { administratorAction, applicationAction, taskCommandActions } from '../access/catalog.js';
 import { ReachAccess } from '../access/service.js';
@@ -416,8 +414,6 @@ export default class NocoReachProvider extends ServiceProvider<Application> {
       // Outside Demo Mode there is no policy to consult, which the plugin's adapter refuses; sample projects still get simulated answers.
       if (!configuration.enabled) demoData.models.setAdapter((request) => demoData.models.simulate(request));
     }
-    if (this.app.config.get<NocoReachMockConfig>('nocoreachMock')?.initializeData !== false)
-      await initializeMockDemo(runtime.plugin);
     const agents = this.app.container.resolve(agentsToken);
     const inConnection = <T>(conn: Parameters<LegacyDatabase['withConnection']>[0], fn: () => Promise<T>) => runtime.legacy.db.withConnection(conn, fn);
     agents.people.provide({

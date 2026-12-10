@@ -24,7 +24,6 @@ const test = createAppTest({
     nocoreachMock: {
       enabled: true,
       environment: 'test',
-      initializeData: false,
     },
   },
 });

@@ -64,10 +64,12 @@ git clone https://github.com/nocobase/nocoreach.git
 cd nocoreach
 pnpm install
 pnpm nocobase config init
-pnpm dev
+APP_SAMPLE_DATA=true pnpm dev
 ```
 
-ターミナルに表示されたアドレスを開き、`config.yml` の初期管理者アカウントでサインインします。プロジェクトを作成したら、「設定 › データソース」でデータを接続します。本番環境へのデプロイは[ビルドとデプロイ](docs/APP-TEMPLATE.md)を参照してください。デフォルトのデータベースは SQLite です。PostgreSQL と MySQL の準備、設定、検証は[マルチデータベースのデプロイ](docs/DATABASE-DEPLOYMENT.md)を参照してください。
+`APP_SAMPLE_DATA=true` を付けると、初回起動時にデモデータが読み込まれます。架空の製品 ACME と ACME CRM の 2 つで、トラフィック、キーワード、コミュニティ、タスク、チームのアカウントを含みます。アプリの既定言語が簡体字中国語または英語ならその言語で、それ以外は英語で作成されます。読み込みは一度だけで、初回起動が数分長くかかります。本番で使うときは、新しいデータベースでこの変数を付けずに起動してください。
+
+ターミナルに表示されたアドレスを開き、`config.yml` の初期管理者アカウントでサインインします。自分のサイトを使うには、プロジェクトを作成し、「設定 › データソース」でデータを接続します。本番環境へのデプロイは[ビルドとデプロイ](docs/APP-TEMPLATE.md)を参照してください。デフォルトのデータベースは SQLite です。PostgreSQL と MySQL の準備、設定、検証は[マルチデータベースのデプロイ](docs/DATABASE-DEPLOYMENT.md)を参照してください。
 
 ## ライセンス
 

@@ -1,4 +1,3 @@
-import type { DemoStory } from '../demo-content.js';
 import type { DemoContent, DemoPerson } from './content.js';
 import type { L } from './world/script/types.js';
 import { ACME_CASES } from './acme-cases.js';
@@ -6,6 +5,22 @@ import { CRM_CASES } from './crm-cases.js';
 import { ACME_NOTES, CRM_NOTES } from './supporting-cases.js';
 import { localCase, type LocalCase } from './case-study.js';
 import { FIRST_DRAFTS } from './case-revisions.js';
+
+/** One task a demo project's team worked on, localized, as `localizeStories` returns it. */
+export type DemoStory = {
+  key: string;
+  title: string;
+  kind: 'content' | 'research';
+  state: 'todo' | 'doing' | 'review' | 'done';
+  path: string;
+  brief: string;
+  comments: string[];
+  draft?: string;
+  rejected?: boolean;
+  cancelled?: boolean;
+  archived?: boolean;
+  outcome?: 'up' | 'down' | 'flat' | 'insufficient' | 'waiting';
+};
 
 export interface EditorialStory {
   key: string;
