@@ -7,6 +7,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import applicationRoutes from '../../client/routes.ts';
+import { CONTENT_WORKSHOP } from '../../client/lib/features.ts';
 import { REACH_PAGES } from '../../shared/access-pages.js';
 
 describe('app client routes', () => {
@@ -87,7 +88,12 @@ describe('app client routes', () => {
     // in the browser and NocoReach's policy on every action — so each one opts out as well and no page checks a stored
     // grant. A page that does check one is a grant to migrate and to give out: list it here.
     expect(pages.slice(2)).not.toHaveLength(0);
-    for (const name of REACH_PAGES.filter((name) => name !== 'demo-data'))
+    // Content workshop keeps its page identity, so existing permission sets still name it, while it is hidden.
+    const hidden = [
+      'demo-data',
+      ...(CONTENT_WORKSHOP ? [] : ['content-workshop']),
+    ];
+    for (const name of REACH_PAGES.filter((name) => !hidden.includes(name)))
       expect(pages).toContainEqual({ name, authorizedAs: name });
     expect(
       pages.filter(

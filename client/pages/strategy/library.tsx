@@ -36,6 +36,7 @@ import {CATEGORY} from './growth-category';
 import {GROWTH_CATEGORIES,categoryOf,growthOf,isGrowthCategory,newPageOf,type GrowthCategory} from '../../../shared/growth.js';
 import {Segmented} from '#components/reach/segmented';
 import {isHot} from '../../../shared/workshop-recommend.js';
+import {CONTENT_WORKSHOP} from '#lib/features';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '#components/ui/select';
 import {SortableHeader} from '#components/seo/sortable-header';
 // The same three groups as 洞察's 今天的变化 (2026-10-08 user request): 待处理, 观察中, 已处理.
@@ -118,7 +119,7 @@ function Library({project,projectError}:{project?:Project;projectError:string}){
  // Adapt into short posts (v4): a live Trending now opportunity opens Content workshop's step 2 over this page.
  const repurpose=(r:Item)=>{const p=new URLSearchParams(params);p.set('opportunity',r.card.id);void navigate({pathname:'repurpose',search:`?${p}`});};
  const hot=(r:Item)=>Boolean(state)&&isHot(r,state!,taskId=>standingOf(byId.get(String(taskId))));
- const detail=(r:Item)=><Detail key={r.card.id} row={r} project={project} tasks={byId} workshop={workshopTasks(r.card.id)} busy={busy} onGive={()=>void give(r)} onIgnore={()=>void decide(r,'ignored')} onRestore={()=>void decide(r,'pending')} onOpen={()=>navigate(`/actions/${r.taskId}`)} onRepurpose={hot(r)?()=>repurpose(r):undefined}/>;
+ const detail=(r:Item)=><Detail key={r.card.id} row={r} project={project} tasks={byId} workshop={workshopTasks(r.card.id)} busy={busy} onGive={()=>void give(r)} onIgnore={()=>void decide(r,'ignored')} onRestore={()=>void decide(r,'pending')} onOpen={()=>navigate(`/actions/${r.taskId}`)} onRepurpose={CONTENT_WORKSHOP&&hot(r)?()=>repurpose(r):undefined}/>;
  const feedback=<>{(error||projectError)&&<p role="alert" className="nr-error">{error||projectError}</p>}<HandOffNotice result={notice}/></>;
  return <PageContainer className="nr-page"><PageHeader title={$t('strategy.opportunitiesTitle',undefined)} description={$t('strategy.growthOpportunitiesDescription')}/>
   {/* An open drawer covers the page, so what an action in it did or why it failed is said in the drawer instead. */}

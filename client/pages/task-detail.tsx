@@ -86,6 +86,7 @@ import './reach-workspace.css';
 import './task-execution.css';
 import './task-detail.css';
 import {confirmAction} from '#components/reach/confirm';
+import {CONTENT_WORKSHOP} from '#lib/features';
 import {useMe} from './me';
 import {parseReplies,ReplyDrafts,REPLY_PLAYBOOK} from './reply-drafts';
 // Community reply drafts: the drafts as cards with Copy reply (reply-drafts.tsx); other documents as text.
@@ -808,7 +809,7 @@ function DoneCard({data,update,busy}:{data:Data;update:Update;busy:boolean}){
  if(r?.state==='simulated')return <StageCard label={done} title={$t('taskDetail.simulatedRelease')} sub={$t('taskDetail.simulatedReleaseDescription')}><Field label={$t('taskDetail.releaseNotes')}><p className={cn(text.body,'whitespace-pre-wrap')}>{r.note}</p></Field></StageCard>;
  // A live blog article can be adapted for other platforms (Content workshop): its address and title open step 2. The
  // server decides which pages are blog articles (service.ts adaptPage).
- const a=data.adaptPage,adapt=r?.state==='live'&&a?<Button variant="outline" onClick={()=>void navigate(`repurpose?${new URLSearchParams({url:a.url,title:a.title})}`)}><Shapes/>{$t('workshop.adaptThis')}</Button>:null;
+ const a=data.adaptPage,adapt=CONTENT_WORKSHOP&&r?.state==='live'&&a?<Button variant="outline" onClick={()=>void navigate(`repurpose?${new URLSearchParams({url:a.url,title:a.title})}`)}><Shapes/>{$t('workshop.adaptThis')}</Button>:null;
  if(r?.state==='live')return <StageCard label={done} title={$t('taskDetail.live')} sub={$t('taskDetail.liveSince',{0:when(r.liveAt),1:liveBy(w)})}
   actions={r.pr&&r.mergedAt&&canRevert&&(!w.revert||w.revert.state==='failed')?<><Button variant="outline" disabled={busy} onClick={async()=>{if(await confirmAction({title:() => ($t('taskDetail.undoChangeConfirm')),description:() => ($t('taskDetail.undoChangeDescription')),action:'taskDetail.revertChange'}))void update('revertRelease');}}><Undo2/>{$t('taskDetail.revertCurrentChange')}</Button>{adapt}</>:adapt||undefined}>
   {w.revert&&<p className={w.revert.state==='failed'?'text-sm text-destructive':text.body} role={w.revert.state==='failed'?'alert':undefined} data-revert={w.revert.state}>{w.revert.state==='opening'?$t('taskDetail.undoPreparing'):w.revert.state==='opened'?$t('taskDetail.undoPrepared'):$t('taskDetail.undoFailed',{0:w.revert.error||$t('errors.unknownReason')})}</p>}

@@ -1,4 +1,5 @@
 import { formatCompactIn, formatDate, joinList, joinSentences, withDetail } from '#lib/format';
+import { CONTENT_WORKSHOP, WORKSHOP_SKILLS } from '#lib/features';
 import { type Message, useMessageState, getCurrentLocale, $t, $tj, $legacyText } from "#i18n";
 import {useEffect,useMemo,useState,type ReactElement} from 'react';
 import {Link,useSearchParams} from 'react-router';
@@ -51,7 +52,7 @@ export default function SkillsPage(){
  const close=()=>{setOpen(null);if(params.has('skill')){const p=new URLSearchParams(params);p.delete('skill');setParams(p,{replace:true});}};
  // Which 做法 steps name each Skill, from this project's playbooks.
  useEffect(()=>{if(!project)return;void playbookRequest<PlaybookList>('list',project.id).then(setRawPlaybooks).catch(()=>undefined);},[project?.id]);
- const visible=useMemo(()=>(list?.skills||[]).filter(s=>(!filter||(filter==='analysis'?Boolean(s.analysis):(filter==='on')===s.enabled))&&(!q.trim()||`${s.name} ${skillSummary(s)} ${s.description}`.toLowerCase().includes(q.trim().toLowerCase()))),[list,q,filter]);
+ const visible=useMemo(()=>(list?.skills||[]).filter(s=>(CONTENT_WORKSHOP||!(s.builtIn&&WORKSHOP_SKILLS.includes(s.name)))&&(!filter||(filter==='analysis'?Boolean(s.analysis):(filter==='on')===s.enabled))&&(!q.trim()||`${s.name} ${skillSummary(s)} ${s.description}`.toLowerCase().includes(q.trim().toLowerCase()))),[list,q,filter]);
  // Success is a toast, which shows above an open drawer; a failure is said where the switch was used (`fail`).
  async function toggle(s:Skill,enabled:boolean,fail:(m:Message)=>void=setError){if(!project||!canEnable)return;fail('');setList(l=>l&&{...l,skills:l.skills.map(x=>x.id===s.id?{...x,enabled}:x)});
   try{await skillRequest('setEnabled',project.id,{skillId:s.id,enabled});toast.success(() => (enabled?$t('skills.enabledProject',{0:s.name}):$t('skills.turnedOffProject',{0:s.name})));}catch(e){fail(() => (e instanceof Error?$legacyText(e.message):$t('common.notChangedTryAgain')));load();}}

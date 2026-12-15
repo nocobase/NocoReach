@@ -19,6 +19,7 @@ import {useProject} from './reach-data';
 import {skillRequest,skillFor,type Skill,type SkillList} from './skill-model';
 import {playbookRequest,localizePlaybookList,getCategories,startableCategories,categoryName,getStepKinds,type Category,type Playbook,type PlaybookList,type Step,type StepKind} from './playbook-model';
 import {confirmAction} from '#components/reach/confirm';
+import {CONTENT_WORKSHOP,WORKSHOP_CATEGORY} from '#lib/features';
 import {InfoTip,WithInfo} from '#components/reach/info-tip';
 import {PlaybookSteps,StepIcon} from './playbook-steps';
 type Draft=Pick<Playbook,'name'|'category'|'description'|'steps'|'next'>&{id?:string};
@@ -50,7 +51,7 @@ export default function PlaybooksPage(){
   {/* Playbooks as cards by category across the full width; one opens in a drawer to read or edit (UI review: no
       persistent side panel). A link to ?id= opens that playbook's drawer. */}
   {!list?<ListSkeleton rows={6} label={$t('playbooks.loadingPlaybooks')}/>:<div className="flex flex-col gap-5">
-   {getCategories().map(([c,label])=>{const items=list.playbooks.filter(p=>p.category===c);return items.length?<section key={c} className="flex flex-col gap-2" aria-label={label}>
+   {getCategories().filter(([c])=>CONTENT_WORKSHOP||c!==WORKSHOP_CATEGORY).map(([c,label])=>{const items=list.playbooks.filter(p=>p.category===c);return items.length?<section key={c} className="flex flex-col gap-2" aria-label={label}>
     <h2 className="text-sm font-medium text-muted-foreground">{label}</h2>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{items.map(p=><button key={p.id} type="button" aria-current={selected?.id===p.id} onClick={()=>void pick(p.id)} className="flex flex-col gap-1 rounded-lg border bg-card p-3 text-left text-card-foreground transition-colors hover:border-ring aria-[current=true]:border-primary">
      <span className="text-sm font-medium">{p.name}</span>{p.description&&<span className="line-clamp-2 text-xs text-muted-foreground">{p.description}</span>}<span className="mt-auto pt-1 text-xs text-muted-foreground">{source(p)} · {$t('playbooks.stepCount',{0:p.steps.length})}</span></button>)}</div>
