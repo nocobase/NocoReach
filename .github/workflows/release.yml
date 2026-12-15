@@ -155,7 +155,13 @@ jobs:
             args+=(--prerelease --latest=false)
           fi
           gh release create "$RELEASE_TAG" "${args[@]}"
-          echo "Created $RELEASE_TAG; see the image and deploy jobs for internal image publication and Solutions deployments." >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "Created $RELEASE_TAG; see the image and deploy jobs for internal image publication and Solutions deployments."
+            echo
+            echo 'Publish its public Docker image (Docker Hub and the mainland China copy) from nocobase/nocobase:'
+            echo
+            echo "    gh workflow run v3-solution-image.yml -R nocobase/nocobase -f solution=NocoReach -f tag=$RELEASE_TAG"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   image:
     needs: release

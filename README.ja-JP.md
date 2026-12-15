@@ -57,7 +57,21 @@ NocoReach は AI グロース運用プラットフォームです。検索や AI
 
 まず見てみたい場合は、[オンラインで試す](https://solutions.nocobase.com/reach/)ことができます。デモアカウントで自動的にサインインし、データはすべて架空です。
 
-自分のパソコンで動かすには、Node.js 24 と pnpm が必要です。
+**Docker で。** Docker をインストールした Linux、macOS、Windows（WSL）でコマンドを 1 つ実行すると、NocoReach が PostgreSQL とともに動き、ファイルはすべて `~/.nocoreach` に置かれます。
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/nocobase/NocoReach/main/scripts/get-nocoreach/install.sh | sh
+```
+
+デモデータで試すには、架空の製品 ACME と ACME CRM の 2 つを、トラフィック、キーワード、コミュニティ、タスク、チームとともに読み込みます。
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/nocobase/NocoReach/main/scripts/get-nocoreach/install.sh | sh -s -- --sample-data
+```
+
+インストーラーは英語と簡体字中国語にのみ対応しているため、NocoReach は英語で起動します。言語はアカウントメニューで切り替えられます。同じコマンドをもう一度実行すると最新版にアップグレードされ、その前にデータが自動でバックアップされます。そのほかのオプションは `--help` で確認できます。
+
+**ソースコードから。** Node.js 24 と pnpm が必要です。
 
 ```bash
 git clone https://github.com/nocobase/nocoreach.git
@@ -67,7 +81,7 @@ pnpm nocobase config init
 pnpm dev
 ```
 
-ターミナルに表示されたアドレスを開き、`config.yml` の初期管理者アカウントでサインインします。プロジェクトを作成したら、「設定 › データソース」でデータを接続します。本番環境へのデプロイは[ビルドとデプロイ](docs/APP-TEMPLATE.md)を参照してください。デフォルトのデータベースは SQLite です。PostgreSQL と MySQL の準備、設定、検証は[マルチデータベースのデプロイ](docs/DATABASE-DEPLOYMENT.md)を参照してください。
+Docker でインストールした場合は、インストールの最後に表示されたアドレスを開き、表示されたアカウントとパスワードでサインインします。ソースコードから動かした場合は、ターミナルに表示されたアドレスを開き、`config.yml` の初期管理者アカウントでサインインします。プロジェクトを作成したら、「設定 › データソース」でデータを接続します。本番環境へのデプロイは[ビルドとデプロイ](docs/APP-TEMPLATE.md)を参照してください。デフォルトのデータベースは SQLite です。PostgreSQL と MySQL の準備、設定、検証は[マルチデータベースのデプロイ](docs/DATABASE-DEPLOYMENT.md)を参照してください。
 
 ## ライセンス
 

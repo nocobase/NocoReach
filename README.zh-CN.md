@@ -57,7 +57,21 @@ NocoReach 是 AI 增长运营平台，接入网站、搜索、AI 搜索、社区
 
 只想先看看：[在线体验](https://solutions-cn.nocobase.com/reach/)已用演示账号自动登录，数据都是虚构的。
 
-在自己的电脑上运行，需要 Node.js 24 和 pnpm：
+**用 Docker。** 在装有 Docker 的 Linux、macOS 或 Windows（WSL）上运行一条命令，即可用 PostgreSQL 运行 NocoReach，所有文件都放在 `~/.nocoreach`：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/nocobase/NocoReach/main/scripts/get-nocoreach/install.sh | sh -s -- --lang zh-CN
+```
+
+想先用演示数据看看，可以载入两个虚构产品 ACME 和 ACME CRM，包含流量、关键词、社区、任务和团队：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/nocobase/NocoReach/main/scripts/get-nocoreach/install.sh | sh -s -- --lang zh-CN --sample-data
+```
+
+`--lang zh-CN` 让安装过程和 NocoReach 默认使用简体中文。在中国大陆下载镜像较慢时，加上 `--mirror registry.cn-shanghai.aliyuncs.com`，从国内的镜像仓库拉取镜像。再运行一次同一条命令就会升级到最新版本，升级前会自动备份数据；`--help` 可以查看其他选项。
+
+**从源代码运行。** 需要 Node.js 24 和 pnpm：
 
 ```bash
 git clone https://github.com/nocobase/nocoreach.git
@@ -67,7 +81,7 @@ pnpm nocobase config init
 pnpm dev
 ```
 
-打开终端中显示的地址，用 `config.yml` 中的初始管理员登录，新建项目后在“设置 › 数据接入”中接入数据。生产部署请参考[构建与部署](docs/APP-TEMPLATE.md)；默认使用 SQLite，PostgreSQL 和 MySQL 的准备、配置与验证步骤见[多数据库部署](docs/DATABASE-DEPLOYMENT.zh-CN.md)。
+用 Docker 安装的，打开安装结束时显示的地址，用当时显示的账号和密码登录。从源代码运行的，打开终端中显示的地址，用 `config.yml` 中的初始管理员登录。然后新建项目，在“设置 › 数据接入”中接入数据。生产部署请参考[构建与部署](docs/APP-TEMPLATE.md)；默认使用 SQLite，PostgreSQL 和 MySQL 的准备、配置与验证步骤见[多数据库部署](docs/DATABASE-DEPLOYMENT.zh-CN.md)。
 
 ## 许可证
 

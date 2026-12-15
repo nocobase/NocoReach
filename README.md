@@ -57,7 +57,21 @@ More pages:
 
 Just want a look? [Try it online](https://solutions.nocobase.com/reach/): you're signed in to a demo account, and all the data is made up.
 
-To run it on your own computer, you need Node.js 24 and pnpm:
+**With Docker.** One command, on Linux, macOS or Windows (in WSL) with Docker installed. It runs NocoReach with PostgreSQL and keeps everything in `~/.nocoreach`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/nocobase/NocoReach/main/scripts/get-nocoreach/install.sh | sh
+```
+
+To try it out with the demo data, two fictional products, ACME and ACME CRM, with their traffic, keywords, community, tasks and team:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/nocobase/NocoReach/main/scripts/get-nocoreach/install.sh | sh -s -- --sample-data
+```
+
+Other options also go after `sh -s --`, such as `--lang zh-CN`, which makes Simplified Chinese the default language. Running the same command again moves to the latest release, backing up the data first; `--help` lists the other options.
+
+**From the source code.** You need Node.js 24 and pnpm:
 
 ```bash
 git clone https://github.com/nocobase/nocoreach.git
@@ -67,7 +81,7 @@ pnpm nocobase config init
 pnpm dev
 ```
 
-Open the address printed in the terminal, sign in with the initial administrator from `config.yml`, create a project and connect data under Settings › Data sources. For production deployment, see [Build and deploy](docs/APP-TEMPLATE.md). SQLite is the default; see [Multi-database deployment](docs/DATABASE-DEPLOYMENT.md) for PostgreSQL and MySQL preparation, configuration and verification.
+With Docker, open the address the installer prints when it finishes and sign in with the account and password it shows. From the source code, open the address printed in the terminal and sign in with the initial administrator from `config.yml`. Then create a project and connect data under Settings › Data sources. For production deployment, see [Build and deploy](docs/APP-TEMPLATE.md). SQLite is the default; see [Multi-database deployment](docs/DATABASE-DEPLOYMENT.md) for PostgreSQL and MySQL preparation, configuration and verification.
 
 ## License
 
