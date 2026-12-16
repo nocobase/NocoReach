@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest';
-import { deploy } from '../../scripts/ci/deploy-webhook.mjs';
+import {
+  deploy,
+  describeError,
+  describeResponse,
+} from '../../scripts/ci/deploy-webhook.mjs';
 
 const env = {
   NOCOREACH_DEPLOY_URL: 'https://deploy.example.test/_deploy/nocoreach',
@@ -77,4 +81,82 @@ it('rejects non-HTTPS endpoints before sending credentials', async () => {
     }),
   ).rejects.toThrow();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it('says why the server refused the deployment, after trying three times', async () => {
+  vi.useFakeTimers();
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const fetch = vi.fn(async () =>
+    Response.json(
+      { error: 'task release-1-1 awaits manual recovery' },
+      { status: 409 },
+    ),
+  );
+  vi.stubGlobal('fetch', fetch);
+  const result = deploy(env).catch((error) => error);
+  await vi.runAllTimersAsync();
+  const error = await result;
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(error.message).toBe(
+    'Deployment request failed (HTTP 409: task release-1-1 awaits manual recovery); inspect task release-12345678-1 before retrying',
+  );
+  expect(log.mock.calls.map(([line]) => line)).toEqual([
+    'Deployment POST attempt 1 of 3 failed: HTTP 409: task release-1-1 awaits manual recovery',
+    'Deployment POST attempt 2 of 3 failed: HTTP 409: task release-1-1 awaits manual recovery',
+    'Deployment POST attempt 3 of 3 failed: HTTP 409: task release-1-1 awaits manual recovery',
+  ]);
+  log.mockRestore();
+});
+
+it('names a network failure and its cause', async () => {
+  vi.useFakeTimers();
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw new TypeError('fetch failed', {
+        cause: Object.assign(new Error('read ECONNRESET'), {
+          code: 'ECONNRESET',
+        }),
+      });
+    }),
+  );
+  const result = deploy(env).catch((error) => error);
+  await vi.runAllTimersAsync();
+  expect((await result).message).toContain('(fetch failed: ECONNRESET)');
+  log.mockRestore();
+});
+
+it('keeps what the server says to one short line of text', () => {
+  const line = describeResponse(
+    502,
+    `<html><body><h1>502 Bad Gateway</h1>\n::error::injected\n${'x'.repeat(500)}</body></html>`,
+  );
+  expect(line).toMatch(/^HTTP 502: 502 Bad Gateway ::error::injected x+$/u);
+  expect(line).not.toMatch(/[\r\n]/u);
+  expect(line.length).toBeLessThanOrEqual('HTTP 502: '.length + 300);
+  expect(describeResponse(401, '')).toBe('HTTP 401');
+  expect(
+    describeResponse(400, '{"error":{"message":"bad\\u0007 digest"}}'),
+  ).toBe('HTTP 400: bad digest');
+  expect(describeError(new DOMException('aborted', 'TimeoutError'))).toBe(
+    'no answer within 15 seconds',
+  );
+});
+
+it('gives the reason a deployment stopped when the server reports one', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      Response.json({
+        ...job,
+        status: 'manual_recovery',
+        stage: 'verifying',
+        error: 'health check did not pass within 360 seconds',
+      }),
+    ),
+  );
+  await expect(deploy(env)).rejects.toThrow(
+    'Deployment release-12345678-1 manual_recovery at verifying: health check did not pass within 360 seconds',
+  );
 });
