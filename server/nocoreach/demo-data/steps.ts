@@ -32,7 +32,10 @@ import {
 import { writeActivity } from './activity.js';
 import { DEMO_CMS, demoCmsTarget } from './cms-article.js';
 import { backdateYouTube } from './youtube-history.js';
-import { backdateGitHubStars } from './github-history.js';
+import {
+  backdateGitHubStars,
+  backdateGitHubTraffic,
+} from './github-history.js';
 import { ACME_TOPICS, CRM_TOPICS } from './world/script/topics.js';
 import { memoryOf } from '../execution/memory.js';
 import type { DemoHost } from './host.js';
@@ -459,6 +462,8 @@ async function connectSources(
           'ghp_DemoOnlyNeverLive000000000000000000000',
         );
         await p.github.backfill(id);
+        // Referring sites and popular pages as two months of daily reads leave them.
+        await backdateGitHubTraffic(p.github, id);
       },
     ],
     [

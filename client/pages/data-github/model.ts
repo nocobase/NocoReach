@@ -15,7 +15,7 @@ export type Figures = {
   externalPrsOpened: number | null; externalPrsMerged: number | null; externalPrsClosed: number | null; prMergeHours: number | null; issueCloseHours: number | null;
 };
 export type Kind = "own" | "ai" | "search" | "community" | "content" | "github" | "other";
-export type Snapshot<T> = { date: string; comparedWith: string | null; dates: string[]; series: Record<string, (number | null)[]>; items: (T & { key: string; count: number; uniques: number; share: number | null; previous: number | null })[] };
+export type Snapshot<T> = { date: string; comparedWith: string | null; dates: string[]; series: Record<string, (number | null)[]>; lines?: (T & { key: string; values: (number | null)[] })[]; items: (T & { key: string; count: number; uniques: number; share: number | null; previous: number | null })[] };
 export type Referrer = { referrer: string; kind: Kind };
 export type PopularPath = { path: string; title: string; area: string };
 export type Contributor = { login: string; anonymous: boolean; url: string | null; commits: number; previous: number | null; total: number | null; firstCommit: string | null; external: boolean | null };

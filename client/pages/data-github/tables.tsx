@@ -8,7 +8,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowUpRight, Search } from "lucide-react";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, ComposedChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { ChartLegend, ChartLine, TrendChart } from "#components/reach/chart-legend";
 import { Card } from "#components/ui/card";
 import { Input } from "#components/ui/input";
 import { TabsTrigger } from "#components/ui/tabs";
@@ -32,6 +33,9 @@ const AREA: Record<string, () => string> = { home: () => $t('dataGithub.areaHome
 const STATE: Record<Item["state"], { label: () => string; tone: Tone }> = { open: { label: () => $t('dataGithub.open'), tone: "green" }, closed: { label: () => $t('common.closed'), tone: "slate" }, merged: { label: () => $t('dataGithub.merged'), tone: "violet" } };
 
 type Ref = Snapshot<Referrer>["items"][number];
+type TrendLine = NonNullable<Snapshot<Referrer | PopularPath>["lines"]>[number];
+// One hue a line, in this order (data-views.css); the server sends at most eight lines.
+const COLORS = Array.from({ length: 8 }, (_, i) => `var(--nr-series-${i + 1})`);
 type Pop = Snapshot<PopularPath>["items"][number];
 type TabId = "referrers" | "paths" | "contributors" | "issues" | "pulls" | "releases" | "discussions";
 const TABS: { id: TabId; label: () => string }[] = [
@@ -85,6 +89,8 @@ export function ReportCard({ view, projectId }: { view: View; projectId?: number
       </>}>
         {TABS.map((x) => <TabsTrigger key={x.id} value={x.id}>{x.label()}</TabsTrigger>)}
       </DataTableTabs>
+      {tab === "referrers" && t.referrers ? <SnapshotTrend snap={t.referrers} name={(l) => ("referrer" in l ? l.referrer : "")} /> : null}
+      {tab === "paths" && t.paths ? <SnapshotTrend snap={t.paths} name={(l) => ("path" in l ? (short(l.path) === "/" ? AREA.home() : short(l.path)) : "")} /> : null}
       {tab === "referrers" ? (
         <Grid<Ref> key={tab} id="github-referrers" {...common} empty={t.referrers ? $t('dataGithub.noRecordsInRange') : trafficEmpty} rows={(t.referrers?.items ?? []).filter((r) => has(r.referrer, KIND[r.kind].label()))} rowId={(r) => r.key} sort="count" onOpen={(r) => setOpen({ kind: "referrers", key: r.key })}
           handOff={(ticked) => ({ noun: $t('dataGithub.sourcesSelected'), playbookId: "change-research", description: $t('dataGithub.tickedReferringSitesBecomeOne'), draft: () => githubTrafficDraft(repo, "referrers", ticked.map((r) => ({ name: r.referrer, count: r.count, uniques: r.uniques }))) })}
@@ -158,6 +164,35 @@ export function Grid<T>({ id, rows, columns, rowId, sort, query, onClear, empty,
     <DataTable table={table} isFiltered={Boolean(query)} onClearFilters={onClear} empty={{ title: empty }}
       onRowClick={onOpen ? (row, e) => { if (!(e.target as HTMLElement).closest("button,a,[role=checkbox]")) onOpen(row.original); } : undefined}
       footer={rows.length > 0 ? <TablePagination page={pagination.pageIndex + 1} pageSize={pagination.pageSize} pageSizes={PAGE_SIZES} totalCount={rows.length} onPageChange={(p) => setPagination((s) => ({ ...s, pageIndex: p - 1 }))} onPageSizeChange={(size) => setPagination({ pageIndex: 0, pageSize: size })} /> : null} />
+  );
+}
+
+// Above Referring sites and Popular pages: one line an item, its 14-day total on every saved snapshot of the period.
+// The server sends the eight with the most views over the period, including those that left the top ten; a gap is a day
+// out of the top ten, and a point with no neighbours gets a dot so a single day still shows. Keys are indexes because
+// Recharts reads a dotted dataKey (github.com) as a nested path.
+function SnapshotTrend({ snap, name }: { snap: Snapshot<Referrer> | Snapshot<PopularPath>; name: (l: TrendLine) => string }) {
+  const lines: TrendLine[] = snap.lines ?? [];
+  if (snap.dates.length < 2 || !lines.length) return null;
+  const points = snap.dates.map((date, i) => ({ date, ...Object.fromEntries(lines.map((l, j) => [`l${j}`, l.values[i]])) }));
+  const dot = (values: (number | null)[], color: string) => (p: { cx?: number; cy?: number; index?: number }) => {
+    const i = p.index ?? 0, alone = values[i] != null && values[i - 1] == null && values[i + 1] == null;
+    return alone && p.cx != null && p.cy != null ? <circle key={i} cx={p.cx} cy={p.cy} r={2.5} fill={color} /> : <g key={i} />;
+  };
+  return (
+    <div className="nr-chart-box border-b border-border px-4 py-3" data-snapshot-trend="">
+      <ResponsiveContainer width="100%" height={280}>
+        <TrendChart as={ComposedChart} data={points} margin={{ left: 0, right: 12, top: 8, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+          <XAxis dataKey="date" tickFormatter={(d: string) => d.slice(5)} minTickGap={32} fontSize={11} />
+          <YAxis allowDecimals={false} fontSize={11} width={56} tickFormatter={(v: number) => num(v)} />
+          <Tooltip formatter={(v) => num(Number(v))} labelFormatter={(d) => $t('dataGithub.fourteenDaysTo', { 0: formatDate(String(d)) })} itemSorter={(x) => -Number(x.value ?? 0)} />
+          <ChartLegend order={lines.map((_, j) => `l${j}`)} />
+          {lines.map((l, j) => <ChartLine key={l.key} isAnimationActive={false} type="linear" dataKey={`l${j}`} name={name(l)} stroke={COLORS[j]} strokeWidth={2} dot={dot(l.values, COLORS[j])} activeDot={{ r: 3 }} connectNulls={false} />)}
+        </TrendChart>
+      </ResponsiveContainer>
+      <p className="mt-1 text-xs text-muted-foreground">{$t('dataGithub.snapshotInfoShort')}</p>
+    </div>
   );
 }
 

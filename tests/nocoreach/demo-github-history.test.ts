@@ -2,7 +2,10 @@
 // Demo GitHub hot topics: a month of daily star records, so Gainers has a day, a week and a month to compare.
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { backdateGitHubStars } from '../../server/nocoreach/demo-data/github-history.js';
+import {
+  backdateGitHubStars,
+  backdateGitHubTraffic,
+} from '../../server/nocoreach/demo-data/github-history.js';
 import { gained } from '../../server/nocoreach/github-trends.js';
 
 const TODAY = '2026-11-10';
@@ -83,4 +86,48 @@ test('nothing to backdate before the first read', async () => {
   const s = store(null);
   await backdateGitHubStars(s, '1');
   assert.equal(s.current, null);
+});
+
+test('two months of daily Referring sites and Popular pages: the latest read kept, a launch burst that leaves the top ten', async () => {
+  const s = store({
+    traffic: {
+      views: {},
+      referrers: {
+        [TODAY]: [
+          { referrer: 'Google', count: 4120, uniques: 1980 },
+          { referrer: 'dev.to', count: 310, uniques: 220 },
+        ],
+      },
+      paths: {
+        [TODAY]: [
+          { path: '/acme/core', title: 'core', count: 7500, uniques: 2000 },
+        ],
+      },
+    },
+  });
+  const latest = structuredClone(s.current.traffic.referrers[TODAY]);
+  await backdateGitHubTraffic(s, '1');
+  const { referrers, paths } = s.current.traffic;
+  assert.equal(Object.keys(referrers).length, 60);
+  assert.equal(Object.keys(paths).length, 60);
+  assert.deepEqual(referrers[TODAY], latest, 'the read made stays as it is');
+  const burst = Object.entries(referrers).map(([d, list]) => [
+    d,
+    list.find((x) => x.referrer === 'producthunt.com')?.count ?? null,
+  ]);
+  const days = burst.filter(([, n]) => n !== null).map(([d]) => d);
+  assert.ok(
+    days.length > 14 && days.length < 30,
+    'in the top ten for a few weeks',
+  );
+  assert.equal(burst.at(-1)[1], null, 'gone by today');
+  assert.ok(Math.max(...burst.map(([, n]) => n ?? 0)) > 2500);
+  assert.ok(
+    Object.values(referrers).every(
+      (list) => list.length <= 10 && list.every((x) => x.count >= 1),
+    ),
+  );
+  const once = structuredClone(s.current);
+  await backdateGitHubTraffic(s, '1');
+  assert.deepEqual(s.current, once, 'running it again changes nothing');
 });

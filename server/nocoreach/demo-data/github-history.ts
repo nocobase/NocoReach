@@ -111,3 +111,89 @@ export async function backdateGitHubStars(
     return { ...old, stars };
   });
 }
+
+interface TrafficItem {
+  count: number;
+  uniques: number;
+  referrer?: string;
+  path?: string;
+}
+type TrafficLists = Record<string, TrafficItem[]>;
+interface TrafficState {
+  traffic?: { referrers?: TrafficLists; paths?: TrafficLists };
+}
+interface TrafficStore {
+  mutate(
+    id: string,
+    fn: (old: TrafficState | null) => TrafficState | null,
+  ): unknown;
+}
+
+// Daily visits a launch post on a content site brings, by days since it was posted, and how long ago it was posted.
+const LAUNCH = [1400, 650, 320, 160, 90, 55, 35, 25, 18, 14, 11, 9, 8, 7, 6];
+const LAUNCH_DAYS_AGO = 38;
+
+/**
+ * Demo and mock data only: Referring sites and Popular pages as if they had been read daily for `days` days, rather
+ * than once just now, so their trend above the table has lines. Each item of the latest read drifts around its count
+ * and grows towards today; on referring sites a launch post brings a burst that leaves the top ten once its days pass
+ * out of GitHub's 14-day window. Each read covers the 14 days before the day it was made. Reads already made stay as
+ * they are, so running this again changes nothing.
+ */
+export async function backdateGitHubTraffic(
+  source: TrafficStore,
+  id: string,
+  days = 60,
+) {
+  await source.mutate(id, (old) => {
+    const traffic = old?.traffic;
+    if (!traffic) return old;
+    const next = { ...traffic };
+    for (const kind of ['referrers', 'paths'] as const) {
+      const store: TrafficLists = { ...(traffic[kind] ?? {}) };
+      const today = Object.keys(store).sort().at(-1);
+      if (!today) continue;
+      const end = Date.parse(`${today}T00:00:00.000Z`);
+      const latest = store[today];
+      for (let back = 1; back < days; back++) {
+        const day = iso(end - back * DAY);
+        if (store[day]) continue;
+        const items = latest.map((x) => {
+          const key = String(x.referrer ?? x.path);
+          const u = unit(key);
+          // Slow growth and a wave that both meet the latest read at today, and a little day-to-day noise.
+          const phase = u * 6;
+          const wave =
+            1 + 0.12 * (Math.sin(back / (4 + u * 6) + phase) - Math.sin(phase));
+          const growth = 1 - ((0.1 + 0.35 * u) * back) / days;
+          const noise = 1 + (unit(`${key}@${day}`) - 0.5) * 0.04;
+          const f = wave * growth * noise;
+          return {
+            ...x,
+            count: Math.max(1, Math.round(x.count * f)),
+            uniques: Math.max(1, Math.round(x.uniques * f)),
+          };
+        });
+        if (kind === 'referrers') {
+          // The read made `back` days ago covers the 14 days before it.
+          let burst = 0;
+          for (let k = 0; k < LAUNCH.length; k++) {
+            const ago = LAUNCH_DAYS_AGO - k;
+            if (ago > back && ago <= back + 14) burst += LAUNCH[k];
+          }
+          if (burst >= 20)
+            items.push({
+              referrer: 'producthunt.com',
+              count: burst,
+              uniques: Math.round(burst * 0.82),
+            });
+        }
+        store[day] = items.sort((a, b) => b.count - a.count).slice(0, 10);
+      }
+      next[kind] = Object.fromEntries(
+        Object.entries(store).sort(([a], [b]) => a.localeCompare(b)),
+      );
+    }
+    return { ...old, traffic: next };
+  });
+}
