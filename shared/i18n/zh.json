@@ -6143,7 +6143,7 @@
   "dataGithub.weekBeforeValue": "{0} 的快照",
   "dataGithub.onEverySnapshot": "每个已保存快照里的浏览",
   "dataGithub.tooFewSnapshots": "所选时间内保存的快照太少，画不出走势。",
-  "dataGithub.snapshotInfoShort": "每个点是截至那天的近 14 天累计，不是当天的量；断开表示那天没进前 10。",
+  "dataGithub.snapshotInfoShort": "每个点是截至那天近 14 天的浏览量（GitHub 只给 14 天的合计）；断开表示那天没进前 10。",
   "dataGithub.noDiscussions": "近 90 天没有讨论。",
   "publicSources.singleReadExceeded": "单次读取超过 {0}MB 限制",
   "downloadsView.notCombined": "npm 和 PyPI 是每天的下载次数；Docker 是每天记录的累计拉取数之差；Release 安装包是 GitHub 上每个文件累计下载数之差。口径不同，不相加，也不等于用户数。",
