@@ -15,6 +15,16 @@ function: Projects
     "title": "An administrator creates a new project",
     "expected": "The NocoReach administrator creates a project and it appears in their project switcher. A member without the project creation capability sees no entry to create a project and an attempt is refused, so no new project appears.",
     "permission": true
+  },
+  {
+    "key": "projects.edit",
+    "title": "Rename a project",
+    "expected": "The project switcher shows the new name after reload."
+  },
+  {
+    "key": "projects.switch",
+    "title": "Switch the active project",
+    "expected": "The Tasks list changes to the selected project's work."
   }
 ]
 ```

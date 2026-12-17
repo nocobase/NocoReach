@@ -6,8 +6,8 @@ function: Members & roles
 [
   {
     "key": "members.invite",
-    "title": "An administrator invites a person with a role and projects",
-    "expected": "The administrator uses Invite member to choose a role and projects; the invitation appears in the pending list, and once accepted the new member sees only the chosen projects. A member without the members capability can open Members & roles but sees no Invite member or role editing, and an attempt is refused.",
+    "title": "Invite a teammate to selected projects",
+    "expected": "A member manager sees the invitation pending for the chosen role and projects. A regular member cannot issue an invitation.",
     "permission": true
   },
   {
@@ -27,6 +27,43 @@ function: Members & roles
     "title": "A role manager cannot grant more than they hold",
     "expected": "A person who may manage members but is not a system administrator cannot invite someone with, or assign, a role that reaches beyond their own permissions; they see an error and the member's roles stay unchanged.",
     "permission": true
+  },
+  {
+    "key": "members.accept",
+    "title": "Join the invited projects",
+    "expected": "The intended recipient accepts the pending invitation from My invitations and sees only the assigned projects.",
+    "permission": true
+  },
+  {
+    "key": "members.resend",
+    "title": "Renew a pending invitation",
+    "expected": "The recipient receives the invitation again.",
+    "requires": ["mail"]
+  },
+  {
+    "key": "members.revoke",
+    "title": "Withdraw an invitation before acceptance",
+    "expected": "The invitation no longer grants membership."
+  },
+  {
+    "key": "members.password",
+    "title": "Reset a member's password",
+    "expected": "The member can sign in with the replacement password."
+  },
+  {
+    "key": "members.remove",
+    "title": "Remove a member from the team",
+    "expected": "The person disappears from the active members list."
+  },
+  {
+    "key": "members.editRole",
+    "title": "Change a custom role's scope",
+    "expected": "Reopening the role shows the selected project scope."
+  },
+  {
+    "key": "members.deleteRole",
+    "title": "Delete an unused role",
+    "expected": "The deleted role no longer appears in role choices."
   }
 ]
 ```

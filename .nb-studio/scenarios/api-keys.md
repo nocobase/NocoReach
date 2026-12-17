@@ -27,6 +27,21 @@ function: API keys
     "title": "An administrator creates an organization API key with a business role",
     "expected": "The administrator creates a key under Organization keys with a NocoReach role; it is listed there and its requests are limited to that role. A member without API key management sees no Organization keys tab and cannot create one.",
     "permission": true
+  },
+  {
+    "key": "apiKeys.rotate",
+    "title": "Replace a personal key",
+    "expected": "The new secret works in place of the old one."
+  },
+  {
+    "key": "apiKeys.revoke",
+    "title": "Retire a key",
+    "expected": "The revoked key can no longer read project data."
+  },
+  {
+    "key": "apiKeys.history",
+    "title": "Inspect a key's activity",
+    "expected": "The key detail identifies activity for the selected key."
   }
 ]
 ```

@@ -15,6 +15,48 @@ function: Sign-in and access
     "title": "A signed-in person without a NocoReach role is kept out of every project",
     "expected": "A person who can sign in but holds no NocoReach role sees a no-access message instead of the NocoReach pages; the project switcher lists no project and no task, knowledge item or data of any project is shown. A NocoReach member signing in at the same time sees their projects as usual.",
     "permission": true
+  },
+  {
+    "key": "access.signUp",
+    "title": "Register when sign-up is enabled",
+    "expected": "The new account can sign in without receiving a project role automatically."
+  },
+  {
+    "key": "access.password",
+    "title": "Change the account password",
+    "expected": "The replacement password opens the same account."
+  },
+  {
+    "key": "access.logout",
+    "title": "Sign out on a shared computer",
+    "expected": "Returning to Tasks requires signing in again."
+  },
+  {
+    "key": "access.registration",
+    "title": "Open registration when sign-up is closed",
+    "expected": "The sign-in form replaces registration."
+  },
+  {
+    "key": "access.forgot",
+    "title": "Request a password reset",
+    "expected": "The account receives a reset link.",
+    "requires": ["mail"]
+  },
+  {
+    "key": "access.reset",
+    "title": "Recover access with the emailed link",
+    "expected": "The new password opens the account and the old one no longer works.",
+    "requires": ["mail"]
+  },
+  {
+    "key": "access.device",
+    "title": "Authorize the CLI from the device page",
+    "expected": "The requesting CLI shows the signed-in account."
+  },
+  {
+    "key": "access.language",
+    "title": "Change the interface language",
+    "expected": "After reloading, the navigation and page labels use the selected language."
   }
 ]
 ```
