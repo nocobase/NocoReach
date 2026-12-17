@@ -1,7 +1,8 @@
 /**
  * The quality dataset (APP_TEST_DATA=quality): two projects, the identities on NocoReach's permission ladder
- * (identities.ts) with their memberships, a task and a knowledge item in each project, and the manifest the quality
- * test's dimensions read from application storage (quality/manifest.json). Records are created through NocoReach's own
+ * (identities.ts) with their memberships, a task and a knowledge item in each project, the sample records dynamic pages
+ * need (samples.ts), and the manifest the quality test's dimensions read from application storage
+ * (quality/manifest.json). Records are created through NocoReach's own
  * services as their creators, after checking that each creator holds the action, so they carry the same history and
  * hooks as real ones.
  *
@@ -21,6 +22,13 @@ import type { TaskService } from '../../nocoreach/execution/service.js';
 import { nocoReachToken } from '../../providers/nocoreach.js';
 import { manualTasksToken } from '../../providers/manual-tasks.js';
 import { applicationAction } from '../../access/catalog.js';
+import { ANALYSIS_SCHEDULE } from '../../nocoreach/schedule-management.js';
+import {
+  analysisScheduleId,
+  generateSamples,
+  sampleMarker,
+  type QualitySamples,
+} from './samples.js';
 import {
   QUALITY_AUTHENTICATION,
   QUALITY_CONDITIONS,
@@ -48,6 +56,8 @@ interface QualityState {
     QualityProject,
     { owner: string; task: string; knowledge: string; knowledgeBy: string }
   >;
+  /** Absent from a dataset generated before the samples were added. */
+  samples?: QualitySamples;
 }
 
 interface ManifestIdentity {
@@ -101,6 +111,12 @@ export interface QualityManifest {
     members: string[];
   }[];
   entities: Record<string, Record<string, string>[]>;
+  /**
+   * The application's dynamic page routes resolved, by route parameter: one id each opens a non-empty page. `missing`
+   * names, by route, what the dataset cannot provide and why.
+   */
+  params: Record<string, string>;
+  missing: Record<string, string>;
   disposableIdentities: {
     id: string;
     username: string;
@@ -128,6 +144,7 @@ const emailOf = (name: string) => `${name}@example.test`;
 const marker = (entity: string, owner: string) =>
   `QUALITY-${QUALITY_SEED}-${entity.toUpperCase()}-${owner.toUpperCase()}`;
 const business = (path: string) => `/api/nocoreach/${path}`;
+const QUALITY_INVITEE = 'quality_invitee';
 
 function runtimeOf(app: Application) {
   const runtime = app.container.resolve(nocoReachToken);
@@ -161,9 +178,10 @@ export async function assertQualityIsolation(
     throw new Error(
       'Quality test data requires an isolated database without other business data (nrProjects).',
     );
-  const tasks = new Set(
-    Object.values(state?.records ?? {}).map((records) => records.task),
-  );
+  const tasks = new Set([
+    ...Object.values(state?.records ?? {}).map((records) => records.task),
+    ...(state?.samples?.tasks ?? []).map((task) => task.id),
+  ]);
   const own = (await host.db.getRepository('nrTasks').find({})) as {
     get(name: string): unknown;
   }[];
@@ -330,12 +348,32 @@ async function generate(
     }
   }
 
+  // Invited to the first project and never accepting: an account without a role, signed in by nobody.
+  await createPerson(app, QUALITY_INVITEE, [], password);
+  const owner = QUALITY_IDENTITIES.find((spec) => spec.owns === 'alpha')!;
+  const samples = await generateSamples(app, {
+    project: projects.alpha,
+    domain: 'alpha.quality.example.test',
+    owner: {
+      key: owner.key,
+      id: identities[owner.key],
+      name: username(owner.key),
+    },
+    administrator: identities[QUALITY_KNOWLEDGE_EDITOR],
+    invitee: QUALITY_INVITEE,
+  }).catch((cause) => {
+    throw new Error('Quality test data could not create the sample records.', {
+      cause,
+    });
+  });
+
   const state: QualityState = {
     version: 1,
     identities,
     projects,
     disposable,
     records,
+    samples,
   };
   await runtime.legacy.db
     .getRepository('nrSnapshots')
@@ -517,6 +555,7 @@ async function manifestOf(
       projectId: project,
       ownerKey: owner,
       ownerId: state.identities[owner],
+      stage: 'todo',
     });
     entities.nrKnowledge.push({
       id: knowledge,
@@ -553,6 +592,7 @@ async function manifestOf(
     );
   }
 
+  const { params, missing } = await samplesOf(app, state, entities);
   const alpha = state.records.alpha;
   return {
     seed: QUALITY_SEED,
@@ -579,6 +619,8 @@ async function manifestOf(
     mismatches: QUALITY_MISMATCHES,
     projects,
     entities,
+    params,
+    missing,
     disposableIdentities: state.disposable.map((person, index) => ({
       id: person.id,
       username: `quality_disposable_${index}`,
@@ -597,6 +639,96 @@ async function manifestOf(
       },
     })),
   };
+}
+
+/** The sample records' rows, and the route parameters they and the permission records resolve. */
+async function samplesOf(
+  app: Application,
+  state: QualityState,
+  entities: QualityManifest['entities'],
+): Promise<Pick<QualityManifest, 'params' | 'missing'>> {
+  const params: Record<string, string> = {
+    memberId: state.identities.memberPeer,
+    roleKey: QUALITY_VIEWER_ROLE,
+  };
+  const missing: Record<string, string> = {};
+  const alpha = state.records.alpha;
+  if (alpha) params.itemId = alpha.knowledge;
+  const scheduleId = await analysisScheduleId(app);
+  if (scheduleId) {
+    params.scheduleId = scheduleId;
+    entities.schedules = [{ id: scheduleId, key: ANALYSIS_SCHEDULE }];
+  } else
+    missing['/schedules/:scheduleId'] =
+      'The daily analysis schedule is defined only where the Scheduler plugin runs.';
+  entities.roles = [{ id: QUALITY_VIEWER_ROLE }];
+
+  const samples = state.samples;
+  if (!samples) {
+    for (const route of [
+      '/actions/:taskId',
+      '/results/:taskId',
+      '/proxy-profiles/:profileId/edit',
+      '/keys/:ownerId/:keyId',
+      '/member-invitations/:invitationId',
+      '/agents/chat/:onlineAgentId',
+    ])
+      missing[route] =
+        'This dataset was generated before its sample records were added; generate it again on a fresh database.';
+    return { params, missing };
+  }
+  const projectId = samples.project;
+  const ownerId = state.identities[samples.owner];
+  for (const task of samples.tasks)
+    entities.nrTasks.push({
+      id: task.id,
+      projectId,
+      ownerKey: samples.owner,
+      ownerId,
+      stage: task.stage,
+    });
+  entities.nrTaskResults = [
+    {
+      id: samples.result.artifactId,
+      taskId: samples.result.taskId,
+      projectId,
+    },
+  ];
+  // Insights shows the latest analysis as today's and the history by day; the Online agent asks about a day.
+  entities.analyses = samples.analyses.map((day) => ({
+    id: `${projectId}:${day}`,
+    projectId,
+    day,
+    marker: sampleMarker('opportunity', `${projectId}-${day}`),
+  }));
+  entities.analysisSources = [{ id: samples.source, projectId }];
+  entities.nrArticleTargets = [{ id: samples.target, projectId }];
+  entities.nrProxyProfiles = [{ id: samples.profile }];
+  entities.nrInvitations = [
+    {
+      id: samples.invitation.id,
+      projectId,
+      inviteeUsername: samples.invitation.invitee,
+    },
+  ];
+  entities.nrKeys = [
+    { id: samples.key.id, ownerId, ownerKey: samples.key.owner },
+  ];
+  entities.onlineAgents = [{ id: samples.onlineAgent }];
+  Object.assign(params, {
+    // The finished task: its page and its Results entry.
+    taskId: samples.result.taskId,
+    profileId: samples.profile,
+    ownerId,
+    keyId: samples.key.id,
+    onlineAgentId: samples.onlineAgent,
+    invitationId: samples.invitation.id,
+  });
+  missing['/actions/:taskId/article'] =
+    'The article reader needs a task in the article workflow, whose draft an Agent writes; the dataset runs no Agent.';
+  missing['/member-invitations/:invitationId'] =
+    `Only the invited account opens it: ${samples.invitation.invitee}, signed in with the dataset password, is no manifest identity so that the permission scan never accepts the invitation.`;
+  return { params, missing };
 }
 
 export async function seedQualityData(

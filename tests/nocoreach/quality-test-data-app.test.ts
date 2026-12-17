@@ -296,6 +296,98 @@ test('builds the quality dataset at startup, matching what the API enforces', as
     }
   }
 
+  // The sample records: each route parameter opens a page whose read answers with the record (PM-2970).
+  const { params, entities } = manifest;
+  expect(Object.keys(params).sort()).toEqual([
+    'invitationId',
+    'itemId',
+    'keyId',
+    'memberId',
+    'onlineAgentId',
+    'ownerId',
+    'profileId',
+    'roleKey',
+    'scheduleId',
+    'taskId',
+  ]);
+  expect(Object.keys(manifest.missing)).toEqual([
+    '/actions/:taskId/article',
+    '/member-invitations/:invitationId',
+  ]);
+  const stages = Object.fromEntries(
+    await Promise.all(
+      entities.nrTasks.map(async (row) => {
+        const { work } = await host.taskExecution.view(row.projectId, row.id);
+        expect(boardState(work), `task ${row.id}`).toBe(row.stage);
+        return [row.stage, row.id];
+      }),
+    ),
+  );
+  expect(Object.keys(stages).sort()).toEqual([
+    'doing',
+    'done',
+    'review',
+    'todo',
+  ]);
+  expect(params.taskId).toBe(stages.done);
+  const member = sessions.get('member')!;
+  const administrator = sessions.get('administrator')!;
+  const read = async (
+    person: typeof member,
+    path: string,
+    body?: Record<string, unknown>,
+  ) => {
+    const response = await person.fetch(
+      path,
+      body
+        ? { method: 'POST', headers: json, body: JSON.stringify(body) }
+        : undefined,
+    );
+    expect(response.status, `reading ${path}`).toBe(200);
+    return response.text();
+  };
+  const results = await read(member, '/nocoreach/nrTaskWork/results', {
+    projectId: alpha,
+  });
+  expect(results).toContain(params.taskId);
+  expect(
+    await read(member, '/nocoreach/nrTaskWork/result', {
+      projectId: alpha,
+      taskId: params.taskId,
+    }),
+  ).toContain('QUALITY-7301-TASK-MEMBER-DONE');
+  const strategy = await read(member, '/nocoreach/nrStrategy/state', {
+    projectId: alpha,
+    view: 'page',
+  });
+  for (const { marker } of entities.analyses)
+    expect(strategy).toContain(marker);
+  expect(strategy).toContain(entities.analysisSources[0].id);
+  expect(
+    await read(member, '/nocoreach/nrArticles/targets', { projectId: alpha }),
+  ).toContain(entities.nrArticleTargets[0].id);
+  expect(
+    await read(administrator, '/nocoreach/nrProxyProfiles/list', {}),
+  ).toContain(params.profileId);
+  expect(await read(administrator, '/nocoreachAccess/invitations')).toContain(
+    params.invitationId,
+  );
+  expect(
+    await read(
+      member,
+      `/nocoreachKeys/history?keyId=${params.keyId}&ownerId=${params.ownerId}`,
+    ),
+  ).toContain('"action":"key.create"');
+  expect(await read(administrator, '/onlineAgents/definitions')).toContain(
+    params.onlineAgentId,
+  );
+  expect(await read(administrator, '/scheduler/schedules')).toContain(
+    params.scheduleId,
+  );
+  expect(
+    await read(administrator, `/nocoreachAccess/roles/${params.roleKey}`),
+  ).toContain(params.roleKey);
+
   // A second start on the same database writes nothing new.
   const again = await seedQualityData(app, password);
   expect(again.reused).toBe(true);
