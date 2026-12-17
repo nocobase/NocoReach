@@ -440,7 +440,11 @@ it('refuses to start the dataset outside an isolated instance', async () => {
   await expect(start({ 'app.testDataPassword': 'short' })).rejects.toThrow(
     /QUALITY_SEED_PASSWORD/,
   );
-  await expect(start({ 'app.testData': 'perf' })).rejects.toThrow(
-    /no performance test data/,
-  );
+  // The performance dataset passes the same isolation checks, and needs no password.
+  await expect(
+    start({
+      'app.testData': 'perf',
+      'app.publicOrigin': 'https://reach.example.com',
+    }),
+  ).rejects.toThrow(/127\.0\.0\.1/);
 });

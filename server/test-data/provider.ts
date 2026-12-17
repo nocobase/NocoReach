@@ -6,11 +6,11 @@ import { isDemoMode } from '@nocobase/app-plugin-demo-mode/server';
 import { ServiceProvider } from '@nocobase/service-provider';
 
 /**
- * The quality test dataset, built at startup when an isolated test instance sets `APP_TEST_DATA=quality`
- * (`app.testData`), as a NocoBase Studio quality test does before testing permissions, performance and the interface.
- * An ordinary start leaves the setting unset and this does nothing. Before writing anything it checks that the instance
- * is isolated, failing startup when it is not; the generator then refuses a database with business data of its own
- * (quality/seed.ts). NocoReach has no performance dataset yet.
+ * The test datasets, built at startup when an isolated test instance sets `APP_TEST_DATA` (`app.testData`), as a
+ * NocoBase Studio quality test does: `quality` for permissions and the interface (quality/seed.ts), `perf` for page and
+ * API measurements (perf/seed.ts). An ordinary start leaves the setting unset and this does nothing. Before writing
+ * anything it checks that the instance is isolated, failing startup when it is not; each generator then refuses a
+ * database with business data of its own.
  */
 export default class TestDataProvider extends ServiceProvider<Application> {
   public readonly name = 'nocoreach/test-data';
@@ -19,8 +19,6 @@ export default class TestDataProvider extends ServiceProvider<Application> {
     const { config } = this.app;
     const kind = config.get<'quality' | 'perf'>('app.testData');
     if (kind === undefined) return;
-    if (kind === 'perf')
-      throw new Error('This application has no performance test data yet.');
 
     const origin = URL.parse(config.get<string>('app.publicOrigin') ?? '');
     if (
@@ -39,6 +37,7 @@ export default class TestDataProvider extends ServiceProvider<Application> {
       throw new Error('Test data requires Demo Mode to be off.');
     if (config.get<string>('drive.disks.local.driver') !== 'fs')
       throw new Error('Test data requires drive.disks.local.driver=fs.');
+    if (kind === 'perf') return this.loadPerformance();
     const password = config.get<string>('app.testDataPassword');
     if (!password || password.length < 12 || password.length > 128)
       throw new Error(
@@ -47,14 +46,48 @@ export default class TestDataProvider extends ServiceProvider<Application> {
 
     const { seedQualityData } = await import('./quality/seed.js');
     const { manifest, ...summary } = await seedQualityData(this.app, password);
-    const file = this.app.paths.storage('quality/manifest.json');
+    const file = await this.writeJson('quality/manifest.json', manifest, 2);
+    this.report({ ...summary, manifestFile: file }, 'Loaded quality test data');
+  }
+
+  private async loadPerformance(): Promise<void> {
+    const { seedPerformanceData } = await import('./perf/seed.js');
+    const { manifest, params, ...summary } = await seedPerformanceData(
+      this.app,
+    );
+    const paramsFile = await this.writeJson(
+      'performance/params.json',
+      { ...params, digest: summary.digest },
+      2,
+    );
+    // Some 80,000 rows: written without indentation.
+    const manifestFile = await this.writeJson(
+      'performance/manifest.json',
+      manifest,
+    );
+    this.report(
+      { ...summary, manifestFile, paramsFile },
+      'Loaded performance test data',
+    );
+  }
+
+  private async writeJson(
+    relativePath: string,
+    data: object,
+    indent?: number,
+  ): Promise<string> {
+    const file = this.app.paths.storage(relativePath);
     await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, `${JSON.stringify(manifest, null, 2)}\n`, {
+    await writeFile(file, `${JSON.stringify(data, null, indent)}\n`, {
       mode: 0o600,
     });
+    return file;
+  }
+
+  private report(summary: object, message: string): void {
     this.app.container
       .resolve(loggingToken)
       .getLogger('app')
-      .info({ ...summary, manifestFile: file }, 'Loaded quality test data');
+      .info(summary, message);
   }
 }
