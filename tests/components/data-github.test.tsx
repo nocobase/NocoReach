@@ -390,6 +390,88 @@ describe('GitHub', () => {
     expect(within(report).getByText('Version 2')).toBeTruthy();
   });
 
+  it('draws the latest top ten above Referring sites, and Choose sites swaps lines, ten at most, each keeping its hue; Popular pages starts afresh', async () => {
+    const site = (i: number) => ({
+      referrer: `site${i}.example`,
+      count: 200 - i * 10,
+      uniques: 5,
+    });
+    const top = Array.from({ length: 10 }, (_, i) => site(i));
+    action.mockImplementation(
+      async (_r: string, _n: string, o: { body: Raw }) => {
+        const s = state();
+        s.traffic.referrers = {
+          '2026-10-06': [
+            { referrer: 'burst.example', count: 900, uniques: 700 },
+            ...top.slice(0, 9),
+          ],
+          '2026-10-10': top,
+        };
+        const page = { path: '/o/r', title: 'r', count: 70, uniques: 40 };
+        s.traffic.paths = { '2026-10-06': [page], '2026-10-10': [page] };
+        return githubView(s, activity(), o.body, {
+          windowFor,
+          end: '2026-10-09',
+          own: ['nocobase.com'],
+          token: true,
+        });
+      },
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await ready();
+    const trend = (await waitFor(() => {
+      const el = document.querySelector('[data-snapshot-trend]');
+      expect(el).toBeTruthy();
+      return el;
+    })) as HTMLElement;
+    const legend = () =>
+      Object.fromEntries(
+        [...trend.querySelectorAll('ul li')].map((li) => [
+          li.textContent,
+          li.querySelector('line')?.getAttribute('stroke'),
+        ]),
+      );
+    await waitFor(() => expect(Object.keys(legend())).toHaveLength(10));
+    expect(legend()['burst.example']).toBeUndefined();
+    expect(legend()['site3.example']).toBe('var(--nr-series-4)');
+    const pick = within(trend).getByRole('button', { name: /选择来源/ });
+    expect(pick.textContent).toContain('10');
+    await user.click(pick);
+    const burst = await screen.findByRole('menuitemcheckbox', {
+      name: 'burst.example',
+    });
+    expect(burst.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByText('最多同时画 10 条线')).toBeTruthy();
+    expect(screen.getByText('这段时间掉出前 10 的')).toBeTruthy();
+    await user.click(
+      screen.getByRole('menuitemcheckbox', { name: 'site3.example' }),
+    );
+    await user.click(
+      screen.getByRole('menuitemcheckbox', { name: 'burst.example' }),
+    );
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(legend()['burst.example']).toBe('var(--nr-series-4)'),
+    );
+    expect(legend()['site3.example']).toBeUndefined();
+    expect(legend()['site4.example']).toBe('var(--nr-series-5)');
+    expect(Object.keys(legend())).toHaveLength(10);
+    const report = document.querySelector('[data-report]') as HTMLElement;
+    await user.click(within(report).getByRole('tab', { name: '热门页面' }));
+    const pages = document.querySelector(
+      '[data-snapshot-trend]',
+    ) as HTMLElement;
+    expect(
+      within(pages).getByRole('button', { name: /选择页面/ }).textContent,
+    ).toContain('1');
+    await waitFor(() =>
+      expect(
+        [...pages.querySelectorAll('ul li')].map((li) => li.textContent),
+      ).toEqual(['仓库首页']),
+    );
+  });
+
   it('says the history needs a token when none is connected', async () => {
     action.mockImplementation(
       async (_r: string, _n: string, options: { body: Raw }) =>

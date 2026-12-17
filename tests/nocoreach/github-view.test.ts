@@ -104,24 +104,25 @@ test('a 7-day window with the period before; referring sites against the snapsho
   assert.deepEqual([w.comparedWith, w.items.map((x) => [x.referrer, x.previous])], ['2026-10-04', [['nocobase.com', 0], ['Google', 10], ['chatgpt.com', 0]]]);
 });
 
-test('the trend above Referring sites draws every site in the top ten during the period, the most viewed first, with gaps where it was out', () => {
+test('the trend above Referring sites offers every site in the top ten during the period: the latest top ten first, then those that left, with gaps where it was out', () => {
   const g = gh();
   g.traffic.referrers['2026-10-07'] = [{ referrer: 'Google', count: 20, uniques: 10 }, { referrer: 'burst.example', count: 900, uniques: 700 }];
   const r = githubView(g, activity(), { range: '7' }, opts()).tables.referrers;
   assert.deepEqual(r.dates, ['2026-10-07', '2026-10-09', '2026-10-11']);
   assert.deepEqual(r.lines.map((l) => [l.referrer, l.kind, l.values]), [
-    ['burst.example', 'other', [900, null, null]],
-    ['Google', 'search', [20, 30, 40]],
     ['nocobase.com', 'own', [null, null, 51]],
+    ['Google', 'search', [20, 30, 40]],
     ['chatgpt.com', 'ai', [null, 5, 9]],
+    ['burst.example', 'other', [900, null, null]],
   ]);
   assert.ok(r.lines.every((l) => !('count' in l) && !('uniques' in l)), 'a line carries no single-snapshot figures');
   assert.ok(!r.items.some((x) => x.referrer === 'burst.example'), 'the table stays the latest snapshot');
   const many = gh();
-  many.traffic.referrers['2026-10-10'] = Array.from({ length: 14 }, (_, i) => ({ referrer: `site${i}.example`, count: 100 + i, uniques: 1 }));
+  many.traffic.referrers['2026-10-10'] = Array.from({ length: 30 }, (_, i) => ({ referrer: `site${i}.example`, count: 100 + i, uniques: 1 }));
   const lines = githubView(many, activity(), { range: '7' }, opts()).tables.referrers.lines;
-  assert.equal(lines.length, 8);
-  assert.equal(lines[0].referrer, 'site13.example');
+  assert.deepEqual(lines.slice(0, 4).map((l) => l.referrer), ['nocobase.com', 'Google', 'chatgpt.com', 'site29.example'], 'a small latest site still comes before a big one that left');
+  assert.equal(lines.length, 3 + 20, 'twenty of those that left, the most viewed');
+  assert.equal(lines.at(-1).referrer, 'site10.example');
   const p = githubView(gh(), activity(), { range: '7' }, opts()).tables.paths;
   assert.deepEqual(p.lines.map((l) => [l.path, l.area, l.title]), [['/o/r', 'home', 'r'], ['/o/r/releases', 'releases', 'Releases']]);
 });

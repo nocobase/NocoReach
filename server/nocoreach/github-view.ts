@@ -48,16 +48,17 @@ function figures(rows,activity,a,b){const m=k=>known(rows,k)?sum(rows,k):null,it
 // and every snapshot of the window by item, for an item's line in its detail. A snapshot read on day D covers the 14
 // days up to D-1, so it belongs to a window by D-1.
 // `lines` draws the trend above the table: every item in the top ten on any snapshot of the window, not only the
-// latest, so a site that brought a burst of visits and then dropped out still shows. The eight with the largest sum
-// over the window's snapshots come first (eight hues tell lines apart; the rest stay in the table); a day an item was
-// not in the top ten is null (a gap, not zero).
-const TREND_LINES=8;
+// latest, so a site that brought a burst of visits and then dropped out can still be picked. The latest top ten come
+// first in the table's order, the chart's default; then those that left it, the largest sum over the window's
+// snapshots first, at most TREND_LEFT of them. A day an item was not in the top ten is null (a gap, not zero).
+const TREND_LEFT=20;
 function snapshots(store,w,keyOf,decorate){const all=Object.keys(store||{}).sort(),dates=all.filter(d=>add(d,-1)>=w.start&&add(d,-1)<=w.end);if(!dates.length)return null;
  const last=dates.at(-1),week=all.filter(d=>d<=add(last,-7)).at(-1)||null,before=new Map((week?store[week]:[]).map(x=>[keyOf(x),x.count])),latest=(store[last]||[]).slice().sort((x,y)=>y.count-x.count),total=latest.reduce((n,x)=>n+(x.count||0),0);
  const byDate=dates.map(d=>new Map((store[d]||[]).map(i=>[keyOf(i),i]))),seen=new Map();for(const m of byDate)for(const [k,x] of m)seen.set(k,x);
  const valuesOf=k=>byDate.map(m=>m.get(k)?.count??null);
  const series=Object.fromEntries(latest.map(x=>[keyOf(x),valuesOf(keyOf(x))]));
- const lines=[...seen].map(([key,x])=>{const {count,uniques,...rest}=x,values=valuesOf(key);return {...rest,...decorate(x),key,values,sum:values.reduce((n,v)=>n+(v||0),0)};}).sort((a,b)=>b.sum-a.sum).slice(0,TREND_LINES).map(({sum,...l})=>l);
+ const rank=new Map(latest.map((x,i)=>[keyOf(x),i]));
+ const lines=[...seen].map(([key,x])=>{const {count,uniques,...rest}=x,values=valuesOf(key);return {...rest,...decorate(x),key,values,rank:rank.get(key)??Infinity,sum:values.reduce((n,v)=>n+(v||0),0)};}).sort((a,b)=>(a.rank-b.rank)||(b.sum-a.sum)).slice(0,rank.size+TREND_LEFT).map(({rank,sum,...l})=>l);
  return {date:last,comparedWith:week,dates,series,lines,items:latest.map(x=>({...x,...decorate(x),key:keyOf(x),share:total?x.count/total:null,previous:week?(before.get(keyOf(x))??0):null}))};}
 function githubView(gh,act,v,{windowFor,end,own=[],running=false,token=false}){
  // A history read in full once (it has a read time) stays shown while reading it again fails.
