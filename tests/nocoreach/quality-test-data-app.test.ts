@@ -55,32 +55,45 @@ test('builds the quality dataset at startup, matching what the API enforces', as
   expect(JSON.stringify(manifest)).not.toContain(password);
   expect(manifest.disposableIdentities).toHaveLength(8);
 
-  // Grants are read from the permission sets: project actions carry the projects a member role reaches.
+  // Grants are read from the permission sets: a role on its holder's projects reaches only the records naming them.
   expect(identity('member').grants).toEqual(
     expect.arrayContaining([
       'nrMembers.me',
-      'nrTaskWork.get@alpha',
-      'nrTaskWork.command.moveWork@alpha',
-      'nrKnowledge.get@alpha',
+      'nrTaskWork.get.member',
+      'nrTaskWork.command.moveWork.member',
+      'nrKnowledge.get.member',
+      'agents.agents/view',
     ]),
   );
   for (const grant of [
-    'nrTaskWork.get@beta',
-    'nrKnowledge.edit@alpha',
+    'nrTaskWork.get',
+    'nrKnowledge.edit.member',
     'nrMembers.manage',
+    'page:mail.workspace/access',
   ])
     expect(identity('member').grants).not.toContain(grant);
-  expect(identity('viewer').grants).toContain('nrTaskWork.get@alpha');
+  expect(identity('viewer').grants).toContain('nrTaskWork.get.member');
   expect(identity('viewer').grants).not.toContain(
-    'nrTaskWork.command.moveWork@alpha',
+    'nrTaskWork.command.moveWork.member',
   );
   expect(identity('reachAdmin').grants).toEqual(
     expect.arrayContaining(['nrKnowledge.edit', 'nrTaskWork.get']),
   );
+  // The administrator holds the framework's documented actions too, so the scan has a positive control for them.
+  expect(identity('administrator').grants).toEqual(
+    expect.arrayContaining([
+      'nrKnowledge.edit',
+      'agents.agents/view',
+      'page:mail.workspace/access',
+      'settings:mail.admin/manage',
+      'mail:mail.management/view',
+    ]),
+  );
+  // Not a NocoReach member: refused on the Agents routes as well (server/access/plugin-boundary.ts).
   expect(identity('outsider').grants).toEqual([]);
 
   // The lists follow from the roles, memberships and task ownership; the loop below proves them against the API.
-  const lists = (entity: string, project: string, command?: string) =>
+  const lists = (entity: string, project: string) =>
     manifest.protected
       .filter(
         (p) =>
@@ -89,9 +102,7 @@ test('builds the quality dataset at startup, matching what the API enforces', as
             ? p.id === project
             : manifest.entities[entity].some(
                 (row) => row.id === p.id && row.projectId === project,
-              )) &&
-          (command === undefined ||
-            (command === 'moveWork') === (p.boundary === 'container')),
+              )),
       )
       .map(({ read, write }) => ({ read, write }));
   const [alpha, beta] = manifest.projects.map((p) => p.id);
@@ -103,24 +114,24 @@ test('builds the quality dataset at startup, matching what the API enforces', as
     'viewer',
   ];
   expect(lists('nrProjects', alpha)[0].read).toEqual(alphaReaders);
-  expect(lists('nrTasks', alpha, 'moveWork')).toEqual([
+  expect(lists('nrTasks', alpha)).toEqual([
     { read: alphaReaders, write: ['administrator', 'reachAdmin', 'member'] },
-  ]);
-  expect(lists('nrTasks', alpha, 'comment')[0].write).toEqual([
-    'administrator',
-    'reachAdmin',
-    'member',
-    'memberPeer',
   ]);
   expect(lists('nrKnowledge', alpha)).toEqual([
     { read: alphaReaders, write: ['administrator', 'reachAdmin'] },
   ]);
-  expect(lists('nrTasks', beta, 'moveWork')).toEqual([
+  expect(lists('nrTasks', beta)).toEqual([
     {
       read: ['administrator', 'reachAdmin', 'otherMember'],
       write: ['administrator', 'reachAdmin'],
     },
   ]);
+
+  // A comment is the one task command open to every member who works on the project's tasks, not only the owner.
+  const commenters: Record<string, string[]> = {
+    [alpha]: ['administrator', 'reachAdmin', 'member', 'memberPeer'],
+    [beta]: ['administrator', 'reachAdmin', 'otherMember'],
+  };
 
   const sessions = new Map<string, Awaited<ReturnType<typeof signIn>>>();
   for (const key of keys)
@@ -128,6 +139,81 @@ test('builds the quality dataset at startup, matching what the API enforces', as
       key,
       await signIn(testApp, { email: identity(key).signIn.email, password }),
     );
+  // The manifest as Studio's permission scan reads it (quality-dimension-permissions/scan/method.md): every identity
+  // signs in through the described password sign-in, each record has one entry for every operation, and every key
+  // naming an operation matches one the API document describes.
+  const { password: described } = manifest.authentication;
+  const placeholders = [
+    ...JSON.stringify(described.body).matchAll(/\{(\w+)\}/g),
+  ].map((m) => m[1]);
+  for (const person of [
+    ...manifest.identities,
+    ...manifest.disposableIdentities,
+  ])
+    for (const field of placeholders.filter((f) => f !== 'password'))
+      expect(person.signIn, `${person.username} signs in`).toHaveProperty(
+        field,
+      );
+  const signedIn = await testApp.request(described.path.replace(/^\/api/, ''), {
+    method: described.method,
+    headers: json,
+    body: JSON.stringify(
+      JSON.parse(
+        JSON.stringify(described.body).replace(
+          /\{(\w+)\}/g,
+          (_, field: string) =>
+            field === 'password'
+              ? password
+              : String(identity('member').signIn[field as 'username']),
+        ),
+      ),
+    ),
+  });
+  expect(signedIn.status).toBe(200);
+  expect(manifest.protected.every((p) => !('on' in p))).toBe(true);
+  expect(new Set(manifest.protected.map((p) => p.id)).size).toBe(
+    manifest.protected.length,
+  );
+  for (const p of manifest.protected)
+    for (const key of [...p.read, ...p.write]) expect(keys).toContain(key);
+  const document = (await (
+    await sessions.get('administrator')!.fetch('/swagger')
+  ).json()) as {
+    paths: Record<string, Record<string, { 'x-cli'?: { action?: string } }>>;
+  };
+  const operations = Object.entries(document.paths).flatMap(([path, item]) =>
+    Object.keys(item).map((method) => ({
+      method: method.toUpperCase(),
+      path,
+      action: item[method]?.['x-cli']?.action,
+    })),
+  );
+  const matches = (key: string) => {
+    const [method, path] = /^[A-Z]+ /.test(key)
+      ? [key.slice(0, key.indexOf(' ')), key.slice(key.indexOf(' ') + 1)]
+      : [undefined, key];
+    return operations.some(
+      (op) =>
+        (!method || op.method === method) &&
+        (path.endsWith('*')
+          ? op.path.startsWith(path.slice(0, -1))
+          : op.path === path),
+    );
+  };
+  for (const key of [
+    ...Object.keys(manifest.bindings.paths),
+    ...[...manifest.conditions, ...manifest.mismatches].flatMap((e) => e.on),
+  ])
+    expect(matches(key), `${key} names a documented operation`).toBe(true);
+  // A grant is a documented action or a NocoReach action, `.member` where it reaches only the holder's projects.
+  const documented = new Set(operations.map((op) => op.action).filter(Boolean));
+  for (const { key, grants } of manifest.identities)
+    for (const grant of grants)
+      expect(
+        documented.has(grant) || /^nr\w+\.[\w.]+$/.test(grant),
+        `${key}: ${grant}`,
+      ).toBe(true);
+
   const host = app.container.resolve(nocoReachToken).plugin as unknown as {
     taskExecution: {
       view(project: string, task: string): Promise<{ work: never }>;
@@ -167,31 +253,34 @@ test('builds the quality dataset at startup, matching what the API enforces', as
           record.read.includes(key),
         );
       }
-      if (record.entity === 'nrTasks') {
-        const { work } = await host.taskExecution.view(projectId, record.id);
-        const { revision } = work as { revision: number };
-        const command =
-          record.boundary === 'container' ? 'moveWork' : 'comment';
-        // Moving a task to the column it is in changes nothing once the move is allowed; a comment is added.
-        const write = await person.fetch('/nocoreach/nrTaskWork/advance', {
-          method: 'POST',
-          headers: json,
-          body: JSON.stringify({
-            projectId,
-            taskId: record.id,
-            command,
-            requestId: randomUUID(),
-            revision,
-            ...(command === 'moveWork'
-              ? { state: boardState(work) }
-              : { comment: record.markers[0] }),
-          }),
-        });
-        expect(
-          write.ok,
-          `${key} ${command} on task ${record.id}: ${write.status}`,
-        ).toBe(record.write.includes(key));
-      }
+      if (record.entity === 'nrTasks')
+        for (const command of ['moveWork', 'comment'] as const) {
+          const { work } = await host.taskExecution.view(projectId, record.id);
+          const { revision } = work as { revision: number };
+          // Moving a task to the column it is in changes nothing once the move is allowed; a comment is added.
+          const write = await person.fetch('/nocoreach/nrTaskWork/advance', {
+            method: 'POST',
+            headers: json,
+            body: JSON.stringify({
+              projectId,
+              taskId: record.id,
+              command,
+              requestId: randomUUID(),
+              revision,
+              ...(command === 'moveWork'
+                ? { state: boardState(work) }
+                : { comment: record.markers[0] }),
+            }),
+          });
+          expect(
+            write.ok,
+            `${key} ${command} on task ${record.id}: ${write.status}`,
+          ).toBe(
+            command === 'moveWork'
+              ? record.write.includes(key)
+              : commenters[projectId].includes(key),
+          );
+        }
       if (record.entity === 'nrKnowledge') {
         // Removing an item that does not exist reaches the not-found answer only past the permission check.
         const write = await person.fetch('/nocoreach/nrKnowledge/remove', {

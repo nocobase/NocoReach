@@ -114,3 +114,25 @@ export const QUALITY_AUTHENTICATION = {
   /** NocoReach actions check a NocoReach role besides the sign-in, so none admits any signed-in caller. */
   signedInActions: [] as string[],
 };
+
+/**
+ * Operations whose allowed callers cannot get past a system the isolated instance lacks, and the error that system
+ * answers with; the permission scan counts those answers as unverified rather than as missing data.
+ */
+export const QUALITY_CONDITIONS = [
+  {
+    on: ['POST /api/agents/runners/register'],
+    reason:
+      'Registering a Runner needs a one-time registration token issued for a real Runner, which the isolated instance has not issued (app-plugin-agents routes/runners/runner.js, REGISTRATION_TOKEN_INVALID).',
+    errors: [{ status: 401 }],
+  },
+];
+
+/** Operations whose documented access is wider than the check their code makes. */
+export const QUALITY_MISMATCHES = [
+  {
+    on: ['GET /api/nocoreach/{resource}/{action}'],
+    reason:
+      'Documented public (security: []) for the OAuth callback, but every other action needs a session (server/routes/nocoreach.ts:86) and the NocoReach permission (server/routes/nocoreach.ts:128).',
+  },
+];

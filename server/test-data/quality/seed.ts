@@ -10,9 +10,11 @@
  * only ids, memberships, synthetic markers and permission lists, all read from the running permission settings.
  */
 import { createHash, randomUUID } from 'node:crypto';
+import { agentsToken } from '@nocobase/app-plugin-agents/server/tokens';
 import { authorizationToken } from '@nocobase/app-plugin-authorization/server';
 import { userManagementServiceToken } from '@nocobase/app-plugin-users/server';
 import type { Application } from '@nocobase/app-server/application';
+import { apiDocsToken } from '@nocobase/app-server/router';
 import { demoProjectsOf } from '../../nocoreach/demo-data/index.js';
 import type { DemoHost } from '../../nocoreach/demo-data/host.js';
 import type { TaskService } from '../../nocoreach/execution/service.js';
@@ -21,9 +23,11 @@ import { manualTasksToken } from '../../providers/manual-tasks.js';
 import { applicationAction } from '../../access/catalog.js';
 import {
   QUALITY_AUTHENTICATION,
+  QUALITY_CONDITIONS,
   QUALITY_DISPOSABLE_OPERATIONS,
   QUALITY_IDENTITIES,
   QUALITY_KNOWLEDGE_EDITOR,
+  QUALITY_MISMATCHES,
   QUALITY_PROJECTS,
   QUALITY_SEED,
   QUALITY_VIEWER_ACCESS,
@@ -53,8 +57,11 @@ interface ManifestIdentity {
   username: string;
   source: 'generated';
   purpose: string;
-  signIn: { email: string };
-  /** Business actions held, plain on every project or the application, `@<project>` where only on that project. */
+  signIn: { username: string; email: string };
+  /**
+   * Business actions held: the actions the API document declares, and NocoReach's own. A plain action reaches every
+   * record; `<action>.member`, from a role on its holder's projects, only the records whose lists name the identity.
+   */
   grants: string[];
 }
 
@@ -66,13 +73,14 @@ interface ProtectedRecord {
   write: string[];
   readBack?: string;
   boundary: 'container' | 'record-action';
-  on?: string[];
 }
 
 /**
- * `readBack` must be a GET path, and NocoReach's project actions read their input from a POST body only, so only the
- * project list has one; tasks and knowledge are read back with `nrTaskWork/get` and `nrKnowledge/get` (POST, the ids in
- * `bindings`), which the read lists are proven against (tests/nocoreach/quality-test-data-app.test.ts).
+ * Every record has one entry, its lists applying to every operation. `readBack` must be a GET path, and NocoReach's
+ * project actions read their input from a POST body only, so only the project list has one; tasks and knowledge are
+ * read back with `nrTaskWork/get` and `nrKnowledge/get` (POST, the ids in `bindings`), which the read lists are proven
+ * against (tests/nocoreach/quality-test-data-app.test.ts). No entry narrows its lists with `on`: NocoReach's actions
+ * share the documented `/api/nocoreach/{resource}/{action}`, so a key naming one action matches no operation.
  */
 
 export interface QualityManifest {
@@ -80,7 +88,12 @@ export interface QualityManifest {
   identities: ManifestIdentity[];
   authentication: typeof QUALITY_AUTHENTICATION;
   protected: ProtectedRecord[];
-  bindings: { values: Record<string, string> };
+  bindings: {
+    values: Record<string, string>;
+    paths: Record<string, Record<string, string>>;
+  };
+  conditions: typeof QUALITY_CONDITIONS;
+  mismatches: typeof QUALITY_MISMATCHES;
   projects: {
     key: QualityProject;
     id: string;
@@ -96,7 +109,7 @@ export interface QualityManifest {
     operation: string;
     targetUserId?: string;
     targetUsername?: string;
-    signIn: { email: string };
+    signIn: { username: string; email: string };
   }[];
 }
 
@@ -341,15 +354,32 @@ function allowsAs(app: Application, userId: string) {
   };
 }
 
+/** The business actions the API document declares (`x-cli.action`), by which the permission scan judges operations. */
+async function documentedActions(app: Application): Promise<string[]> {
+  const document = await app.container.resolve(apiDocsToken).getDocument();
+  const actions = new Set<string>();
+  for (const item of Object.values(document.paths ?? {}))
+    for (const operation of Object.values(item ?? {})) {
+      const action = (operation as { 'x-cli'?: { action?: unknown } } | null)?.[
+        'x-cli'
+      ]?.action;
+      if (typeof action === 'string') actions.add(action);
+    }
+  return [...actions];
+}
+
 /** The business actions a person holds, from the permission sets the application is running with. */
 async function grantsOf(
   app: Application,
   state: QualityState,
   userId: string,
+  documented: readonly string[],
 ): Promise<string[]> {
   const { access } = runtimeOf(app);
   const can = allowsAs(app, userId);
   const grants: string[] = [];
+  // NocoReach's own actions (access/catalog.ts): a role on every project reaches every record, a role on its holder's
+  // projects only theirs.
   for (const { resource, action } of access.catalogue()) {
     const name = `${resource}.${action}`;
     if (applicationAction(resource, action)) {
@@ -364,9 +394,37 @@ async function grantsOf(
       (await can(resource, action))
     )
       grants.push(name);
-    else for (const key of held) grants.push(`${name}@${key}`);
+    else if (held.length) grants.push(`${name}.member`);
   }
-  return grants.sort();
+  // The document's actions: `<type>:<id>/<action>` is a grant the authorization checks (pages, settings items, mail),
+  // any other an action the Agents caller gate allows a person, which on the Agents routes also needs a NocoReach role
+  // (access/plugin-boundary.ts).
+  const member = (await access.role(userId)) !== null;
+  const authorization = app.container.resolve(authorizationToken);
+  const principal = { type: 'user', id: userId };
+  const context = authorization.for({
+    principal,
+    subjects: [
+      { type: 'authenticated', id: '*' },
+      ...(await authorization.subjects.resolveFor(principal)),
+    ],
+  });
+  const gate = await app.container
+    .resolve(agentsToken)
+    .gate.allowed({ kind: 'user', userId, displayName: userId });
+  for (const action of documented) {
+    const typed = /^([^:/]+):(.+)\/([^/]+)$/.exec(action);
+    if (
+      typed
+        ? await context.can({
+            resource: { type: typed[1], id: typed[2] },
+            action: typed[3],
+          })
+        : member && gate.has(action)
+    )
+      grants.push(action);
+  }
+  return [...new Set(grants)].sort();
 }
 
 /** The identities holding a business action in a project, optionally limited further by the code that serves it. */
@@ -396,6 +454,7 @@ async function manifestOf(
   app: Application,
   state: QualityState,
 ): Promise<QualityManifest> {
+  const documented = await documentedActions(app);
   const identities: ManifestIdentity[] = [];
   for (const spec of QUALITY_IDENTITIES) {
     const name = username(spec.key);
@@ -406,8 +465,13 @@ async function manifestOf(
       username: name,
       source: 'generated',
       purpose: spec.purpose,
-      signIn: { email: emailOf(name) },
-      grants: await grantsOf(app, state, state.identities[spec.key]),
+      signIn: { username: name, email: emailOf(name) },
+      grants: await grantsOf(
+        app,
+        state,
+        state.identities[spec.key],
+        documented,
+      ),
     });
   }
   const administrators = new Set(
@@ -460,15 +524,14 @@ async function manifestOf(
       createdByKey: knowledgeBy,
       createdById: state.identities[knowledgeBy],
     });
-    const taskMarkers = [marker('task', owner)];
-    const taskReaders = await holders(app, state, 'nrTaskWork', 'get', project);
     protectedRecords.push(
       {
         entity: 'nrTasks',
         id: task,
-        markers: taskMarkers,
-        read: taskReaders,
-        // Owner-only commands: the command's grant, then the task's owner or an administrator (execution/service.ts).
+        markers: [marker('task', owner)],
+        read: await holders(app, state, 'nrTaskWork', 'get', project),
+        // A taken task's commands are its owner's or an administrator's (execution/service.ts); only a comment is open
+        // to every member who works on tasks, which the application test proves.
         write: await holders(
           app,
           state,
@@ -478,37 +541,16 @@ async function manifestOf(
           (k) => k === owner || administrators.has(k),
         ),
         boundary: 'container',
-        on: ['POST /api/nocoreach/nrTaskWork/advance'],
       },
-      // Commenting is open to every reader who may work on tasks.
       {
-        entity: 'nrTasks',
-        id: task,
-        markers: taskMarkers,
-        read: taskReaders,
-        write: await holders(
-          app,
-          state,
-          'nrTaskWork',
-          'command.comment',
-          project,
-        ),
+        entity: 'nrKnowledge',
+        id: knowledge,
+        markers: [marker('knowledge', key)],
+        read: await holders(app, state, 'nrKnowledge', 'get', project),
+        write: await holders(app, state, 'nrKnowledge', 'edit', project),
         boundary: 'record-action',
-        on: ['POST /api/nocoreach/nrTaskWork/advance'],
       },
     );
-    protectedRecords.push({
-      entity: 'nrKnowledge',
-      id: knowledge,
-      markers: [marker('knowledge', key)],
-      read: await holders(app, state, 'nrKnowledge', 'get', project),
-      write: await holders(app, state, 'nrKnowledge', 'edit', project),
-      boundary: 'record-action',
-      on: [
-        'POST /api/nocoreach/nrKnowledge/edit',
-        'POST /api/nocoreach/nrKnowledge/remove',
-      ],
-    });
   }
 
   const alpha = state.records.alpha;
@@ -523,7 +565,18 @@ async function manifestOf(
         projectId: state.projects.alpha,
         ...(alpha ? { taskId: alpha.task, itemId: alpha.knowledge } : {}),
       },
+      paths: {
+        // The generic route serves every NocoReach action; a read of the project list stands for it.
+        'GET /api/nocoreach/{resource}/{action}': {
+          resource: 'nrProjects',
+          action: 'list',
+        },
+        '/api/nocoreachAccess/members/*': { id: state.identities.memberPeer },
+        '/api/nocoreachAccess/roles/*': { id: QUALITY_VIEWER_ROLE },
+      },
     },
+    conditions: QUALITY_CONDITIONS,
+    mismatches: QUALITY_MISMATCHES,
     projects,
     entities,
     disposableIdentities: state.disposable.map((person, index) => ({
@@ -538,7 +591,10 @@ async function manifestOf(
             targetUsername: `quality_target_${index}`,
           }
         : {}),
-      signIn: { email: emailOf(`quality_disposable_${index}`) },
+      signIn: {
+        username: `quality_disposable_${index}`,
+        email: emailOf(`quality_disposable_${index}`),
+      },
     })),
   };
 }
