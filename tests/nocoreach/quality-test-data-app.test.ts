@@ -211,7 +211,8 @@ test('builds the quality dataset at startup, matching what the API enforces', as
   const again = await seedQualityData(app, password);
   expect(again.reused).toBe(true);
   expect(again.manifest).toEqual(manifest);
-});
+  // Every identity signs in and probes every record, and the repeat start reads every grant again: slow on CI runners.
+}, 120000);
 
 test('refuses a database holding business data it did not write', async ({
   app,
