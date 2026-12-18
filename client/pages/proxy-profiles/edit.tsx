@@ -1,8 +1,10 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigationGuard } from '@nocobase/app-client';
 import { useNocoReachLocale, $t } from '#i18n';
 import { toast } from '#lib/toast';
+import { confirmUnsavedLeave } from '#components/reach/confirm';
 import { RouteDialog } from '#components/route-dialog';
 import { Button } from '#components/ui/button';
 import { Input } from '#components/ui/input';
@@ -104,6 +106,14 @@ function ProfileForm({ profile }: { profile?: Profile }) {
     password: '',
     clearAuth: false,
   }));
+  // Cancel, Close, Escape and browser back all leave through navigation, so one guard asks before
+  // dropping edits; typing a value back to what the dialog opened with counts as unchanged.
+  const [initial] = useState(() => JSON.stringify(form));
+  const savedRef = useRef(false);
+  const dirty = JSON.stringify(form) !== initial;
+  useNavigationGuard(
+    async () => savedRef.current || !dirty || (await confirmUnsavedLeave()),
+  );
   const [revision] = useState(profile?.revision);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null),
@@ -169,6 +179,7 @@ function ProfileForm({ profile }: { profile?: Profile }) {
             }),
         ...(profileId ? { id: profileId, revision } : {}),
       });
+      savedRef.current = true;
       await client.invalidateQueries({ queryKey: proxyKey });
       toast.success(() => $t('proxyProfiles.proxyProfileSaved'));
       close();

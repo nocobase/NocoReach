@@ -354,6 +354,13 @@ label:has(> .sr-only:focus-visible),
   background: color-mix(in srgb, var(--destructive) 5%, var(--card));
   border-color: color-mix(in srgb, var(--destructive) 20%, var(--border));
 }
+/* The destructive red alone, and the primitive's 90% of it for the message,
+   falls under 4.5:1 on that tint. Shading it toward the foreground keeps the
+   error text readable in both color schemes: darker in light, lighter in dark. */
+[data-slot='alert'].text-destructive,
+[data-slot='alert'].text-destructive > [data-slot='alert-description'] {
+  color: color-mix(in oklch, var(--destructive) 80%, var(--foreground));
+}
 [data-slot='alert-dialog-header']:has([data-slot='alert-dialog-media']) {
   grid-template-columns: max-content minmax(0, 1fr);
   column-gap: calc(var(--spacing) * 4);

@@ -16,6 +16,11 @@ function: Network
     "expected": "Reopening the profile shows the new destination."
   },
   {
+    "key": "network.discard",
+    "title": "Back out of a half-filled proxy profile",
+    "expected": "Cancel, Close or browser back with unsaved input first asks to discard it; Cancel in that question returns to the form with the input kept, and Discard closes it without saving a profile."
+  },
+  {
     "key": "network.test",
     "title": "Check proxy connectivity",
     "expected": "The selected proxy shows a connection result."
