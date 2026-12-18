@@ -65,10 +65,7 @@ function RouterProbe() {
   return null;
 }
 
-async function show(
-  entries: (string | { pathname: string; search: string; state: unknown })[],
-  execute = vi.fn(async () => view),
-) {
+async function show(entries: string[], execute = vi.fn(async () => view)) {
   const runtime = new I18nRuntime({
     defaultLocale: 'en-US',
     locales: ['en-US'],
@@ -109,7 +106,7 @@ const cancelIn = (title: string) =>
         ?.textContent?.includes(title),
     )!;
 
-it('reopens New set from its address after a refresh and keeps the page parameters on close', async () => {
+it('reopens New scheme from its address after a refresh and keeps the page parameters on close', async () => {
   await show(['/rules?project=1&newScheme=1']);
   await screen.findByRole('dialog', { name: $t('analysisSchemes.new') });
   fireEvent.click(cancelIn($t('analysisSchemes.new')));
@@ -117,7 +114,7 @@ it('reopens New set from its address after a refresh and keeps the page paramete
   expect(where.search).toBe('?project=1');
 });
 
-it('opens New set on its own address and goes back to the page when closed unchanged', async () => {
+it('opens New scheme on its own address and goes back to the page when closed unchanged', async () => {
   await show(['/rules?project=1']);
   fireEvent.click(
     screen.getByRole('button', { name: $t('analysisSchemes.new') }),
@@ -153,14 +150,7 @@ it('asks before Cancel throws away a typed name, and Keep editing keeps it', asy
 });
 
 it('asks before browser Back throws away a typed name', async () => {
-  await show([
-    '/rules?project=1',
-    {
-      pathname: '/rules',
-      search: '?project=1&newScheme=1',
-      state: { newScheme: true },
-    },
-  ]);
+  await show(['/rules?project=1', '/rules?project=1&newScheme=1']);
   await screen.findByRole('dialog', { name: $t('analysisSchemes.new') });
   fireEvent.change(nameInput(), { target: { value: 'Launch' } });
   act(() => void where.go!(-1));
@@ -174,14 +164,7 @@ it('asks before browser Back throws away a typed name', async () => {
 });
 
 it('throws away a typed name when browser Back is confirmed', async () => {
-  await show([
-    '/rules?project=1',
-    {
-      pathname: '/rules',
-      search: '?project=1&newScheme=1',
-      state: { newScheme: true },
-    },
-  ]);
+  await show(['/rules?project=1', '/rules?project=1&newScheme=1']);
   await screen.findByRole('dialog', { name: $t('analysisSchemes.new') });
   fireEvent.change(nameInput(), { target: { value: 'Launch' } });
   act(() => void where.go!(-1));
@@ -192,7 +175,7 @@ it('throws away a typed name when browser Back is confirmed', async () => {
   expect(where.router).toBe('?project=1');
 });
 
-it('leaves the address without asking once the new set is saved', async () => {
+it('leaves the address without asking once the new scheme is saved', async () => {
   const execute = await show(['/rules?project=1&newScheme=1']);
   await screen.findByRole('dialog', { name: $t('analysisSchemes.new') });
   fireEvent.change(nameInput(), { target: { value: 'Launch' } });

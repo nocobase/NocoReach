@@ -18,7 +18,7 @@ function: Analysis rules
   {
     "key": "analysisRules.createReload",
     "title": "Reload the page while creating a rule set",
-    "expected": "The New set dialog is open again over the same rules page."
+    "expected": "The New scheme dialog is open again over the same rules page."
   },
   {
     "key": "analysisRules.createDiscard",

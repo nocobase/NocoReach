@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useNavigationGuard } from '@nocobase/app-client';
 import { Copy, Pencil, Plus, Loader2 } from 'lucide-react';
 import { $t, useMessageState } from '#i18n';
@@ -37,9 +37,10 @@ type Execute = (
 ) => Promise<View | undefined>;
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : $t('common.saveFailed');
-// New set's dialog has its own address (?newScheme=1 beside the page's other parameters), so a refresh reopens it over
-// the same page. Opening pushes a history entry; closing goes back to it, or replaces the address when the dialog was
-// opened from a link or a refresh.
+// New scheme's dialog has its own address (?newScheme=1 beside the page's other parameters), so a refresh reopens it over
+// the same page. Opening pushes a history entry and closing goes back to it. When this page did not push the entry
+// (a link, a refresh), closing replaces the address instead: the entry before may belong to another document, or have
+// been rewritten by the navigation guard after a declined Back.
 const NEW_SCHEME = 'newScheme';
 const toggleNew = (on: boolean) => (params: URLSearchParams) => {
   const next = new URLSearchParams(params);
@@ -81,12 +82,14 @@ export function SchemeManager({
     [error, setError] = useMessageState('');
   const triggerRef = useRef<HTMLElement | null>(null);
   const [params, setParams] = useSearchParams();
-  const location = useLocation();
   const navigate = useNavigate();
   const leavingRef = useRef(false);
+  const pushedRef = useRef(false);
   const inUrl = params.has(NEW_SCHEME);
   const isNew = dialog === 'create' && !target;
-  const dirty = name !== initialName;
+  // A name dialog with a changed name; a name typed back to how the dialog opened counts as unchanged.
+  const dirty =
+    dialog !== null && dialog !== 'activate' && name !== initialName;
   const schemeCount = view.schemes?.length;
   const allowed = canCreate && schemeCount !== undefined && schemeCount < 5;
   const fill = (mode: 'create' | 'rename' | 'activate', id = '') => {
@@ -105,7 +108,7 @@ export function SchemeManager({
     setError('');
     setDialog(mode);
   };
-  // The address decides New set's dialog: it opens when ?newScheme appears (a click, a refresh or Forward) and closes
+  // The address decides New scheme's dialog: it opens when ?newScheme appears (a click, a refresh or Forward) and closes
   // when it goes, which the guard below lets happen only once a changed name may be thrown away.
   if (inUrl && dialog === null && allowed) fill('create');
   if (!inUrl && isNew) setDialog(null);
@@ -123,11 +126,12 @@ export function SchemeManager({
   // Cancel, Save and the close button have already decided, so leaving the address does not ask again.
   const leaveNew = () => {
     leavingRef.current = true;
-    if ((location.state as Record<string, unknown> | null)?.[NEW_SCHEME])
+    if (pushedRef.current) {
+      pushedRef.current = false;
       void navigate(-1);
-    else setParams(toggleNew(false), { replace: true });
+    } else setParams(toggleNew(false), { replace: true });
   };
-  // Only before the dialog opens: the set saved from it may be the fifth while its address is being left.
+  // Only before the dialog opens: the scheme saved from it may be the fifth while its address is being left.
   const unwanted =
     inUrl &&
     dialog === null &&
@@ -135,22 +139,32 @@ export function SchemeManager({
     schemeCount !== undefined &&
     !allowed;
   useEffect(() => {
-    // A link to New set for someone who cannot add one, or with five sets already, falls back to the page.
+    // A link to New scheme for someone who cannot add one, or with five schemes already, falls back to the page.
     if (unwanted) setParams(toggleNew(false), { replace: true });
   }, [unwanted, setParams]);
+  useEffect(() => {
+    if (!dirty) return;
+    // Leaving the document, such as Back past an entry the guard above cannot place after a refresh, asks the
+    // browser's own question, as New task does.
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, [dirty]);
   if (!view.schemes) return null;
   const open = (mode: 'create' | 'rename' | 'activate', id = '') => {
     triggerRef.current = document.activeElement as HTMLElement;
-    if (mode === 'create' && !id)
-      setParams(toggleNew(true), { state: { [NEW_SCHEME]: true } });
-    else fill(mode, id);
+    if (mode === 'create' && !id) {
+      pushedRef.current = true;
+      setParams(toggleNew(true));
+    } else fill(mode, id);
   };
-  // Cancel, the close button and Escape ask before throwing away a changed name; a name typed back to how the dialog
-  // opened counts as unchanged.
+  // Cancel, the close button and Escape ask before throwing away a changed name.
   const close = async () => {
     if (disabled) return;
-    if (dialog !== 'activate' && dirty && !(await confirmUnsavedLeave()))
-      return;
+    if (dirty && !(await confirmUnsavedLeave())) return;
     if (isNew) leaveNew();
     else setDialog(null);
   };
