@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigationGuard } from '@nocobase/app-client';
@@ -106,14 +106,30 @@ function ProfileForm({ profile }: { profile?: Profile }) {
     password: '',
     clearAuth: false,
   }));
-  // Cancel, Close, Escape and browser back all leave through navigation, so one guard asks before
+  // Cancel, Close, Escape and in-app back all leave through navigation, so one guard asks before
   // dropping edits; typing a value back to what the dialog opened with counts as unchanged.
+  // While a save runs the guard refuses, so no Discard question outlives a save that closes the form.
   const [initial] = useState(() => JSON.stringify(form));
-  const savedRef = useRef(false);
+  const savedRef = useRef(false),
+    savingRef = useRef(false);
   const dirty = JSON.stringify(form) !== initial;
-  useNavigationGuard(
-    async () => savedRef.current || !dirty || (await confirmUnsavedLeave()),
-  );
+  useNavigationGuard(async () => {
+    if (savedRef.current) return true;
+    if (savingRef.current) return false;
+    return !dirty || (await confirmUnsavedLeave());
+  });
+  // Back to another document (the form opened by its address) or a reload leaves the application,
+  // which only the browser's own question can stop.
+  useEffect(() => {
+    if (!dirty) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (savedRef.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, [dirty]);
   const [revision] = useState(profile?.revision);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null),
@@ -164,6 +180,7 @@ function ProfileForm({ profile }: { profile?: Profile }) {
       return;
     }
     setBusy(true);
+    savingRef.current = true;
     setError(null);
     try {
       await proxyRequest('save', {
@@ -186,6 +203,7 @@ function ProfileForm({ profile }: { profile?: Profile }) {
     } catch (e) {
       setError(e);
     } finally {
+      savingRef.current = false;
       setBusy(false);
     }
   }

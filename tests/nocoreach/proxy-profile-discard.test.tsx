@@ -110,3 +110,55 @@ it('closes after a successful save without asking, and keeps asking after a fail
   expect(await leave()).toBe(true);
   expect(confirmLeave).toHaveBeenCalledTimes(1);
 });
+
+it('asks the browser before unloading a changed form, and not an unchanged one', () => {
+  renderForm();
+  const unload = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(unload()).toBe(false);
+  fireEvent.change(name(), { target: { value: 'Office proxy' } });
+  expect(unload()).toBe(true);
+  fireEvent.change(name(), { target: { value: '' } });
+  expect(unload()).toBe(false);
+});
+
+it('refuses to leave while a save runs, then lets a success close and a failure ask again', async () => {
+  renderForm();
+  fireEvent.change(name(), { target: { value: 'Office proxy' } });
+  fireEvent.change(screen.getByLabelText(/^Proxy address/), {
+    target: { value: 'http://proxy.example.com:7890' },
+  });
+  let settle: (ok: boolean) => void = () => undefined;
+  const pendingSave = () =>
+    request.mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          settle = (ok) =>
+            ok
+              ? resolve({})
+              : reject(Object.assign(new Error('failed'), { status: 500 }));
+        }),
+    );
+
+  pendingSave();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByRole('button', { name: 'Working…' });
+  expect(await leave()).toBe(false);
+  settle(false);
+  await screen.findByRole('alert');
+  confirmLeave.mockResolvedValueOnce(false);
+  expect(await leave()).toBe(false);
+  expect(confirmLeave).toHaveBeenCalledTimes(1);
+
+  pendingSave();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByRole('button', { name: 'Working…' });
+  expect(await leave()).toBe(false);
+  settle(true);
+  await vi.waitFor(() => expect(navigate).toHaveBeenCalled());
+  expect(await leave()).toBe(true);
+  expect(confirmLeave).toHaveBeenCalledTimes(1);
+});
