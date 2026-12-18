@@ -36,6 +36,8 @@ import { Failure, Field, StateBadge } from './shared.js';
  * The row's "…" menu: change the time and run now (daily analysis only), pause or turn on, and the technical details the Scheduler
  * plugin reports. Pausing asks first; turning on does not. Each dialog keeps a failed request open with its reason,
  * and a request that lost access or found the task gone closes it and refreshes the list instead.
+ * Crossing the phone breakpoint swaps table rows and cards and so replaces this menu mid-request; the outcome still
+ * reaches the page (its toast, the returned state, the refresh), and only this menu's own dialog state is skipped.
  */
 export function ScheduleMenu({
   schedule,
@@ -82,18 +84,16 @@ export function ScheduleMenu({
           path: `nocoreach/schedules/${encodeURIComponent(schedule.id)}/trigger`,
           json: { requestId: requestIdRef.current },
         });
-        if (!aliveRef.current) return;
         requestIdRef.current = undefined;
         toast.add({ type: 'success', title: t('schedules.triggered') });
-        setOpen(null);
         changed();
+        if (aliveRef.current) setOpen(null);
         return;
       }
       const response = await api.request<{ data: Schedule }>({
         method: 'POST',
         path: `scheduler/schedules/${encodeURIComponent(schedule.id)}/${action}`,
       });
-      if (!aliveRef.current) return;
       toast.add({
         type: 'success',
         title: t(
@@ -103,18 +103,17 @@ export function ScheduleMenu({
           { name: format.name(response.data) },
         ),
       });
-      setOpen(null);
       changed(response.data);
+      if (aliveRef.current) setOpen(null);
     } catch (failure) {
-      if (!aliveRef.current) return;
       const kind = errorKind(failure);
-      setError(failure);
-      if (kind !== 'failed') {
-        setOpen(null);
-        invalidated();
+      if (aliveRef.current) {
+        setError(failure);
+        if (kind !== 'failed') setOpen(null);
       }
-      // Turning on has no dialog to hold the reason.
-      if (kind !== 'failed' || action === 'enable')
+      if (kind !== 'failed') invalidated();
+      // Turning on has no dialog to hold the reason, and neither has a menu that a resize replaced.
+      if (kind !== 'failed' || action === 'enable' || !aliveRef.current)
         toast.add({ type: 'error', title: t(`schedules.${kind}`) });
     } finally {
       pendingRef.current = false;

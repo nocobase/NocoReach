@@ -3,6 +3,7 @@
 import { test as __vitest_test, vi } from 'vitest';
 vi.setConfig({ testTimeout: 60000 });
 import assert from 'node:assert/strict';
+import { businessApiError } from '../../server/nocoreach/api-error.js';
 import { projectId, secretKey, requireAccess, roleOf, adminOnly, callbackUri } from '../../server/nocoreach/policy.js';
 import * as g from '../../server/nocoreach/google-client.js';
 import * as __policy from '../../server/nocoreach/policy.js';
@@ -27,8 +28,36 @@ test('roles: anonymous and not-joined users are refused, members cannot change s
 });
 test('reused connector requests read-only scopes, explicit consent and unpredictable state',()=>{assert.notEqual(g.createOAuthState(),g.createOAuthState());const url=new URL(g.buildAuthorizationUrl({clientId:'test',redirectUri:'http://localhost/cb',state:'abc'}));assert.equal(url.searchParams.get('access_type'),'offline');assert.equal(url.searchParams.get('state'),'abc');assert.ok(g.GOOGLE_SCOPES.filter(s=>s.startsWith('https:')).every(s=>s.endsWith('.readonly')));});
 
-test('an AI suggestion that fails says so plainly when online AI is not connected yet',()=>{
- const {aiFail}=__policy;
- assert.throws(()=>aiFail(Object.assign(new Error('在线 AI 员工未启用'),{status:409}),'在线 AI 这次没有回答'),e=>e.status===409&&/还没有接入在线 AI/.test(e.message));
- assert.throws(()=>aiFail(new Error('timeout'),'在线 AI 这次没有回答'),e=>e.status===502&&e.message==='在线 AI 这次没有回答');
+test('an AI suggestion that fails says so plainly when online AI is not connected yet', () => {
+  const { aiFail } = __policy;
+  assert.throws(
+    () => aiFail({ status: 409 }, 'Suggestion unavailable'),
+    (error) => {
+      assert.equal(error.status, 409);
+      for (const [locale, message] of [
+        [
+          'en-US',
+          "Online AI isn't connected yet. Set up a model under AI team › Agent › Model services.",
+        ],
+        [
+          'zh-CN',
+          '还没有接入在线 AI。请先在“AI 团队 › Agent › 模型服务”中配置模型。',
+        ],
+      ]) {
+        const payload = businessApiError(
+          error.status,
+          error.message,
+          undefined,
+          locale,
+        ).toPayload();
+        assert.deepEqual(payload.localizedMessage, { locale, message });
+        assert.equal(payload.metadata.key, 'messages.onlineAiNotConnectedYet');
+      }
+      return true;
+    },
+  );
+  assert.throws(
+    () => aiFail(new Error('timeout'), '在线 AI 这次没有回答'),
+    (e) => e.status === 502 && e.message === '在线 AI 这次没有回答',
+  );
 });

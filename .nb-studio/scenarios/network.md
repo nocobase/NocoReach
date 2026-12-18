@@ -16,6 +16,11 @@ function: Network
     "expected": "Reopening the profile shows the new destination."
   },
   {
+    "key": "network.discard",
+    "title": "Keep or discard unsaved proxy changes",
+    "expected": "Leaving the proxy form with unsaved changes asks first; Cancel keeps the typed address in the form, and Discard closes it with the saved proxy unchanged."
+  },
+  {
     "key": "network.test",
     "title": "Check proxy connectivity",
     "expected": "The selected proxy shows a connection result."

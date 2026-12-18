@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { NavigationGuardProvider } from '@nocobase/app-client';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import english from '../../shared/i18n/en.json';
@@ -50,8 +51,13 @@ const failed = (key: string, host = 'github.com') =>
   new NocoReachHttpError(server(key, host), 502, {
     error: { message: server(key, host) },
   });
+// The application wraps every page in its navigation guard, which forms with unsaved input register with.
 const inRouter = (ui: React.ReactNode) =>
-  render(<MemoryRouter>{ui}</MemoryRouter>);
+  render(
+    <MemoryRouter>
+      <NavigationGuardProvider>{ui}</NavigationGuardProvider>
+    </MemoryRouter>,
+  );
 
 describe('recognizing a request that got no answer in an error', () => {
   it.each(networkFailureEntries.map((entry) => [entry.key, entry]))(

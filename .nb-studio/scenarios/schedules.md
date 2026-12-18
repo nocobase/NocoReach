@@ -19,6 +19,11 @@ function: Schedules
     "key": "schedules.history",
     "title": "Inspect a scheduled run",
     "expected": "The history shows the selected run's outcome."
+  },
+  {
+    "key": "schedules.phone-list",
+    "title": "Review automatic runs on a phone",
+    "expected": "At 390px wide, each schedule is one card showing its name, status, schedule, last run and next run, with Run history and the … menu, all without scrolling sideways."
   }
 ]
 ```
