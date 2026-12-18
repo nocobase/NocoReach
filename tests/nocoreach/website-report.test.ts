@@ -24,7 +24,7 @@ test('period: deduplicated totals for both periods, the daily line and the first
   // GA4 also answers each range on the other range's days, at zero.
   if(dims==='date')return report(['date','dateRange'],m,[[['20261005','current'],[10,6,15,9,900,40,90,1,0.06]],[['20261004','current'],[12,6,15,9,900,40,90,1,0.06]],[['20260928','previous'],[8,5,12,6,600,30,70,1,0.05]],[['20260928','current'],[0,0,0,0,0,0,0,0,0]],[['20261004','previous'],[0,0,0,0,0,0,0,0,0]]]);
   if(dims==='pagePath,pageTitle')return report(['pagePath','pageTitle'],m,[[['/docs','Docs'],[300,50,4000,600,3]],[['/docs','Docs (old)'],[20,5,100,30,0]],[['/','Home'],[100,40,2000,200,1]]]);
-  if(dims==='sessionSource,sessionMedium,sessionDefaultChannelGroup')return report(['sessionSource','sessionMedium','sessionDefaultChannelGroup'],m,[[['google','organic','Organic Search'],[50,30,80,50,4000,200,500,6,0.07]],[['chatgpt.com','referral','AI Assistant'],[9,8,11,9,1500,30,60,2,0.18]],[['perplexity.ai','referral','AI Assistant'],[3,3,4,3,300,8,20,0,0]]]);
+  if(dims==='sessionSource,sessionMedium')return report(['sessionSource','sessionMedium'],m,[[['google','organic'],[50,30,80,50,4000,200,500,6,0.07]],[['chatgpt.com','referral'],[9,8,11,9,1500,30,60,2,0.18]],[['perplexity.ai','referral'],[3,3,4,3,300,8,20,0,0]]]);
   return report(r.dimensions.map(d=>d.name),m,[]);};
  const {g,calls}=fake((method,body)=>method==='batchRunReports'?{reports:body.requests.map(r=>answer(dimsOf(r),r))}:null);
  const v=await g.period('1','123',w);
@@ -191,17 +191,37 @@ test('row: one row filtered exactly, unknown tables refused',async()=>{
  await assert.rejects(g.row('1','123',w,{table:'sourceMedium',dims:{sessionDefaultChannelGroup:'Referral'}}),e=>e.status===400);
 });
 
-test('source / medium: read with the channel, keeping the first 300 rows and each channel\'s first 50 besides',async()=>{
- const metrics=TABLES.sourceMedium.metrics||['activeUsers','newUsers','sessions','engagedSessions','userEngagementDuration','screenPageViews','eventCount','keyEvents','sessionKeyEventRate'];
- // 400 Referral sites ahead of Email's 60 sources, sorted by sessions as GA4 answers.
- const rows=[...Array.from({length:400},(_,i)=>[[`site${i}.com`,'referral','Referral'],metrics.map(()=>1000-i)]),...Array.from({length:60},(_,i)=>[[`list${i}`,'email','Email'],metrics.map(()=>500-i)])];
- const r=tableRows('sourceMedium',report(['sessionSource','sessionMedium','sessionDefaultChannelGroup'],metrics,rows));
- const by=c=>r.filter(x=>x.dims.sessionDefaultChannelGroup===c).length;
- assert.equal(by('Referral'),300,'Referral fills the first 300');
- assert.equal(by('Email'),50,'Email keeps its first 50 past them');
- assert.deepEqual(r.at(-1).dims,{sessionSource:'list49',sessionMedium:'email',sessionDefaultChannelGroup:'Email'});
- assert.equal(r[0].key,'site0.com\u0001referral\u0001Referral');
- assert.deepEqual(TABLES.sourceMedium.dims,['sessionSource','sessionMedium','sessionDefaultChannelGroup']);
+test('channel row: its sources read in the same batch, filtered by the channel, for the detail\'s window; GA4\'s row count says how many there are',async()=>{
+ const w=windowFor('2026-10-10','7');
+ const metrics=['activeUsers','newUsers','sessions','engagedSessions','userEngagementDuration','screenPageViews','eventCount','keyEvents','sessionKeyEventRate'];
+ // Referral's only site, which a period table of 1,000 rows of other channels would leave out, and a channel with 620 sources.
+ const sources={Referral:{rows:[[['aocr.org','referral'],metrics.map(()=>7)]],rowCount:1},Email:{rows:Array.from({length:500},(_,i)=>[[`list${i}`,'email'],metrics.map(()=>600-i)]),rowCount:620}};
+ const {g,calls}=fake((method,body)=>({reports:body.requests.map(r=>{const d=r.dimensions.map(x=>x.name);
+  if(d.join()==='sessionSource,sessionMedium'){const c=r.dimensionFilter.andGroup.expressions[0].filter.stringFilter.value,x=sources[c];return {...report(d,r.metrics.map(m=>m.name),x.rows),rowCount:x.rowCount};}
+  return report(d.concat('dateRange'),r.metrics.map(m=>m.name),[]);})}));
+ const keys=[];const load=g.history.load.bind(g.history);g.history.load=(id,key,...rest)=>{keys.push(key[0]);return load(id,key,...rest);};
+ const v=await g.row('1','123',w,{table:'channel',dims:{sessionDefaultChannelGroup:'Referral'}});
+ assert.equal(calls.length,1,'one GA4 request, as before');
+ const q=calls[0].body.requests[2];
+ assert.deepEqual([q.dimensions.map(d=>d.name),q.dateRanges,q.limit,q.orderBys[0].metric.metricName],[['sessionSource','sessionMedium'],[{startDate:w.start,endDate:w.end}],'500','sessions']);
+ assert.deepEqual(q.dimensionFilter.andGroup.expressions.map(e=>[e.filter.fieldName,e.filter.stringFilter.value]),[['sessionDefaultChannelGroup','Referral']]);
+ assert.deepEqual(v.sources.map(r=>[r.key,r.dims,r.sessions]),[['aocr.org\u0001referral\u0001Referral',{sessionSource:'aocr.org',sessionMedium:'referral',sessionDefaultChannelGroup:'Referral'},7]]);
+ assert.equal(v.sourceCount,1);
+ const e=await g.row('1','123',w,{table:'channel',dims:{sessionDefaultChannelGroup:'Email'}});
+ assert.equal(e.sources.length,500);assert.equal(e.sourceCount,620,'more sources than the detail reads');
+ assert.deepEqual(keys,['row-sources','row-sources'],'kept apart from channel details saved before they had sources');
+ await g.row('1','123',w,{table:'country',dims:{countryId:'US',country:'United States'}});
+ assert.equal(calls.at(-1).body.requests.length,2,'other rows read no sources');assert.equal(keys.at(-1),'row');
+});
+
+test('channel row: sources GA4 refuses are null, apart from a channel without sources',async()=>{
+ const w=windowFor('2026-10-10','7');
+ const {g}=fake((method,body)=>{if(method==='batchRunReports'&&body.requests.length===3)throw Object.assign(new Error('bad'),{status:400,code:'google_api_error'});
+  const r=body.requests?body.requests:[body];const out=r.map(x=>x.dimensions.length===2&&x.dimensions[0].name==='sessionSource'?null:report(x.dimensions.map(d=>d.name).concat('dateRange'),x.metrics.map(m=>m.name),[]));
+  if(method==='runReport'){if(!out[0])throw Object.assign(new Error('refused'),{status:400,code:'google_api_error'});return out[0];}return {reports:out};});
+ const v=await g.row('1','123',w,{table:'channel',dims:{sessionDefaultChannelGroup:'Referral'}});
+ assert.equal(v.sources,null);assert.equal(v.sourceCount,undefined);
+ assert.equal(TABLES.sourceMedium.dims.join(),'sessionSource,sessionMedium','the period\'s Source / medium stays GA4\'s own rows, with its deduplicated users');
 });
 
 test('访问 view: window at the cutoff, Search Console queries on their page rows, refused reports named',async()=>{

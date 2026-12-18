@@ -106,6 +106,31 @@ const sourceRow = (
     sessions,
     extra,
   );
+type RowBody = { table: string; dims: Record<string, string> };
+// A row's detail. Referral's is a saved copy of the window a day earlier (the report covers 10-04 to 10-10), with its
+// sources over those days: two of GA4's three, holding 224 of its 300 sessions. Email's sources GA4 left out.
+const rowDetail = ({ table, dims }: RowBody) => {
+  const detail = {
+    connected: true,
+    daily: days(4, 7, 10),
+    previousDaily: days(27, 7, 8),
+    totals: { current: values(100), previous: values(80) },
+  };
+  if (table !== 'channel') return detail;
+  const channel = dims.sessionDefaultChannelGroup;
+  if (channel === 'Email') return { ...detail, sources: null };
+  if (channel !== 'Referral') return { ...detail, sources: [], sourceCount: 0 };
+  return {
+    ...detail,
+    window: { ...report.window, start: '2026-10-03', end: '2026-10-09' },
+    totals: { current: values(300), previous: values(250) },
+    sources: [
+      sourceRow('aocr.org', 'referral', 'Referral', 128),
+      sourceRow('cn.bing.com', 'referral', 'Referral', 96),
+    ],
+    sourceCount: 3,
+  };
+};
 const days = (from: number, n: number, base: number) =>
   Array.from({ length: n }, (_, i) => ({
     date: `2026-10-${String(from + i).padStart(2, '0')}`,
@@ -158,17 +183,25 @@ const report = {
       row('Referral', { sessionDefaultChannelGroup: 'Referral' }, 300),
       row('AI Assistant', { sessionDefaultChannelGroup: 'AI Assistant' }, 70),
     ],
-    // One row per source, medium and channel; google / cpc is in two channels, Referral's sources hold 224 of its 300
-    // sessions.
+    // GA4's own source / medium rows: google / cpc of Paid Search and Paid Shopping is one row with GA4's 41 users.
     sourceMedium: [
-      sourceRow('google', 'organic', 'Organic Search', 580),
-      sourceRow('aocr.org', 'referral', 'Referral', 128),
-      sourceRow('cn.bing.com', 'referral', 'Referral', 96),
-      sourceRow('chatgpt.com', 'referral', 'AI Assistant', 70, {
-        ai: 'ChatGPT',
-      }),
-      sourceRow('google', 'cpc', 'Paid Search', 30, { keyEventRate: 0.1 }),
-      sourceRow('google', 'cpc', 'Paid Shopping', 20, { keyEventRate: 0.05 }),
+      row(
+        'google\u0001organic',
+        { sessionSource: 'google', sessionMedium: 'organic' },
+        580,
+      ),
+      row(
+        'chatgpt.com\u0001referral',
+        { sessionSource: 'chatgpt.com', sessionMedium: 'referral' },
+        70,
+        { ai: 'ChatGPT' },
+      ),
+      row(
+        'google\u0001cpc',
+        { sessionSource: 'google', sessionMedium: 'cpc' },
+        50,
+        { users: 41 },
+      ),
     ],
     campaign: [],
     landing: [
@@ -311,20 +344,20 @@ describe('访问', () => {
     sessionStorage.clear();
     project.analyticsPropertyId = '123';
     project.searchConsoleProperty = 'sc-domain:x.com';
-    action.mockImplementation(async (_resource: string, name: string) => {
-      if (name === 'website') return firstOf(report);
-      if (name === 'websiteTables') return restOf(report);
-      if (name === 'websiteToday') return today;
-      if (name === 'websiteRealtime') return live;
-      if (name === 'websiteRow')
-        return {
-          connected: true,
-          daily: days(4, 7, 10),
-          previousDaily: days(27, 7, 8),
-          totals: { current: values(100), previous: values(80) },
-        };
-      throw new Error(`unexpected ${name}`);
-    });
+    action.mockImplementation(
+      async (
+        _resource: string,
+        name: string,
+        { body }: { body?: unknown } = {},
+      ) => {
+        if (name === 'website') return firstOf(report);
+        if (name === 'websiteTables') return restOf(report);
+        if (name === 'websiteToday') return today;
+        if (name === 'websiteRealtime') return live;
+        if (name === 'websiteRow') return rowDetail(body as RowBody);
+        throw new Error(`unexpected ${name}`);
+      },
+    );
   });
   afterEach(() => {
     action.mockReset();
@@ -1032,48 +1065,55 @@ describe('访问', () => {
     ).toBeTruthy();
   });
 
-  it("lists a channel's top sources in its detail and opens Source / medium for that channel alone", async () => {
+  it("lists a channel's top sources from its own detail and opens Source / medium for that channel alone", async () => {
     const { router } = renderPage();
-    const rowCalls = () =>
-      action.mock.calls.filter(([, name]) => name === 'websiteRow');
+    const channelReads = () =>
+      action.mock.calls.filter(
+        ([, name, o]) =>
+          name === 'websiteRow' &&
+          (o as { body: RowBody }).body.table === 'channel',
+      );
     await userEvent.click(
       within(await screen.findByRole('table')).getByRole('button', {
         name: '引荐',
       }),
     );
-    let drawer = await screen.findByRole('dialog');
+    const drawer = await screen.findByRole('dialog');
     const top = drawer.querySelector('[data-top-sources]') as HTMLElement;
-    expect(within(top).getByText('主要来源')).toBeTruthy();
-    expect(within(top).getByText('aocr.org')).toBeTruthy();
+    expect(await within(top).findByText('aocr.org')).toBeTruthy();
     expect(within(top).getByText('cn.bing.com')).toBeTruthy();
-    expect(within(top).queryByText('google')).toBeNull();
-    // Referral's sources in the report hold 224 of its 300 sessions.
+    // The sources, the figures and the line all come from the detail's own days, a saved copy a day earlier.
+    expect(drawer.textContent).toContain('10-03 至 10-09');
     expect(
       within(top).getByText(
-        '列出的来源共 224 次会话，这个渠道共 300 次；超出报表行数上限的小来源没有列出',
+        '已列出 3 个来源中的 2 个，占这个渠道 300 次会话中的 224 次',
       ),
     ).toBeTruthy();
     await userEvent.click(
       within(top).getByRole('button', {
-        name: '在「来源 / 媒介」中查看引荐的全部 2 个来源',
+        name: '在「来源 / 媒介」中查看引荐的全部 3 个来源',
       }),
     );
     expect(router.state.location.search).toBe(
       '?by=sourceMedium&channel=Referral',
     );
     expect(screen.queryByRole('dialog')).toBeNull();
-    let table = screen.getByRole('table');
+    let table = await screen.findByRole('table');
     expect(within(table).getByText('aocr.org')).toBeTruthy();
     expect(within(table).getByText('cn.bing.com')).toBeTruthy();
     expect(within(table).queryByText('google')).toBeNull();
     expect(screen.getByText('渠道：引荐')).toBeTruthy();
+    expect(document.querySelector('[data-sources-partial]')?.textContent).toBe(
+      '已列出 3 个来源中的 2 个，占这个渠道 300 次会话中的 224 次',
+    );
+    expect(channelReads()).toHaveLength(1);
     // A source of one channel reads its days in that channel.
     await userEvent.click(
       within(table).getByRole('button', { name: /aocr\.org/ }),
     );
-    drawer = await screen.findByRole('dialog');
+    await screen.findByRole('dialog');
     await waitFor(() =>
-      expect(rowCalls().at(-1)?.[2]).toMatchObject({
+      expect(action.mock.calls.at(-1)?.[2]).toMatchObject({
         body: {
           table: 'sourceMedium',
           dims: {
@@ -1085,28 +1125,33 @@ describe('访问', () => {
       }),
     );
     await userEvent.click(
-      within(drawer).getByRole('button', { name: '关闭详情' }),
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: '关闭详情',
+      }),
     );
-    // Every channel again: google / cpc of Paid Search and Paid Shopping is one row, read across channels.
+    // Every channel again: GA4's own rows, google / cpc once with GA4's deduplicated users.
     await userEvent.click(screen.getByRole('button', { name: '显示全部渠道' }));
     expect(router.state.location.search).toBe('?by=sourceMedium');
     table = screen.getByRole('table');
     const cpc = within(table).getAllByRole('button', { name: /cpc/ });
     expect(cpc).toHaveLength(1);
-    expect(within(cpc[0].closest('tr')!).getByText('50')).toBeTruthy();
-    await userEvent.click(cpc[0]);
-    await screen.findByRole('dialog');
-    await waitFor(() =>
-      expect(rowCalls().at(-1)?.[2]).toMatchObject({
-        body: {
-          table: 'sourceMedium',
-          dims: { sessionSource: 'google', sessionMedium: 'cpc' },
-        },
-      }),
-    );
+    const cells = within(cpc[0].closest('tr')!);
+    expect(cells.getByText('50')).toBeTruthy();
+    expect(cells.getByText('41')).toBeTruthy();
+    expect(document.querySelector('[data-sources-partial]')).toBeNull();
+  });
+
+  it('opens a bookmarked channel filter, and says when GA4 left the channel’s sources out', async () => {
+    renderPage('/website?by=sourceMedium&channel=Email');
     expect(
-      (rowCalls().at(-1)?.[2] as { body: { dims: object } }).body.dims,
-    ).not.toHaveProperty('sessionDefaultChannelGroup');
+      await screen.findByText('GA4 这次没有返回这个渠道的来源，稍后刷新再看'),
+    ).toBeTruthy();
+    expect(screen.getByText('渠道：电子邮件')).toBeTruthy();
+    cleanup();
+    renderPage('/website?by=sourceMedium&channel=Referral');
+    expect(
+      within(await screen.findByRole('table')).getByText('aocr.org'),
+    ).toBeTruthy();
   });
 
   it('lists pages with their search queries', async () => {

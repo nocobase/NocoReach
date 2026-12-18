@@ -54,9 +54,7 @@ const EVENT=['eventCount','activeUsers','keyEvents'];
 // The report tables: GA4 dimensions, metrics, the metric they are sorted by and how many rows are kept.
 const TABLES={
  channel:{dims:['sessionDefaultChannelGroup'],limit:50},
- // With its channel, so a channel's detail lists its sources and Source / medium filters by channel in the same report;
- // the page merges a source / medium seen in several channels into one row when no channel is picked.
- sourceMedium:{dims:['sessionSource','sessionMedium','sessionDefaultChannelGroup'],limit:1000},
+ sourceMedium:{dims:['sessionSource','sessionMedium'],limit:500},
  campaign:{dims:['sessionCampaignName'],limit:200},
  landing:{dims:['landingPagePlusQueryString'],limit:500},
  page:{dims:['pagePath','pageTitle'],metrics:PAGE,order:'screenPageViews',limit:1000},
@@ -70,14 +68,19 @@ const TABLES={
  os:{dims:['operatingSystem'],limit:50},
 };
 // Which dimensions identify a row for its detail (a page row is a path; its titles are merged), and which narrow it when
-// the row names them: a source / medium row the page merged across channels has no channel, one of a channel has it.
+// the row names them: a row of the period's Source / medium has no channel, one of a channel's sources (CHANNEL_SOURCES) has it.
 const ROW_KEYS={page:['pagePath'],sourceMedium:['sessionSource','sessionMedium']};
 const ROW_NARROWS={sourceMedium:['sessionDefaultChannelGroup']};
 const KEEP={sourceMedium:300,landing:300,page:300,city:200};
-// Source / medium also keeps each channel's first rows past KEEP, so a small channel's sources are listed when larger
-// channels fill the first 300 (Referral with hundreds of sites ahead of Email's few). Rows past GA4's own limit are not
-// read; the channel's detail then says the listed sources hold fewer sessions than the channel.
-const KEEP_PER_CHANNEL=50;
+// A channel's detail also reads that channel's sources, as one more report of the detail's own batch (no other GA4
+// request): GA4's Session source / medium filtered by Session default channel group, for the detail's window. The page's
+// Source / medium of one channel lists the same read, so a small channel's sources are never cut by larger channels in the
+// period's table, and the drawer's figures, line and sources share one window. `sourceCount` is GA4's row count, so the
+// page says when a channel has more sources than CHANNEL_SOURCES.
+const CHANNEL_SOURCES=500;
+// Details of a channel are kept apart from those read before they carried sources, so a saved one without them is never
+// answered for one.
+const rowPart=table=>table==='channel'?'row-sources':'row';
 // The change sentence: channels, pages and landing pages read for both periods, so the page can say where a figure's
 // change came from (views and key events by page; sessions and new users by landing page, where a session starts). TABLES
 // read the current period only, but a table of a change's own dimension is read with it (PAIRED).
@@ -133,16 +136,14 @@ const aiOf=text=>aiProviders.find(([,p])=>p.test(text))?.[0]||null;
 const request=(dims,metrics,dateRanges,order,limit,filter)=>({dateRanges,dimensions:dims.map(name=>({name})),metrics:metrics.map(name=>({name})),...(order?{orderBys:[{metric:{metricName:order},desc:true}]}:{}),...(limit?{limit:String(limit)}:{}),...(filter?{dimensionFilter:filter}:{}),keepEmptyRows:false});
 const exact=pairs=>({andGroup:{expressions:pairs.map(([fieldName,value])=>({filter:{fieldName,stringFilter:{matchType:'EXACT',value,caseSensitive:true}}}))}});
 // A row's identity: its key dimensions joined, so the page can ask for that row's days.
-function tableRows(name,report){const t=TABLES[name];const rows=rowsOf(report);
+function tableRows(name,report,keep=KEEP[name]||TABLES[name].limit){const t=TABLES[name];const rows=rowsOf(report);
  if(name==='page'){const by=new Map();for(const r of rows){const k=r.pagePath;const o=by.get(k);if(!o){by.set(k,{key:k,dims:{pagePath:k},title:r.pageTitle,top:r.screenPageViews,...values(r)});continue;}
    for(const [f,v] of Object.entries(values(r)))o[f]=(o[f]||0)+v;if(r.screenPageViews>o.top){o.top=r.screenPageViews;o.title=r.pageTitle;}}
   return [...by.values()].map(({top,...o})=>o).sort((a,b)=>b.views-a.views).slice(0,KEEP.page);}
  return rows.map(r=>{const dims=Object.fromEntries(t.dims.map(d=>[d,r[d]]));const o={key:t.dims.map(d=>r[d]).join('\u0001'),dims,...values(r)};
-  if(name==='sourceMedium'){const ai=aiOf(`${r.sessionSource} ${r.sessionMedium}`);if(ai)o.ai=ai;}return o;}).filter(keeper(name,t));}
-// The rows a table keeps: its first KEEP (GA4 sorts them by the table's order), and for source / medium each channel's first
-// KEEP_PER_CHANNEL besides.
-function keeper(name,t){const keep=KEEP[name]||t.limit;if(name!=='sourceMedium')return (_,i)=>i<keep;const seen=new Map();
- return (o,i)=>{const c=o.dims.sessionDefaultChannelGroup,n=seen.get(c)||0;seen.set(c,n+1);return i<keep||n<KEEP_PER_CHANNEL;};}
+  if(name==='sourceMedium'){const ai=aiOf(`${r.sessionSource} ${r.sessionMedium}`);if(ai)o.ai=ai;}return o;}).slice(0,keep);}
+// A channel's sources as Source / medium rows naming the channel, so a row's own detail reads it within that channel.
+function channelSourceRows(report,channel){return tableRows('sourceMedium',{...report,rows:(report?.rows||[]).slice(0,CHANNEL_SOURCES)},CHANNEL_SOURCES).map(o=>({...o,key:`${o.key}\u0001${channel}`,dims:{...o.dims,sessionDefaultChannelGroup:channel}}));}
 
 class WebsiteReport{
  requests=new Ga4Requests();
@@ -262,15 +263,19 @@ class WebsiteReport{
    ...(ROW_NARROWS[table]||[]).filter(k=>typeof dims[k]==='string'&&dims[k].length<=2000).map(k=>[k,dims[k]])];
   const dates=[w.start,w.end,w.previousStart,w.previousEnd,Boolean(w.all)];// A new window answers from the same row's previous one while it is read, so the row keeps the window it holds,
   // and the `settledThrough` of the day it was read.
-  return this.history.load(String(id),['row',...this.scope(id,property),dates,table,pairs],async()=>({...await this.readRow(id,property,w,{table,pairs}),window:w,...(v.settledThrough?{settledThrough:v.settledThrough}:{})}),()=>v.settled===true?GOOGLE_SAVED_REPORT_MS:GA4_HISTORY_CACHE_MS,(value,cacheExpiresAt,saved)=>({...value,cacheExpiresAt,...saved}),Array.isArray(v.view)?{family:['row',...this.scope(id,property),table,pairs,...v.view,Math.round((Date.parse(w.end)-Date.parse(w.start))/86400000)+1,Boolean(w.all)]}:{});}
+  return this.history.load(String(id),[rowPart(table),...this.scope(id,property),dates,table,pairs],async()=>({...await this.readRow(id,property,w,{table,pairs}),window:w,...(v.settledThrough?{settledThrough:v.settledThrough}:{})}),()=>v.settled===true?GOOGLE_SAVED_REPORT_MS:GA4_HISTORY_CACHE_MS,(value,cacheExpiresAt,saved)=>({...value,cacheExpiresAt,...saved}),Array.isArray(v.view)?{family:[rowPart(table),...this.scope(id,property),table,pairs,...v.view,Math.round((Date.parse(w.end)-Date.parse(w.start))/86400000)+1,Boolean(w.all)]}:{});}
  async readRow(id,property,w,{table,pairs}){const t=TABLES[table];
   const metrics=t.metrics||SESSION,both=[range(w.start,w.end,'current'),range(w.previousStart,w.previousEnd,'previous')],filter=exact(pairs);
-  const [daysReport,totalsReport]=await this.batch(id,property,[request(['date'],metrics,both,null,Math.max(1000,(w.days||Math.ceil((Date.parse(w.end)-Date.parse(w.start))/86400000)+1)*2),filter),request([],metrics,both,null,null,filter)]);
+  const sources=table==='channel';
+  const [daysReport,totalsReport,sourcesReport]=await this.batch(id,property,[request(['date'],metrics,both,null,Math.max(1000,(w.days||Math.ceil((Date.parse(w.end)-Date.parse(w.start))/86400000)+1)*2),filter),request([],metrics,both,null,null,filter),
+   ...(sources?[request(TABLES.sourceMedium.dims,SESSION,[range(w.start,w.end)],'sessions',CHANNEL_SOURCES,filter)]:[])]);
   if(!daysReport||!totalsReport)fail(systemMessageText('dataViews.ga4ReadFailed'),502);
   const day=d=>`${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`,days=rowsOf(daysReport),totals=Object.fromEntries(rowsOf(totalsReport).map(r=>[r.dateRange,values(r)]));
   const value={daily:days.filter(r=>r.dateRange==='current'&&inWindow(day(r.date),w.start,w.end)).map(r=>({date:day(r.date),...values(r)})).sort((a,b)=>a.date.localeCompare(b.date)),
    previousDaily:days.filter(r=>r.dateRange==='previous'&&inWindow(day(r.date),w.previousStart,w.previousEnd)).map(r=>({date:day(r.date),...values(r)})).sort((a,b)=>a.date.localeCompare(b.date)),
    totals:{current:totals.current||null,previous:totals.previous||null}};
+  // A sources report GA4 refuses is `sources: null`, which the page tells apart from a channel without sources.
+  if(sources){const channel=pairs[0][1];value.sources=sourcesReport?channelSourceRows(sourcesReport,channel):null;if(sourcesReport)value.sourceCount=Math.max(num(sourcesReport.rowCount),value.sources.length);}
   if(w.all){value.totals.previous=null;value.previousDaily=[];}
   return value;}
 

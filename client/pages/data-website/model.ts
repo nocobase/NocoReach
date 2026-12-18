@@ -69,6 +69,10 @@ export type Report = Partial<SavedCopy> & {
 };
 export type RowDetail = Partial<SavedCopy> & {
   connected: boolean;
+  /** A channel's sources over the detail's window, as Source / medium rows naming it; null when GA4 left them out. */
+  sources?: Row[] | null;
+  /** How many sources GA4 has for the channel, which may be more than `sources` holds. */
+  sourceCount?: number;
   cacheExpiresAt?: number;
   /** Days after this one were still being processed by GA4 when the row was read. */
   settledThrough?: string | null;
@@ -391,40 +395,6 @@ export const TABLE_LABELS: Record<TableName, string> = {
   os: 'dataWebsite.operatingSystem',
 };
 
-// Source / medium rows come one per source, medium and channel (website-report.ts). A channel's sources are its own rows,
-// GA4's Session source / medium filtered by Session default channel group; with no channel picked, a source / medium seen
-// in several channels (a campaign can move google / cpc between Paid Search and Paid Shopping) is one row, as in GA4.
-// Sessions, events and durations add up; the key event rate is weighted by sessions. Users add up too, so a person who
-// came through both channels counts twice: GA4 deduplicates them, and the row's detail reads its own deduplicated users.
-const SOURCE_SUMS = [
-  'users',
-  'newUsers',
-  'sessions',
-  'engaged',
-  'duration',
-  'views',
-  'events',
-  'keyEvents',
-] as const;
-export const channelOf = (r: Row) => r.dims.sessionDefaultChannelGroup;
-export const channelSources = (rows: Row[], channel: string) =>
-  rows.filter((r) => channelOf(r) === channel);
-export function mergeSources(rows: Row[]): Row[] {
-  const by = new Map<string, Row>();
-  for (const r of rows) {
-    const { sessionSource = '', sessionMedium = '' } = r.dims;
-    const key = `${sessionSource}\u0001${sessionMedium}`;
-    const o = by.get(key);
-    if (!o) {
-      by.set(key, { ...r, key, dims: { sessionSource, sessionMedium } });
-      continue;
-    }
-    const rated = (v: Values) => (v.keyEventRate ?? 0) * (v.sessions ?? 0);
-    const rate = rated(o) + rated(r);
-    for (const f of SOURCE_SUMS)
-      if (o[f] != null || r[f] != null) o[f] = (o[f] ?? 0) + (r[f] ?? 0);
-    if (o.keyEventRate != null || r.keyEventRate != null)
-      o.keyEventRate = o.sessions ? rate / o.sessions : 0;
-  }
-  return [...by.values()].sort((a, b) => (b.sessions ?? 0) - (a.sessions ?? 0));
-}
+/** The channel a channel row, or a source of one channel, belongs to. */
+export const channelOf = (r: Pick<Row, 'dims'>) =>
+  r.dims.sessionDefaultChannelGroup;
