@@ -96,7 +96,7 @@ export default function MemoryGenerateDialog(): ReactElement {
       !same(urls, sources.urls) ||
       !same(itemIds, sources.itemIds)
     : false;
-  // Cancel, the close button, Escape and the browser's Back all ask before dropping changes (guideline M7.4).
+  // Cancel, the close button, Escape and the browser's Back within the application all ask before dropping changes (guideline M7.4).
   const beforeClose = async () => {
     if (busyRef.current) return false;
     const allowed =
@@ -109,6 +109,18 @@ export default function MemoryGenerateDialog(): ReactElement {
     if (busyRef.current) return false;
     return !dirty || (await confirmUnsavedLeave());
   });
+  // Back to another website, a reload or closing the tab leave the application, which the navigation guard cannot
+  // stop; the browser asks instead while there are changes, until a draft has started.
+  useEffect(() => {
+    if (!dirty) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (startedRef.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, [dirty]);
   const running = Boolean(context.updates.status?.running);
   const empty = !urls.length && !itemIds.length;
   // One dialog throughout, so loading and then the form do not swap the panel under the person.

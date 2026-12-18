@@ -53,7 +53,7 @@ function: Knowledge
   {
     "key": "knowledge.generate-discard",
     "title": "Back out of a changed memory generation",
-    "expected": "Cancel, Close or Back first asks to discard the changed sources; answering Cancel keeps the changed choice open, and Discard closes without generating."
+    "expected": "Cancel, Close or Back, including Back to another website, first asks to discard the changed sources; staying keeps the changed choice open, and Discard leaves without generating."
   },
   {
     "key": "knowledge.check",

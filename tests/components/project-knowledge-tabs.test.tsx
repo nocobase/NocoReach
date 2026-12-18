@@ -92,7 +92,9 @@ test('opens 记忆 from /project, keeps the query and moves between tabs through
   expect(router.state.historyAction).toBe('REPLACE');
   expect(memoryTab).toHaveAttribute('aria-current', 'page');
   // The pending suggestions are counted on the tab.
-  expect(within(memoryTab).getByText('1 条更新建议')).toBeInTheDocument();
+  expect(
+    await within(memoryTab).findByText('1 条更新建议'),
+  ).toBeInTheDocument();
   await user.click(screen.getByRole('link', { name: /知识库/ }));
   expect(
     await screen.findByRole('table', { name: '知识库资料' }),
@@ -533,6 +535,42 @@ test('an unchanged or restored generate dialog closes without asking; a typed pa
   await waitFor(() =>
     expect(router.state.location.pathname).toBe('/project/memory'),
   );
+});
+
+// Whether the browser would ask before leaving the application (Back to another website, reload, closing the tab).
+function browserAsks() {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+test('leaving the application from a changed generate dialog makes the browser ask, until restored or started', async () => {
+  withSources(sources);
+  const user = userEvent.setup();
+  await mountProjectKnowledge('/project/memory/generate');
+  const dialog = await screen.findByRole('dialog', {
+    name: '根据官网和资料生成记忆',
+  });
+  const material = await within(dialog).findByRole('checkbox', {
+    name: 'Customer interview',
+  });
+  expect(browserAsks()).toBe(false);
+  await user.click(material);
+  expect(browserAsks()).toBe(true);
+  // Staying on the page keeps the changed choice.
+  expect(material).not.toBeChecked();
+  await user.click(material);
+  expect(browserAsks()).toBe(false);
+  await user.type(
+    within(dialog).getByRole('textbox', { name: '添加网页' }),
+    'https://docs.example.com/',
+  );
+  expect(browserAsks()).toBe(true);
+  await user.click(within(dialog).getByRole('button', { name: '开始生成' }));
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+  );
+  expect(browserAsks()).toBe(false);
 });
 
 function withTopics(topics: string[]) {
