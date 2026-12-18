@@ -143,6 +143,8 @@ function RulesPage({ projectId }: { projectId: number }): ReactElement {
   const [saveError, setSaveError] = useMessageState('');
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<string>();
+  // Edit parameters was clicked and the fresh rules are loading; New scheme waits rather than covering the editor.
+  const [editLoading, setEditLoading] = useState(false);
   const [openArea, setOpenArea] = useState<RuleCategory>();
   const selectedSchemeRef = useRef<string | undefined>(undefined);
   const aliveRef = useRef(true),
@@ -264,6 +266,7 @@ function RulesPage({ projectId }: { projectId: number }): ReactElement {
     if (pendingRef.current) return;
     pendingRef.current = true;
     setBusy(true);
+    setEditLoading(true);
     setSaveError('');
     try {
       const fresh = await call<View>('view', projectId, {
@@ -278,7 +281,10 @@ function RulesPage({ projectId }: { projectId: number }): ReactElement {
         setSaveError(() => errorText(e, $t('common.saveFailed')));
     } finally {
       pendingRef.current = false;
-      if (aliveRef.current) setBusy(false);
+      if (aliveRef.current) {
+        setBusy(false);
+        setEditLoading(false);
+      }
     }
   };
   // Current situation's source headings; the four growth tabs list their rules in the category's order instead.
@@ -498,6 +504,8 @@ function RulesPage({ projectId }: { projectId: number }): ReactElement {
             view={view}
             projectId={projectId}
             disabled={busy || Boolean(editing)}
+            editing={Boolean(editing)}
+            editLoading={editLoading}
             select={(id) => {
               selectedSchemeRef.current = id;
               setBusy(true);
