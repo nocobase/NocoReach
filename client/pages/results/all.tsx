@@ -561,7 +561,7 @@ function ResultCard({ item, search }: { item: ResultSummary; search: string }) {
           >
             <MoreHorizontal />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align='end'>
+          <DropdownMenuContent align='end' className='w-auto'>
             <DropdownMenuItem render={<Link to={to} />}>
               {$t('results.viewResult')}
             </DropdownMenuItem>
