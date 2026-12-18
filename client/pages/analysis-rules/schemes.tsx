@@ -51,12 +51,15 @@ const toggleNew = (on: boolean) => (params: URLSearchParams) => {
 export function SchemeManager({
   view,
   disabled,
+  editing,
   projectId,
   select,
   execute,
 }: {
   view: View;
   disabled: boolean;
+  /** A rule's parameters are open in their editor; New scheme waits for it rather than covering it. */
+  editing: boolean;
   projectId: number;
   select: (id: string) => void;
   execute: Execute;
@@ -85,13 +88,15 @@ export function SchemeManager({
   const navigate = useNavigate();
   const leavingRef = useRef(false);
   const pushedRef = useRef(false);
+  const savingRef = useRef(false);
   const inUrl = params.has(NEW_SCHEME);
   const isNew = dialog === 'create' && !target;
   // A name dialog with a changed name; a name typed back to how the dialog opened counts as unchanged.
   const dirty =
     dialog !== null && dialog !== 'activate' && name !== initialName;
   const schemeCount = view.schemes?.length;
-  const allowed = canCreate && schemeCount !== undefined && schemeCount < 5;
+  const allowed =
+    canCreate && !editing && schemeCount !== undefined && schemeCount < 5;
   const fill = (mode: 'create' | 'rename' | 'activate', id = '') => {
     const initial =
       id && mode === 'create'
@@ -118,6 +123,8 @@ export function SchemeManager({
       leavingRef.current = false;
       return true;
     }
+    // While a new scheme is being saved, Back waits: the save leaves the address once it succeeds.
+    if (isNew && savingRef.current) return false;
     if (!isNew || !dirty) return true;
     if (new URLSearchParams(attempt.destination?.search).has(NEW_SCHEME))
       return true;
@@ -139,7 +146,8 @@ export function SchemeManager({
     schemeCount !== undefined &&
     !allowed;
   useEffect(() => {
-    // A link to New scheme for someone who cannot add one, or with five schemes already, falls back to the page.
+    // A link to New scheme for someone who cannot add one, with five schemes already, or Forward while a rule's
+    // parameters are being edited, falls back to the page and keeps that editor.
     if (unwanted) setParams(toggleNew(false), { replace: true });
   }, [unwanted, setParams]);
   useEffect(() => {
@@ -169,6 +177,7 @@ export function SchemeManager({
     else setDialog(null);
   };
   const submit = async () => {
+    savingRef.current = true;
     try {
       await execute(
         dialog === 'activate'
@@ -195,6 +204,8 @@ export function SchemeManager({
       else setDialog(null);
     } catch (e) {
       setError(() => errorText(e));
+    } finally {
+      savingRef.current = false;
     }
   };
   return (

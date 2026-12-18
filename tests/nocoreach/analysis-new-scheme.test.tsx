@@ -44,9 +44,15 @@ const view = {
 } as unknown as View;
 
 // What the page sees (inside the navigation guard) and where the router really is (outside it).
-const where: { search: string; router: string; go?: NavigateFunction } = {
+const where: {
+  search: string;
+  router: string;
+  path: string;
+  go?: NavigateFunction;
+} = {
   search: '',
   router: '',
+  path: '',
 };
 function Probe() {
   const { search } = useLocation(),
@@ -58,14 +64,19 @@ function Probe() {
   return null;
 }
 function RouterProbe() {
-  const { search } = useLocation();
+  const { pathname, search } = useLocation();
   useEffect(() => {
     where.router = search;
+    where.path = pathname;
   });
   return null;
 }
 
-async function show(entries: string[], execute = vi.fn(async () => view)) {
+async function show(
+  entries: string[],
+  execute = vi.fn(async () => view),
+  editing = false,
+) {
   const runtime = new I18nRuntime({
     defaultLocale: 'en-US',
     locales: ['en-US'],
@@ -80,7 +91,8 @@ async function show(entries: string[], execute = vi.fn(async () => view)) {
         <NavigationGuardProvider>
           <SchemeManager
             view={view}
-            disabled={false}
+            disabled={editing}
+            editing={editing}
             projectId={1}
             select={() => {}}
             execute={execute}
@@ -187,4 +199,36 @@ it('leaves the address without asking once the new scheme is saved', async () =>
   );
   expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(where.search).toBe('?project=1');
+});
+
+it('holds browser Back while a new scheme is being saved, then leaves the dialog once', async () => {
+  let finish: (value: View) => void = () => {};
+  const execute = vi.fn(
+    () => new Promise<View>((resolve) => (finish = resolve)),
+  );
+  await show(['/home', '/rules?project=1'], execute);
+  fireEvent.click(
+    screen.getByRole('button', { name: $t('analysisSchemes.new') }),
+  );
+  await screen.findByRole('dialog', { name: $t('analysisSchemes.new') });
+  fireEvent.change(nameInput(), { target: { value: 'Launch' } });
+  fireEvent.click(screen.getByRole('button', { name: $t('common.save') }));
+  await waitFor(() => expect(execute).toHaveBeenCalled());
+
+  act(() => void where.go!(-1));
+  // Back is refused without a question and the address comes back to the dialog.
+  await waitFor(() => expect(where.router).toBe('?project=1&newScheme=1'));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(nameInput()).toHaveValue('Launch');
+
+  await act(async () => finish(view));
+  await waitFor(() => expect(dialogOpen()).toBeNull());
+  expect(where.path).toBe('/rules');
+  expect(where.router).toBe('?project=1');
+});
+
+it('leaves an open rule editor alone when Forward returns to New scheme', async () => {
+  await show(['/rules?project=1&newScheme=1'], undefined, true);
+  await waitFor(() => expect(where.router).toBe('?project=1'));
+  expect(dialogOpen()).toBeNull();
 });

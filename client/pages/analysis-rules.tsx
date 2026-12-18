@@ -498,6 +498,7 @@ function RulesPage({ projectId }: { projectId: number }): ReactElement {
             view={view}
             projectId={projectId}
             disabled={busy || Boolean(editing)}
+            editing={Boolean(editing)}
             select={(id) => {
               selectedSchemeRef.current = id;
               setBusy(true);
