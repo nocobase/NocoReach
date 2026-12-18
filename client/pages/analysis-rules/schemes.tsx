@@ -1,4 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useNavigationGuard } from '@nocobase/app-client';
 import { Copy, Pencil, Plus, Loader2 } from 'lucide-react';
 import { $t, useMessageState } from '#i18n';
 import { Button } from '#components/ui/button';
@@ -23,6 +25,7 @@ import {
   TooltipContent,
 } from '#components/ui/tooltip';
 import { Section } from '#components/reach/page';
+import { confirmUnsavedLeave } from '#components/reach/confirm';
 import { useBusinessAccess } from '#hooks/use-business-access';
 import { getSourceNames } from '../strategy/board';
 import { joinSentences } from '#lib/format';
@@ -34,6 +37,16 @@ type Execute = (
 ) => Promise<View | undefined>;
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : $t('common.saveFailed');
+// New set's dialog has its own address (?newScheme=1 beside the page's other parameters), so a refresh reopens it over
+// the same page. Opening pushes a history entry; closing goes back to it, or replaces the address when the dialog was
+// opened from a link or a refresh.
+const NEW_SCHEME = 'newScheme';
+const toggleNew = (on: boolean) => (params: URLSearchParams) => {
+  const next = new URLSearchParams(params);
+  if (on) next.set(NEW_SCHEME, '1');
+  else next.delete(NEW_SCHEME);
+  return next;
+};
 export function SchemeManager({
   view,
   disabled,
@@ -47,7 +60,7 @@ export function SchemeManager({
   select: (id: string) => void;
   execute: Execute;
 }) {
-  const { can: canCreate } = useBusinessAccess(
+  const { can: canCreate, isPending: createPending } = useBusinessAccess(
     'nrAnalysisRules.create',
     projectId,
   );
@@ -64,13 +77,20 @@ export function SchemeManager({
     ),
     [target, setTarget] = useState(''),
     [name, setName] = useState(''),
+    [initialName, setInitialName] = useState(''),
     [error, setError] = useMessageState('');
   const triggerRef = useRef<HTMLElement | null>(null);
-  if (!view.schemes) return null;
-  const open = (mode: 'create' | 'rename' | 'activate', id = '') => {
-    triggerRef.current = document.activeElement as HTMLElement;
-    setTarget(id);
-    setName(
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const leavingRef = useRef(false);
+  const inUrl = params.has(NEW_SCHEME);
+  const isNew = dialog === 'create' && !target;
+  const dirty = name !== initialName;
+  const schemeCount = view.schemes?.length;
+  const allowed = canCreate && schemeCount !== undefined && schemeCount < 5;
+  const fill = (mode: 'create' | 'rename' | 'activate', id = '') => {
+    const initial =
       id && mode === 'create'
         ? `${schemeName(view.schemes?.find((s) => s.id === id)?.name).slice(0, 30)} · ${$t('analysisSchemes.copySuffix')}`.slice(
             0,
@@ -78,13 +98,61 @@ export function SchemeManager({
           )
         : mode === 'rename'
           ? schemeName(view.schemes?.find((s) => s.id === id)?.name)
-          : '',
-    );
+          : '';
+    setTarget(id);
+    setName(initial);
+    setInitialName(initial);
     setError('');
     setDialog(mode);
   };
-  const close = () => {
-    if (!disabled) setDialog(null);
+  // The address decides New set's dialog: it opens when ?newScheme appears (a click, a refresh or Forward) and closes
+  // when it goes, which the guard below lets happen only once a changed name may be thrown away.
+  if (inUrl && dialog === null && allowed) fill('create');
+  if (!inUrl && isNew) setDialog(null);
+  // Browser Back, or any other way off the dialog's address, asks first when the name was changed; Cancel keeps it.
+  useNavigationGuard(async (attempt) => {
+    if (leavingRef.current) {
+      leavingRef.current = false;
+      return true;
+    }
+    if (!isNew || !dirty) return true;
+    if (new URLSearchParams(attempt.destination?.search).has(NEW_SCHEME))
+      return true;
+    return confirmUnsavedLeave();
+  });
+  // Cancel, Save and the close button have already decided, so leaving the address does not ask again.
+  const leaveNew = () => {
+    leavingRef.current = true;
+    if ((location.state as Record<string, unknown> | null)?.[NEW_SCHEME])
+      void navigate(-1);
+    else setParams(toggleNew(false), { replace: true });
+  };
+  // Only before the dialog opens: the set saved from it may be the fifth while its address is being left.
+  const unwanted =
+    inUrl &&
+    dialog === null &&
+    !createPending &&
+    schemeCount !== undefined &&
+    !allowed;
+  useEffect(() => {
+    // A link to New set for someone who cannot add one, or with five sets already, falls back to the page.
+    if (unwanted) setParams(toggleNew(false), { replace: true });
+  }, [unwanted, setParams]);
+  if (!view.schemes) return null;
+  const open = (mode: 'create' | 'rename' | 'activate', id = '') => {
+    triggerRef.current = document.activeElement as HTMLElement;
+    if (mode === 'create' && !id)
+      setParams(toggleNew(true), { state: { [NEW_SCHEME]: true } });
+    else fill(mode, id);
+  };
+  // Cancel, the close button and Escape ask before throwing away a changed name; a name typed back to how the dialog
+  // opened counts as unchanged.
+  const close = async () => {
+    if (disabled) return;
+    if (dialog !== 'activate' && dirty && !(await confirmUnsavedLeave()))
+      return;
+    if (isNew) leaveNew();
+    else setDialog(null);
   };
   const submit = async () => {
     try {
@@ -109,7 +177,8 @@ export function SchemeManager({
                 storeRevision: view.storeRevision,
               },
       );
-      setDialog(null);
+      if (isNew) leaveNew();
+      else setDialog(null);
     } catch (e) {
       setError(() => errorText(e));
     }
@@ -219,7 +288,7 @@ export function SchemeManager({
         open={dialog === 'create' || dialog === 'rename'}
         disablePointerDismissal
         onOpenChange={(open) => {
-          if (!open) close();
+          if (!open) void close();
         }}
       >
         <DialogContent
@@ -273,7 +342,11 @@ export function SchemeManager({
               ) : null}
             </label>
             <div className='flex justify-end gap-2'>
-              <Button variant='outline' disabled={disabled} onClick={close}>
+              <Button
+                variant='outline'
+                disabled={disabled}
+                onClick={() => void close()}
+              >
                 {$t('common.cancel')}
               </Button>
               <Button type='submit' disabled={disabled}>
@@ -287,7 +360,7 @@ export function SchemeManager({
       <AlertDialog
         open={dialog === 'activate'}
         onOpenChange={(open) => {
-          if (!open) close();
+          if (!open) void close();
         }}
       >
         <AlertDialogContent finalFocus={triggerRef}>
@@ -305,7 +378,11 @@ export function SchemeManager({
             </p>
           ) : null}
           <div className='flex justify-end gap-2'>
-            <Button variant='outline' disabled={disabled} onClick={close}>
+            <Button
+              variant='outline'
+              disabled={disabled}
+              onClick={() => void close()}
+            >
               {$t('common.cancel')}
             </Button>
             <Button disabled={disabled} onClick={() => void submit()}>

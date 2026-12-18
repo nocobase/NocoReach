@@ -1,0 +1,207 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { I18nRuntime } from '@nocobase/i18n';
+import { I18nProvider } from '@nocobase/i18n/client';
+import { NavigationGuardProvider } from '@nocobase/app-client';
+import {
+  MemoryRouter,
+  useLocation,
+  useNavigate,
+  type NavigateFunction,
+} from 'react-router';
+import { useEffect } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { $t, connectLocale } from '../../client/i18n';
+import locales from '../../client/locales';
+import { SchemeManager } from '../../client/pages/analysis-rules/schemes';
+import type { View } from '../../client/pages/analysis-rules/types';
+
+vi.mock('../../client/hooks/use-business-access', () => ({
+  useBusinessAccess: () => ({ can: true, isPending: false }),
+}));
+
+let disconnect: (() => void) | undefined;
+afterEach(() => {
+  cleanup();
+  disconnect?.();
+  disconnect = undefined;
+});
+
+const view = {
+  schemeId: 's1',
+  activeSchemeId: 's1',
+  schemeName: 'Main',
+  schemes: [{ id: 's1', name: 'Main' }],
+  storeRevision: 'r1',
+  revision: 'r1',
+  rules: [],
+} as unknown as View;
+
+// What the page sees (inside the navigation guard) and where the router really is (outside it).
+const where: { search: string; router: string; go?: NavigateFunction } = {
+  search: '',
+  router: '',
+};
+function Probe() {
+  const { search } = useLocation(),
+    go = useNavigate();
+  useEffect(() => {
+    where.search = search;
+    where.go = go;
+  });
+  return null;
+}
+function RouterProbe() {
+  const { search } = useLocation();
+  useEffect(() => {
+    where.router = search;
+  });
+  return null;
+}
+
+async function show(
+  entries: (string | { pathname: string; search: string; state: unknown })[],
+  execute = vi.fn(async () => view),
+) {
+  const runtime = new I18nRuntime({
+    defaultLocale: 'en-US',
+    locales: ['en-US'],
+    applicationNamespace: 'nocoreach',
+  });
+  runtime.registerApplicationNamespace('nocoreach', locales);
+  await runtime.init();
+  disconnect = connectLocale(runtime);
+  render(
+    <I18nProvider runtime={runtime}>
+      <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
+        <NavigationGuardProvider>
+          <SchemeManager
+            view={view}
+            disabled={false}
+            projectId={1}
+            select={() => {}}
+            execute={execute}
+          />
+          <Probe />
+        </NavigationGuardProvider>
+        <RouterProbe />
+      </MemoryRouter>
+    </I18nProvider>,
+  );
+  return execute;
+}
+const nameInput = () =>
+  screen.getByRole('textbox', { name: new RegExp($t('analysisSchemes.name')) });
+const dialogOpen = () =>
+  screen.queryByRole('dialog', { name: $t('analysisSchemes.new') });
+const cancelIn = (title: string) =>
+  screen
+    .getAllByRole('button', { name: $t('common.cancel') })
+    .find((b) =>
+      b
+        .closest('[role="dialog"],[role="alertdialog"]')
+        ?.textContent?.includes(title),
+    )!;
+
+it('reopens New set from its address after a refresh and keeps the page parameters on close', async () => {
+  await show(['/rules?project=1&newScheme=1']);
+  await screen.findByRole('dialog', { name: $t('analysisSchemes.new') });
+  fireEvent.click(cancelIn($t('analysisSchemes.new')));
+  await waitFor(() => expect(dialogOpen()).toBeNull());
+  expect(where.search).toBe('?project=1');
+});
+
+it('opens New set on its own address and goes back to the page when closed unchanged', async () => {
+  await show(['/rules?project=1']);
+  fireEvent.click(
+    screen.getByRole('button', { name: $t('analysisSchemes.new') }),
+  );
+  await screen.findByRole('dialog', { name: $t('analysisSchemes.new') });
+  expect(where.search).toBe('?project=1&newScheme=1');
+  fireEvent.change(nameInput(), { target: { value: 'Draft' } });
+  fireEvent.change(nameInput(), { target: { value: '' } });
+  fireEvent.click(cancelIn($t('analysisSchemes.new')));
+  await waitFor(() => expect(dialogOpen()).toBeNull());
+  expect(where.search).toBe('?project=1');
+});
+
+it('asks before Cancel throws away a typed name, and Keep editing keeps it', async () => {
+  await show(['/rules?project=1&newScheme=1']);
+  await screen.findByRole('dialog', { name: $t('analysisSchemes.new') });
+  fireEvent.change(nameInput(), { target: { value: 'Launch' } });
+  fireEvent.click(cancelIn($t('analysisSchemes.new')));
+  await screen.findByRole('alertdialog', {
+    name: $t('common.discardUnsavedChanges'),
+  });
+  fireEvent.click(cancelIn($t('common.discardUnsavedChanges')));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(nameInput()).toHaveValue('Launch');
+  expect(where.search).toBe('?project=1&newScheme=1');
+
+  fireEvent.click(cancelIn($t('analysisSchemes.new')));
+  fireEvent.click(
+    await screen.findByRole('button', { name: $t('common.discard') }),
+  );
+  await waitFor(() => expect(dialogOpen()).toBeNull());
+  expect(where.search).toBe('?project=1');
+});
+
+it('asks before browser Back throws away a typed name', async () => {
+  await show([
+    '/rules?project=1',
+    {
+      pathname: '/rules',
+      search: '?project=1&newScheme=1',
+      state: { newScheme: true },
+    },
+  ]);
+  await screen.findByRole('dialog', { name: $t('analysisSchemes.new') });
+  fireEvent.change(nameInput(), { target: { value: 'Launch' } });
+  act(() => void where.go!(-1));
+  await screen.findByRole('alertdialog', {
+    name: $t('common.discardUnsavedChanges'),
+  });
+  expect(where.search).toBe('?project=1&newScheme=1');
+  fireEvent.click(cancelIn($t('common.discardUnsavedChanges')));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(nameInput()).toHaveValue('Launch');
+});
+
+it('throws away a typed name when browser Back is confirmed', async () => {
+  await show([
+    '/rules?project=1',
+    {
+      pathname: '/rules',
+      search: '?project=1&newScheme=1',
+      state: { newScheme: true },
+    },
+  ]);
+  await screen.findByRole('dialog', { name: $t('analysisSchemes.new') });
+  fireEvent.change(nameInput(), { target: { value: 'Launch' } });
+  act(() => void where.go!(-1));
+  fireEvent.click(
+    await screen.findByRole('button', { name: $t('common.discard') }),
+  );
+  await waitFor(() => expect(dialogOpen()).toBeNull());
+  expect(where.router).toBe('?project=1');
+});
+
+it('leaves the address without asking once the new set is saved', async () => {
+  const execute = await show(['/rules?project=1&newScheme=1']);
+  await screen.findByRole('dialog', { name: $t('analysisSchemes.new') });
+  fireEvent.change(nameInput(), { target: { value: 'Launch' } });
+  fireEvent.click(screen.getByRole('button', { name: $t('common.save') }));
+  await waitFor(() => expect(dialogOpen()).toBeNull());
+  expect(execute).toHaveBeenCalledWith(
+    'create',
+    expect.objectContaining({ name: 'Launch' }),
+  );
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(where.search).toBe('?project=1');
+});
