@@ -54,7 +54,9 @@ const EVENT=['eventCount','activeUsers','keyEvents'];
 // The report tables: GA4 dimensions, metrics, the metric they are sorted by and how many rows are kept.
 const TABLES={
  channel:{dims:['sessionDefaultChannelGroup'],limit:50},
- sourceMedium:{dims:['sessionSource','sessionMedium'],limit:500},
+ // With its channel, so a channel's detail lists its sources and Source / medium filters by channel in the same report;
+ // the page merges a source / medium seen in several channels into one row when no channel is picked.
+ sourceMedium:{dims:['sessionSource','sessionMedium','sessionDefaultChannelGroup'],limit:1000},
  campaign:{dims:['sessionCampaignName'],limit:200},
  landing:{dims:['landingPagePlusQueryString'],limit:500},
  page:{dims:['pagePath','pageTitle'],metrics:PAGE,order:'screenPageViews',limit:1000},
@@ -67,9 +69,15 @@ const TABLES={
  browser:{dims:['browser'],limit:50},
  os:{dims:['operatingSystem'],limit:50},
 };
-// Which dimensions identify a row for its detail (a page row is a path; its titles are merged).
-const ROW_KEYS={page:['pagePath']};
+// Which dimensions identify a row for its detail (a page row is a path; its titles are merged), and which narrow it when
+// the row names them: a source / medium row the page merged across channels has no channel, one of a channel has it.
+const ROW_KEYS={page:['pagePath'],sourceMedium:['sessionSource','sessionMedium']};
+const ROW_NARROWS={sourceMedium:['sessionDefaultChannelGroup']};
 const KEEP={sourceMedium:300,landing:300,page:300,city:200};
+// Source / medium also keeps each channel's first rows past KEEP, so a small channel's sources are listed when larger
+// channels fill the first 300 (Referral with hundreds of sites ahead of Email's few). Rows past GA4's own limit are not
+// read; the channel's detail then says the listed sources hold fewer sessions than the channel.
+const KEEP_PER_CHANNEL=50;
 // The change sentence: channels, pages and landing pages read for both periods, so the page can say where a figure's
 // change came from (views and key events by page; sessions and new users by landing page, where a session starts). TABLES
 // read the current period only, but a table of a change's own dimension is read with it (PAIRED).
@@ -130,7 +138,11 @@ function tableRows(name,report){const t=TABLES[name];const rows=rowsOf(report);
    for(const [f,v] of Object.entries(values(r)))o[f]=(o[f]||0)+v;if(r.screenPageViews>o.top){o.top=r.screenPageViews;o.title=r.pageTitle;}}
   return [...by.values()].map(({top,...o})=>o).sort((a,b)=>b.views-a.views).slice(0,KEEP.page);}
  return rows.map(r=>{const dims=Object.fromEntries(t.dims.map(d=>[d,r[d]]));const o={key:t.dims.map(d=>r[d]).join('\u0001'),dims,...values(r)};
-  if(name==='sourceMedium'){const ai=aiOf(`${r.sessionSource} ${r.sessionMedium}`);if(ai)o.ai=ai;}return o;}).slice(0,KEEP[name]||t.limit);}
+  if(name==='sourceMedium'){const ai=aiOf(`${r.sessionSource} ${r.sessionMedium}`);if(ai)o.ai=ai;}return o;}).filter(keeper(name,t));}
+// The rows a table keeps: its first KEEP (GA4 sorts them by the table's order), and for source / medium each channel's first
+// KEEP_PER_CHANNEL besides.
+function keeper(name,t){const keep=KEEP[name]||t.limit;if(name!=='sourceMedium')return (_,i)=>i<keep;const seen=new Map();
+ return (o,i)=>{const c=o.dims.sessionDefaultChannelGroup,n=seen.get(c)||0;seen.set(c,n+1);return i<keep||n<KEEP_PER_CHANNEL;};}
 
 class WebsiteReport{
  requests=new Ga4Requests();
@@ -246,7 +258,8 @@ class WebsiteReport{
  // One row of a table over the window: its days against the period before, and its totals for both (deduplicated users).
  // Like the period report, it keeps the `settledThrough` of the day it was read.
  async row(id,property,w,v){const table=String(v.table||''),t=TABLES[table];if(!t)fail(systemMessageText('dataViews.unknownGa4Report'),400);const dims=v.dims||{};
-  const pairs=(ROW_KEYS[table]||t.dims).map(k=>{const x=dims[k];if(typeof x!=='string'||x.length>2000)fail(systemMessageText('dataViews.ga4RowMissing'),400);return [k,x];});
+  const keys=ROW_KEYS[table]||t.dims,pairs=[...keys.map(k=>{const x=dims[k];if(typeof x!=='string'||x.length>2000)fail(systemMessageText('dataViews.ga4RowMissing'),400);return [k,x];}),
+   ...(ROW_NARROWS[table]||[]).filter(k=>typeof dims[k]==='string'&&dims[k].length<=2000).map(k=>[k,dims[k]])];
   const dates=[w.start,w.end,w.previousStart,w.previousEnd,Boolean(w.all)];// A new window answers from the same row's previous one while it is read, so the row keeps the window it holds,
   // and the `settledThrough` of the day it was read.
   return this.history.load(String(id),['row',...this.scope(id,property),dates,table,pairs],async()=>({...await this.readRow(id,property,w,{table,pairs}),window:w,...(v.settledThrough?{settledThrough:v.settledThrough}:{})}),()=>v.settled===true?GOOGLE_SAVED_REPORT_MS:GA4_HISTORY_CACHE_MS,(value,cacheExpiresAt,saved)=>({...value,cacheExpiresAt,...saved}),Array.isArray(v.view)?{family:['row',...this.scope(id,property),table,pairs,...v.view,Math.round((Date.parse(w.end)-Date.parse(w.start))/86400000)+1,Boolean(w.all)]}:{});}

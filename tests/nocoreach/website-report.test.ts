@@ -2,7 +2,7 @@
 // 访问 (GA4) read live: website-report.ts against canned GA4 Data API and Realtime API responses.
 import { test, vi, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
-import { WebsiteReport, TABLES, FIRST_TABLES, REST_TABLES } from '../../server/nocoreach/website-report.js';
+import { WebsiteReport, TABLES, FIRST_TABLES, REST_TABLES, tableRows } from '../../server/nocoreach/website-report.js';
 import { DataViews, websiteView, windowFor } from '../../server/nocoreach/data-views.js';
 import { GA4_PARTIAL_CACHE_MS } from '../../shared/ga4-cache.js';
 
@@ -24,7 +24,7 @@ test('period: deduplicated totals for both periods, the daily line and the first
   // GA4 also answers each range on the other range's days, at zero.
   if(dims==='date')return report(['date','dateRange'],m,[[['20261005','current'],[10,6,15,9,900,40,90,1,0.06]],[['20261004','current'],[12,6,15,9,900,40,90,1,0.06]],[['20260928','previous'],[8,5,12,6,600,30,70,1,0.05]],[['20260928','current'],[0,0,0,0,0,0,0,0,0]],[['20261004','previous'],[0,0,0,0,0,0,0,0,0]]]);
   if(dims==='pagePath,pageTitle')return report(['pagePath','pageTitle'],m,[[['/docs','Docs'],[300,50,4000,600,3]],[['/docs','Docs (old)'],[20,5,100,30,0]],[['/','Home'],[100,40,2000,200,1]]]);
-  if(dims==='sessionSource,sessionMedium')return report(['sessionSource','sessionMedium'],m,[[['google','organic'],[50,30,80,50,4000,200,500,6,0.07]],[['chatgpt.com','referral'],[9,8,11,9,1500,30,60,2,0.18]],[['perplexity.ai','referral'],[3,3,4,3,300,8,20,0,0]]]);
+  if(dims==='sessionSource,sessionMedium,sessionDefaultChannelGroup')return report(['sessionSource','sessionMedium','sessionDefaultChannelGroup'],m,[[['google','organic','Organic Search'],[50,30,80,50,4000,200,500,6,0.07]],[['chatgpt.com','referral','AI Assistant'],[9,8,11,9,1500,30,60,2,0.18]],[['perplexity.ai','referral','AI Assistant'],[3,3,4,3,300,8,20,0,0]]]);
   return report(r.dimensions.map(d=>d.name),m,[]);};
  const {g,calls}=fake((method,body)=>method==='batchRunReports'?{reports:body.requests.map(r=>answer(dimsOf(r),r))}:null);
  const v=await g.period('1','123',w);
@@ -182,6 +182,26 @@ test('row: one row filtered exactly, unknown tables refused',async()=>{
  assert.deepEqual(calls[0].body.requests[0].dimensionFilter,{andGroup:{expressions:[{filter:{fieldName:'pagePath',stringFilter:{matchType:'EXACT',value:'/docs',caseSensitive:true}}}]}});
  await assert.rejects(g.row('1','123',w,{table:'nope',dims:{}}),e=>e.status===400);
  await assert.rejects(g.row('1','123',w,{table:'channel',dims:{}}),e=>e.status===400);
+ // A source / medium row of one channel reads that channel; one merged across channels reads them all.
+ const filters=()=>calls.at(-1).body.requests[0].dimensionFilter.andGroup.expressions.map(e=>[e.filter.fieldName,e.filter.stringFilter.value]);
+ await g.row('1','123',w,{table:'sourceMedium',dims:{sessionSource:'aocr.org',sessionMedium:'referral',sessionDefaultChannelGroup:'Referral'}});
+ assert.deepEqual(filters(),[['sessionSource','aocr.org'],['sessionMedium','referral'],['sessionDefaultChannelGroup','Referral']]);
+ await g.row('1','123',w,{table:'sourceMedium',dims:{sessionSource:'google',sessionMedium:'cpc'}});
+ assert.deepEqual(filters(),[['sessionSource','google'],['sessionMedium','cpc']]);
+ await assert.rejects(g.row('1','123',w,{table:'sourceMedium',dims:{sessionDefaultChannelGroup:'Referral'}}),e=>e.status===400);
+});
+
+test('source / medium: read with the channel, keeping the first 300 rows and each channel\'s first 50 besides',async()=>{
+ const metrics=TABLES.sourceMedium.metrics||['activeUsers','newUsers','sessions','engagedSessions','userEngagementDuration','screenPageViews','eventCount','keyEvents','sessionKeyEventRate'];
+ // 400 Referral sites ahead of Email's 60 sources, sorted by sessions as GA4 answers.
+ const rows=[...Array.from({length:400},(_,i)=>[[`site${i}.com`,'referral','Referral'],metrics.map(()=>1000-i)]),...Array.from({length:60},(_,i)=>[[`list${i}`,'email','Email'],metrics.map(()=>500-i)])];
+ const r=tableRows('sourceMedium',report(['sessionSource','sessionMedium','sessionDefaultChannelGroup'],metrics,rows));
+ const by=c=>r.filter(x=>x.dims.sessionDefaultChannelGroup===c).length;
+ assert.equal(by('Referral'),300,'Referral fills the first 300');
+ assert.equal(by('Email'),50,'Email keeps its first 50 past them');
+ assert.deepEqual(r.at(-1).dims,{sessionSource:'list49',sessionMedium:'email',sessionDefaultChannelGroup:'Email'});
+ assert.equal(r[0].key,'site0.com\u0001referral\u0001Referral');
+ assert.deepEqual(TABLES.sourceMedium.dims,['sessionSource','sessionMedium','sessionDefaultChannelGroup']);
 });
 
 test('访问 view: window at the cutoff, Search Console queries on their page rows, refused reports named',async()=>{
