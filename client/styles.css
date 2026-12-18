@@ -227,6 +227,14 @@ label:has(> .sr-only:focus-visible),
   box-shadow: 0 0 0 2px color-mix(in oklch, var(--destructive) 20%, transparent);
 }
 
+/* A confirmation's destructive action (Discard, Delete) sits on its red tint
+   over the dialog's grey footer, where the plain destructive red falls below
+   4.5:1. Its label moves a quarter of the way to the dialog's text colour:
+   darker in light mode, lighter in dark mode, still red. */
+[data-slot='alert-dialog-action'].text-destructive {
+  color: color-mix(in oklch, var(--destructive) 75%, var(--popover-foreground));
+}
+
 /* Overlays in a light frame: a faint, blurred backdrop, and the content
    framed by the general border alone, as a card is, without the primitive's
    ring or a heavy shadow. The plugins' copies of these primitives take it
