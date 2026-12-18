@@ -262,8 +262,9 @@ class WebsiteReport{
   const keys=ROW_KEYS[table]||t.dims,pairs=[...keys.map(k=>{const x=dims[k];if(typeof x!=='string'||x.length>2000)fail(systemMessageText('dataViews.ga4RowMissing'),400);return [k,x];}),
    ...(ROW_NARROWS[table]||[]).filter(k=>typeof dims[k]==='string'&&dims[k].length<=2000).map(k=>[k,dims[k]])];
   const dates=[w.start,w.end,w.previousStart,w.previousEnd,Boolean(w.all)];// A new window answers from the same row's previous one while it is read, so the row keeps the window it holds,
-  // and the `settledThrough` of the day it was read.
-  return this.history.load(String(id),[rowPart(table),...this.scope(id,property),dates,table,pairs],async()=>({...await this.readRow(id,property,w,{table,pairs}),window:w,...(v.settledThrough?{settledThrough:v.settledThrough}:{})}),()=>v.settled===true?GOOGLE_SAVED_REPORT_MS:GA4_HISTORY_CACHE_MS,(value,cacheExpiresAt,saved)=>({...value,cacheExpiresAt,...saved}),Array.isArray(v.view)?{family:[rowPart(table),...this.scope(id,property),table,pairs,...v.view,Math.round((Date.parse(w.end)-Date.parse(w.start))/86400000)+1,Boolean(w.all)]}:{});}
+  // and the `settledThrough` of the day it was read. A channel's detail without the sources GA4 left out is kept like an
+  // incomplete report, GA4_PARTIAL_CACHE_MS, so they are asked for again soon rather than after 6 hours or 90 days.
+  return this.history.load(String(id),[rowPart(table),...this.scope(id,property),dates,table,pairs],async()=>({...await this.readRow(id,property,w,{table,pairs}),window:w,...(v.settledThrough?{settledThrough:v.settledThrough}:{})}),value=>value.sources===null?GA4_PARTIAL_CACHE_MS:v.settled===true?GOOGLE_SAVED_REPORT_MS:GA4_HISTORY_CACHE_MS,(value,cacheExpiresAt,saved)=>({...value,cacheExpiresAt,...saved}),Array.isArray(v.view)?{family:[rowPart(table),...this.scope(id,property),table,pairs,...v.view,Math.round((Date.parse(w.end)-Date.parse(w.start))/86400000)+1,Boolean(w.all)]}:{});}
  async readRow(id,property,w,{table,pairs}){const t=TABLES[table];
   const metrics=t.metrics||SESSION,both=[range(w.start,w.end,'current'),range(w.previousStart,w.previousEnd,'previous')],filter=exact(pairs);
   const sources=table==='channel';

@@ -407,6 +407,27 @@ export function ReportCard({
   );
   const held = holder?.tables?.[view.table];
   const all = channel ? (channelDetail.data?.sources ?? undefined) : held;
+  // Source / medium of one channel lists the channel detail's sources over that detail's own days, which a saved copy
+  // may hold a day earlier than the report. The table, its hand-off and the sources it opens use those days; the site's
+  // totals only when they cover the same days, or shares are left out.
+  const listed = channel ? channelDetail.data?.window : undefined;
+  const sameListDays =
+    listed?.start === holder?.window?.start &&
+    listed?.end === holder?.window?.end;
+  const shown =
+    listed && holder
+      ? {
+          ...holder,
+          window: listed,
+          settledThrough:
+            channelDetail.data?.settledThrough ?? holder.settledThrough,
+          totals: sameListDays ? holder.totals : undefined,
+        }
+      : holder;
+  const rowRange: Range =
+    listed && !sameListDays && !listed.all
+      ? { range: 'custom', from: listed.start, to: listed.end }
+      : range;
   const rows = useMemo(
     () =>
       (all ?? [])
@@ -416,7 +437,7 @@ export function ReportCard({
         ),
     [all, view, query],
   );
-  const w = (holder ?? report).window!;
+  const w = (shown ?? report).window!;
   const period = $t('common.range', {
     0: formatDate(w.start),
     1: formatDate(w.end),
@@ -582,7 +603,7 @@ export function ReportCard({
             tab={tab}
             view={view}
             rows={rows}
-            report={holder}
+            report={shown!}
             filtered={Boolean(query)}
             onClear={() => setQuery('')}
             onOpen={setOpen}
@@ -592,13 +613,13 @@ export function ReportCard({
           />
         </>
       )}
-      {open && holder ? (
+      {open && shown ? (
         <RowDrawer
           row={open}
           view={view}
           columns={tab.columns}
-          report={holder}
-          range={range}
+          report={shown}
+          range={rowRange}
           projectId={projectId}
           propertyId={propertyId}
           period={period}
@@ -1236,11 +1257,17 @@ function TopSources({
             className='mt-2'
             onClick={onShowAll}
           >
-            {$t('dataWebsite.viewAllChannelSources', {
-              0: count(Math.max(detail.sourceCount ?? 0, sorted.length)),
-              1: channel,
-              2: $t('dataWebsite.sourceMedium'),
-            })}
+            {/* The list holds only the sources read: past them the button promises the listed ones, not all. */}
+            {$t(
+              (detail.sourceCount ?? 0) > sorted.length
+                ? 'dataWebsite.viewListedChannelSources'
+                : 'dataWebsite.viewAllChannelSources',
+              {
+                0: count(sorted.length),
+                1: channel,
+                2: $t('dataWebsite.sourceMedium'),
+              },
+            )}
             <ArrowRight />
           </Button>
         </>

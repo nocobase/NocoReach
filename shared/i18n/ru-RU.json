@@ -5915,6 +5915,7 @@
   "dataWebsite.channelSourcesPartial": "Показано источников: {0} из {1}, это {2} из {3} сеансов канала",
   "dataWebsite.channelSourcesNotReturned": "GA4 на этот раз не вернул источники этого канала. Обновите позже.",
   "dataWebsite.viewAllChannelSources": "Все источники {1} ({0}) в разделе «{2}»",
+  "dataWebsite.viewListedChannelSources": "Показанные источники {1} ({0}) в разделе «{2}»",
   "dataWebsite.tableNotReturned": "На этот раз GA4 не вернул эту таблицу. Обновите позже.",
   "dataWebsite.rowTooFewDays": "Слишком мало данных для этой строки за выбранный период, чтобы построить тренд.",
   "dataWebsite.today": "Сегодня",

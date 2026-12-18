@@ -5889,6 +5889,7 @@
   "dataWebsite.channelSourcesPartial": "Se muestran {0} de {1} fuentes, con {2} de las {3} sesiones del canal",
   "dataWebsite.channelSourcesNotReturned": "GA4 no devolvió esta vez las fuentes de este canal. Actualiza más tarde.",
   "dataWebsite.viewAllChannelSources": "Ver las {0} fuentes de {1} en {2}",
+  "dataWebsite.viewListedChannelSources": "Ver las {0} fuentes listadas de {1} en {2}",
   "dataWebsite.tableNotReturned": "GA4 no ha devuelto esta tabla esta vez. Actualiza más tarde.",
   "dataWebsite.rowTooFewDays": "No hay suficientes datos en esta fila para mostrar una tendencia en el periodo seleccionado",
   "dataWebsite.today": "Hoy",

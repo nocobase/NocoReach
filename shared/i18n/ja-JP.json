@@ -5889,6 +5889,7 @@
   "dataWebsite.channelSourcesPartial": "参照元 {1} 件中 {0} 件を表示（このチャネルのセッション {3} 件中 {2} 件）",
   "dataWebsite.channelSourcesNotReturned": "今回は GA4 からこのチャネルの参照元が返されませんでした。後で更新してください。",
   "dataWebsite.viewAllChannelSources": "「{2}」で{1}の参照元 {0} 件をすべて表示",
+  "dataWebsite.viewListedChannelSources": "「{2}」で{1}の表示中の参照元 {0} 件を見る",
   "dataWebsite.tableNotReturned": "今回はGA4からこの表を取得できませんでした。後でもう一度更新してください。",
   "dataWebsite.rowTooFewDays": "選択した期間のこの行のデータが少ないため、推移を表示できません",
   "dataWebsite.today": "今日",

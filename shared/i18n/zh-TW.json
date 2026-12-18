@@ -5889,6 +5889,7 @@
   "dataWebsite.channelSourcesPartial": "已列出 {1} 個來源中的 {0} 個，占這個管道 {3} 個工作階段中的 {2} 個",
   "dataWebsite.channelSourcesNotReturned": "GA4 這次沒有傳回這個管道的來源，稍後重新整理再看",
   "dataWebsite.viewAllChannelSources": "在「{2}」中查看{1}的全部 {0} 個來源",
+  "dataWebsite.viewListedChannelSources": "在「{2}」中查看{1}已列出的 {0} 個來源",
   "dataWebsite.tableNotReturned": "GA4 這次沒有返回這張表，稍後重新整理再看",
   "dataWebsite.rowTooFewDays": "所選期間內這筆資料的天數太少，無法繪製趨勢",
   "dataWebsite.today": "今天",

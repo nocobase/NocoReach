@@ -6,6 +6,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
@@ -20,6 +21,7 @@ import { setDictionary } from '../../client/i18n';
 import DataWebsite from '../../client/pages/data-website/index';
 import { GoogleConnection } from '../../client/pages/google-connection';
 import { WorkspaceCacheProvider } from '../../client/pages/workspace-cache';
+import { useHandOffSources } from '../../client/components/reach/hand-off-slot';
 import { GA4_REALTIME_IDLE_MS } from '../../shared/ga4-cache.js';
 
 vi.mock('recharts', async (original) => {
@@ -1091,7 +1093,8 @@ describe('访问', () => {
     ).toBeTruthy();
     await userEvent.click(
       within(top).getByRole('button', {
-        name: '在「来源 / 媒介」中查看引荐的全部 3 个来源',
+        // GA4 has 3, the detail holds 2: the button promises the listed ones.
+        name: '在「来源 / 媒介」中查看引荐已列出的 2 个来源',
       }),
     );
     expect(router.state.location.search).toBe(
@@ -1107,7 +1110,20 @@ describe('访问', () => {
       '已列出 3 个来源中的 2 个，占这个渠道 300 次会话中的 224 次',
     );
     expect(channelReads()).toHaveLength(1);
-    // A source of one channel reads its days in that channel.
+    // The list holds the detail's days, a day before the report's: its hand-off names them, without a share of the
+    // site, whose totals cover other days.
+    await userEvent.click(
+      within(
+        within(table).getByText('aocr.org').closest('tr') as HTMLElement,
+      ).getByRole('checkbox'),
+    );
+    const { result } = renderHook(() => useHandOffSources());
+    const brief = result.current
+      .find((x) => x.playbookId === 'change-research')!
+      .draft().brief;
+    expect(brief).toContain('10-03 至 10-09');
+    expect(brief).toContain('占全站 —');
+    // A source of one channel reads those days in that channel.
     await userEvent.click(
       within(table).getByRole('button', { name: /aocr\.org/ }),
     );
@@ -1115,6 +1131,9 @@ describe('访问', () => {
     await waitFor(() =>
       expect(action.mock.calls.at(-1)?.[2]).toMatchObject({
         body: {
+          range: 'custom',
+          from: '2026-10-03',
+          to: '2026-10-09',
           table: 'sourceMedium',
           dims: {
             sessionSource: 'aocr.org',

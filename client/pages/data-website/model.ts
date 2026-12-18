@@ -49,6 +49,8 @@ export type Window = {
   days: number;
   previousStart: string;
   previousEnd: string;
+  /** All time: no period before. */
+  all?: boolean;
 };
 export type Day = Values & { date: string };
 export type Report = Partial<SavedCopy> & {

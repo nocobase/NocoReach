@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { WebsiteReport, TABLES, FIRST_TABLES, REST_TABLES, tableRows } from '../../server/nocoreach/website-report.js';
 import { DataViews, websiteView, windowFor } from '../../server/nocoreach/data-views.js';
 import { GA4_PARTIAL_CACHE_MS } from '../../shared/ga4-cache.js';
+import { GOOGLE_SAVED_REPORT_MS } from '../../shared/google-cache.js';
 
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
 // A GA4 report from plain rows: dimension and metric names in order, the date range last when the request named several.
@@ -222,6 +223,22 @@ test('channel row: sources GA4 refuses are null, apart from a channel without so
  const v=await g.row('1','123',w,{table:'channel',dims:{sessionDefaultChannelGroup:'Referral'}});
  assert.equal(v.sources,null);assert.equal(v.sourceCount,undefined);
  assert.equal(TABLES.sourceMedium.dims.join(),'sessionSource,sessionMedium','the period\'s Source / medium stays GA4\'s own rows, with its deduplicated users');
+});
+
+test('channel row: a detail without its sources is asked for again soon, a settled window too, and gets them once GA4 answers',async()=>{
+ vi.useFakeTimers({now:new Date('2026-10-31T06:00:00Z')});
+ const w=windowFor('2026-10-10','7');let down=true;
+ const {g}=fake((method,body)=>{if(down&&method==='batchRunReports'&&body.requests.length===3)throw Object.assign(new Error('bad'),{status:400,code:'google_api_error'});
+  const r=body.requests?body.requests:[body];const out=r.map(x=>x.dimensions.length===2&&x.dimensions[0].name==='sessionSource'?(down?null:{...report(['sessionSource','sessionMedium'],x.metrics.map(m=>m.name),[[['aocr.org','referral'],x.metrics.map(()=>7)]]),rowCount:1}):report(x.dimensions.map(d=>d.name).concat('dateRange'),x.metrics.map(m=>m.name),[]));
+  if(method==='runReport'){if(!out[0])throw Object.assign(new Error('refused'),{status:400,code:'google_api_error'});return out[0];}return {reports:out};});
+ const v={table:'channel',dims:{sessionDefaultChannelGroup:'Referral'},settled:true};
+ const first=await g.row('1','123',w,v);
+ assert.equal(first.sources,null);assert.equal(first.cacheExpiresAt,Date.now()+GA4_PARTIAL_CACHE_MS,'not the 90 days of a settled detail');
+ down=false;vi.setSystemTime(Date.now()+GA4_PARTIAL_CACHE_MS+1000);
+ await g.row('1','123',w,v);await g.history.settled();
+ const again=await g.row('1','123',w,v);
+ assert.deepEqual(again.sources.map(r=>r.key),['aocr.org\u0001referral\u0001Referral']);
+ assert.equal(again.cacheExpiresAt,Date.now()+GOOGLE_SAVED_REPORT_MS,'a complete settled detail is kept as long as before');
 });
 
 test('访问 view: window at the cutoff, Search Console queries on their page rows, refused reports named',async()=>{
