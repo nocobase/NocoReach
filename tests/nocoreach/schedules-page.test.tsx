@@ -168,6 +168,37 @@ describe('automatic runs', () => {
       await screen.findByRole('link', { name: '去数据接入查看' }),
     ).toHaveAttribute('href', '/connections?tab=health');
   });
+  it('shows each schedule as a card with its fields and menu on phones', async () => {
+    // jsdom has no matchMedia, which the page reads as a wide screen; a phone matches no width query.
+    window.matchMedia = (query: string) =>
+      ({
+        matches: false,
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as unknown as MediaQueryList;
+    try {
+      await mount();
+      const card = await screen.findByRole('listitem');
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(within(card).getByText('Daily analysis')).toBeInTheDocument();
+      expect(within(card).getByText('On')).toBeInTheDocument();
+      expect(within(card).getByText('Schedule')).toBeInTheDocument();
+      expect(within(card).getByText('Last run')).toBeInTheDocument();
+      expect(within(card).getByText('Next run')).toBeInTheDocument();
+      expect(
+        await within(card).findByText('5 suggestions'),
+      ).toBeInTheDocument();
+      expect(
+        within(card).getByRole('button', { name: 'Run history' }),
+      ).toHaveAttribute('href', '/schedules/schedule-1');
+      await menu('Technical details');
+      expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    } finally {
+      // @ts-expect-error jsdom has no matchMedia of its own to restore.
+      delete window.matchMedia;
+    }
+  });
   it('shows the scheduler details only on request', async () => {
     await mount();
     await menu('Technical details');
