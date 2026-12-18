@@ -350,9 +350,23 @@ label:has(> .sr-only:focus-visible),
   background: var(--status-warning-background);
   color: var(--status-warning);
 }
+/* A destructive alert's tinted background takes contrast from the red, so
+   its text and description use the red pulled a fifth toward the foreground,
+   at full opacity: darker in light mode and lighter in dark mode, which keeps
+   the message at 4.5:1 or more. Sign-in, sign-up and the network settings
+   share it. */
 [data-slot='alert'].text-destructive {
+  --alert-destructive-text: color-mix(
+    in oklch,
+    var(--destructive) 80%,
+    var(--foreground)
+  );
   background: color-mix(in srgb, var(--destructive) 5%, var(--card));
   border-color: color-mix(in srgb, var(--destructive) 20%, var(--border));
+  color: var(--alert-destructive-text);
+}
+[data-slot='alert'].text-destructive > [data-slot='alert-description'] {
+  color: var(--alert-destructive-text);
 }
 [data-slot='alert-dialog-header']:has([data-slot='alert-dialog-media']) {
   grid-template-columns: max-content minmax(0, 1fr);
@@ -550,15 +564,18 @@ label:has(> .sr-only:focus-visible),
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
-[data-slot='tabs-list'][data-variant='segmented'] > [data-slot='tabs-trigger']:hover {
+[data-slot='tabs-list'][data-variant='segmented']
+  > [data-slot='tabs-trigger']:hover {
   color: var(--foreground);
 }
-[data-slot='tabs-list'][data-variant='segmented'] > [data-slot='tabs-trigger'][data-active] {
+[data-slot='tabs-list'][data-variant='segmented']
+  > [data-slot='tabs-trigger'][data-active] {
   background: var(--muted);
   color: var(--foreground);
   font-weight: 500;
 }
-[data-slot='tabs-list'][data-variant='segmented'] > [data-slot='tabs-trigger']::after {
+[data-slot='tabs-list'][data-variant='segmented']
+  > [data-slot='tabs-trigger']::after {
   display: none;
 }
 

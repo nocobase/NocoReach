@@ -116,16 +116,37 @@ describe('authentication translations', () => {
   it('retranslates an existing password mismatch', async () => {
     const value = await runtime();
     const { container } = renderPage(value, <RegisterPage />);
-    fireEvent.change(screen.getByLabelText('Password'), {
+    fireEvent.change(screen.getByLabelText(/^Password/), {
       target: { value: 'one' },
     });
-    fireEvent.change(screen.getByLabelText('Confirm password'), {
+    fireEvent.change(screen.getByLabelText(/^Confirm password/), {
       target: { value: 'two' },
     });
     fireEvent.submit(container.querySelector('form')!);
     expect(screen.getByText("Passwords don't match.")).toBeVisible();
     await act(() => value.changeLanguage('zh-CN'));
     expect(screen.getByText('两次输入的密码不一致。')).toBeVisible();
+  });
+  it('marks every required sign-up field with an asterisk hidden from assistive technology', async () => {
+    const value = await runtime();
+    const { container } = renderPage(value, <RegisterPage />);
+    const labels = [...container.querySelectorAll('label')];
+    expect(labels.map((label) => label.textContent)).toEqual([
+      'Name*',
+      'Username*',
+      'Email*',
+      'Password*',
+      'Confirm password*',
+    ]);
+    for (const label of labels) {
+      expect(label.querySelector('[data-slot=field-required]')).toHaveAttribute(
+        'aria-hidden',
+        'true',
+      );
+      expect(
+        container.querySelector(`#${CSS.escape(label.htmlFor)}`),
+      ).toBeRequired();
+    }
   });
   it('translates reset states and generic loading', async () => {
     const value = await runtime();
