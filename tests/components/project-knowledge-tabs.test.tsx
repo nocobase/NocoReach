@@ -285,6 +285,11 @@ test('pages and materials can be changed before generating, and the change is se
       }),
     ),
   );
+  // A started draft closes the changed dialog without asking to discard it.
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+  );
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
 });
 
 test('opens a material in a drawer by its URL and deletes it from there', async () => {
@@ -438,6 +443,95 @@ test('ticking a material away and back keeps the automatic choice; a refused sta
     expect.objectContaining({
       body: { projectId: '1', urls: null, itemIds: null },
     }),
+  );
+});
+
+// The question before dropping changes, and the answer.
+async function answerDiscard(
+  user: ReturnType<typeof userEvent.setup>,
+  discard: boolean,
+) {
+  const ask = await screen.findByRole('alertdialog', {
+    name: '放弃未保存的修改？',
+  });
+  await user.click(
+    within(ask).getByRole('button', { name: discard ? '放弃' : '取消' }),
+  );
+  await waitFor(() =>
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
+  );
+}
+
+test('leaving a changed generate dialog asks first: Cancel, Close, Escape and Back keep the changes until discarded', async () => {
+  withSources(sources);
+  const user = userEvent.setup();
+  const router = await mountProjectKnowledge('/project/memory');
+  await user.click(
+    await screen.findByRole('button', { name: '根据官网和资料生成' }),
+  );
+  const dialog = await screen.findByRole('dialog', {
+    name: '根据官网和资料生成记忆',
+  });
+  const material = await within(dialog).findByRole('checkbox', {
+    name: 'Customer interview',
+  });
+  expect(material).toBeChecked();
+  await user.click(material);
+  // Cancel, then keep editing: the dialog stays with the changed choice.
+  await user.click(within(dialog).getByRole('button', { name: '取消' }));
+  await answerDiscard(user, false);
+  expect(router.state.location.pathname).toBe('/project/memory/generate');
+  expect(material).not.toBeChecked();
+  // The close button and Escape ask the same way.
+  await user.click(within(dialog).getByRole('button', { name: /关闭|Close/ }));
+  await answerDiscard(user, false);
+  await user.keyboard('{Escape}');
+  await answerDiscard(user, false);
+  expect(router.state.location.pathname).toBe('/project/memory/generate');
+  expect(material).not.toBeChecked();
+  // The browser's Back asks too; discarding leaves without generating.
+  act(() => void router.navigate(-1));
+  await answerDiscard(user, true);
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe('/project/memory'),
+  );
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(action).not.toHaveBeenCalledWith(
+    'nrMemory',
+    'draft',
+    expect.anything(),
+  );
+});
+
+test('an unchanged or restored generate dialog closes without asking; a typed page address counts as a change', async () => {
+  withSources(sources);
+  const user = userEvent.setup();
+  const router = await mountProjectKnowledge('/project/memory/generate');
+  let dialog = await screen.findByRole('dialog', {
+    name: '根据官网和资料生成记忆',
+  });
+  const material = await within(dialog).findByRole('checkbox', {
+    name: 'Customer interview',
+  });
+  await user.click(material);
+  await user.click(material);
+  await user.click(within(dialog).getByRole('button', { name: '取消' }));
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe('/project/memory'),
+  );
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  await act(() => router.navigate('/project/memory/generate'));
+  dialog = await screen.findByRole('dialog', {
+    name: '根据官网和资料生成记忆',
+  });
+  await user.type(
+    await within(dialog).findByRole('textbox', { name: '添加网页' }),
+    'https://docs.example.com/',
+  );
+  await user.click(within(dialog).getByRole('button', { name: '取消' }));
+  await answerDiscard(user, true);
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe('/project/memory'),
   );
 });
 

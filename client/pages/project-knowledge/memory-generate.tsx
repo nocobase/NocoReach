@@ -13,7 +13,9 @@ import {
   type RefObject,
 } from 'react';
 import { useOutletContext } from 'react-router';
+import { useNavigationGuard } from '@nocobase/app-client';
 import { XIcon } from 'lucide-react';
+import { confirmUnsavedLeave } from '#components/reach/confirm';
 import { InfoTip } from '#components/reach/info-tip';
 import { InlineError, ListSkeleton } from '#components/reach/states';
 import { RouteDialog } from '#components/route-dialog';
@@ -56,8 +58,12 @@ export default function MemoryGenerateDialog(): ReactElement {
     [itemsCustom, setItemsCustom] = useState(false),
     [loadError, setLoadError] = useMessageState(''),
     [attempt, setAttempt] = useState(0),
-    [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
+    [busy, setBusy] = useState(false),
+    [typing, setTyping] = useState(false);
+  // What the close checks read besides the fields: a state would lag one render behind a start that closes right away.
+  const busyRef = useRef(false),
+    startedRef = useRef(false),
+    allowLeaveRef = useRef(false);
   useEffect(() => {
     if (!canDraft) return;
     let active = true;
@@ -82,6 +88,27 @@ export default function MemoryGenerateDialog(): ReactElement {
       active = false;
     };
   }, [projectId, canDraft, attempt, setLoadError]);
+  // Changed from what was offered: a page address typed but not added counts, a material ticked away and back does not.
+  const dirty = sources
+    ? typing ||
+      custom !== sources.custom ||
+      itemsCustom !== sources.itemsCustom ||
+      !same(urls, sources.urls) ||
+      !same(itemIds, sources.itemIds)
+    : false;
+  // Cancel, the close button, Escape and the browser's Back all ask before dropping changes (guideline M7.4).
+  const beforeClose = async () => {
+    if (busyRef.current) return false;
+    const allowed =
+      startedRef.current || !dirty || (await confirmUnsavedLeave());
+    allowLeaveRef.current = allowed;
+    return allowed;
+  };
+  useNavigationGuard(async () => {
+    if (startedRef.current || allowLeaveRef.current) return true;
+    if (busyRef.current) return false;
+    return !dirty || (await confirmUnsavedLeave());
+  });
   const running = Boolean(context.updates.status?.running);
   const empty = !urls.length && !itemIds.length;
   // One dialog throughout, so loading and then the form do not swap the panel under the person.
@@ -90,7 +117,7 @@ export default function MemoryGenerateDialog(): ReactElement {
       title={$t('projectKnowledge.generateTitle')}
       description={$t('projectKnowledge.generateHelp')}
       className='sm:max-w-xl'
-      beforeClose={() => !busyRef.current}
+      beforeClose={beforeClose}
       footer={
         sources && canDraft ? (
           <GenerateFooter
@@ -126,6 +153,7 @@ export default function MemoryGenerateDialog(): ReactElement {
           setItemIds={setItemIds}
           itemsCustom={itemsCustom}
           setItemsCustom={setItemsCustom}
+          setTyping={setTyping}
           busy={busy}
           disabled={busy || running || empty}
           start={async () => {
@@ -143,6 +171,7 @@ export default function MemoryGenerateDialog(): ReactElement {
                 urls: pagesChoice,
                 itemIds: itemsChoice,
               });
+              startedRef.current = true;
               context.updates.reload();
               toast.success(() => $t('projectKnowledge.generateStarted'));
             } finally {
@@ -187,6 +216,7 @@ function SourcesBody({
   setItemIds,
   itemsCustom,
   setItemsCustom,
+  setTyping,
   busy,
   disabled,
   start,
@@ -200,6 +230,7 @@ function SourcesBody({
   setItemIds: (ids: string[]) => void;
   itemsCustom: boolean;
   setItemsCustom: (custom: boolean) => void;
+  setTyping: (typing: boolean) => void;
   busy: boolean;
   disabled: boolean;
   start: () => Promise<void>;
@@ -284,6 +315,7 @@ function SourcesBody({
           busy={busy}
           inputRef={addRef}
           onAdd={(u) => setUrls([...urls, u])}
+          onTyping={setTyping}
         />
       </section>
       <section
@@ -361,14 +393,18 @@ function AddPage({
   busy,
   inputRef,
   onAdd,
+  onTyping,
 }: {
   urls: string[];
   busy: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
   onAdd: (url: string) => void;
+  onTyping: (typing: boolean) => void;
 }): ReactElement {
   const [value, setValue] = useState(''),
     [error, setError] = useMessageState('');
+  const typed = Boolean(value.trim());
+  useEffect(() => onTyping(typed), [typed, onTyping]);
   const full = urls.length >= SOURCE_PAGES;
   const add = () => {
     let u: URL;
