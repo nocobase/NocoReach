@@ -113,6 +113,31 @@ it('shows each Skill as a card with its switch on a phone and keeps the table on
   ).not.toBeNull();
 });
 
+it('lets a long playbook name wrap inside its card', async () => {
+  action.mockImplementation(async (resource: string, op: string) => {
+    if (resource === 'nrSkills' && op === 'list')
+      return { revision: 1, skills: [skill] };
+    if (resource === 'nrPlaybooks')
+      return {
+        revision: 1,
+        playbooks: [
+          {
+            id: 'long',
+            name: 'PERFORMANCE MARKETING AND SEO BENCHMARKS',
+            steps: [{ key: 'a', name: 'Write', skills: ['seo-title'] }],
+          },
+        ],
+      };
+    throw new Error(`Unexpected mock ${resource}/${op}`);
+  });
+  show();
+  const tag = await screen.findByText(
+    'PERFORMANCE MARKETING AND SEO BENCHMARKS',
+  );
+  expect(tag.closest('li')).not.toBeNull();
+  expect(tag).toHaveClass('max-w-full', 'whitespace-normal');
+});
+
 it('opens New skill on its own address, reopens it from there and keeps the other parameters on close', async () => {
   show('/skills?project=1');
   await userEvent.click(
@@ -150,6 +175,31 @@ it('asks before throwing away typed input and keeps it when the person stays', a
   );
   await waitFor(() => expect(newSkill()).toBeNull());
   expect(where.search).toBe('');
+});
+
+// Back to another document, a refresh or closing the tab never reaches the application's guard; the browser asks.
+const leavingAsks = () => {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
+it('has the browser ask before leaving the document with typed input, and not once it is discarded', async () => {
+  show('/skills?new=1');
+  const name = await screen.findByRole('textbox', {
+    name: (n) => n.startsWith($t('common.name')),
+  });
+  expect(leavingAsks()).toBe(false);
+  await userEvent.type(name, 'draft');
+  expect(leavingAsks()).toBe(true);
+  await userEvent.click(dialogCancel());
+  await userEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: $t('common.discard'),
+    }),
+  );
+  await waitFor(() => expect(newSkill()).toBeNull());
+  expect(leavingAsks()).toBe(false);
 });
 
 it('marks the required fields of New skill', async () => {

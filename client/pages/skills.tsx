@@ -97,7 +97,7 @@ export default function SkillsPage(){
       <div className="flex items-start gap-2"><button type="button" className="min-w-0 flex-1 truncate text-left font-mono text-sm font-medium hover:underline" onClick={e=>{e.stopPropagation();setOpen(s.id);}}>{s.name}</button>
        <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground" onClick={e=>e.stopPropagation()}><span aria-hidden="true">{$t('skills.currentProject')}</span><Switch aria-label={$t('skills.enableProjectValue',{0:s.name})} checked={s.enabled} disabled={!canEnable} onCheckedChange={v=>void toggle(s,v)}/></span></div>
       <p className="line-clamp-2 text-xs text-muted-foreground">{skillSummary(s)}</p>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"><UsedIn uses={usage[s.id]||[]} analysis={Boolean(s.analysis)}/><span className="flex items-center gap-1 tabular-nums" title={$t('skills.attachedFiles')}><FileIcon className="size-3.5" aria-hidden="true"/><span className="sr-only">{$t('skills.attachedFiles')}</span>{s.files.length}</span></div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"><UsedIn wrap uses={usage[s.id]||[]} analysis={Boolean(s.analysis)}/><span className="flex items-center gap-1 tabular-nums" title={$t('skills.attachedFiles')}><FileIcon className="size-3.5" aria-hidden="true"/><span className="sr-only">{$t('skills.attachedFiles')}</span>{s.files.length}</span></div>
      </div></li>)}</ul>
    :visible.length?<div className="relative overflow-x-auto rounded-lg border bg-card"><table className="w-full min-w-[40rem] table-fixed border-collapse text-sm" aria-label="Skills">
     <colgroup>{canRemove&&<col className='w-10'/>}<col/><col className='w-64'/><col className='w-20'/><col className='w-20'/></colgroup>
@@ -144,6 +144,9 @@ function NewSkill({projectId,canCreate,canImport,canImportLink,canReadLink,onClo
  // throwing it away. Once a choice is made (Cancel confirmed, saved, imported) leaving the address does not ask again.
  const dirty=Boolean(name||description||body||url.trim()||picked),leavingRef=useRef(false);
  useNavigationGuard(async attempt=>leavingRef.current||!dirty||new URLSearchParams(attempt.destination?.search).has(NEW_SKILL)||confirmUnsavedLeave());
+ // Back or a link to another document, a refresh or closing the tab: the browser's own question, as the guard above
+ // only sees navigations within the application.
+ useEffect(()=>{if(!dirty)return;const unload=(e:BeforeUnloadEvent)=>{if(leavingRef.current)return;e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',unload);return()=>window.removeEventListener('beforeunload',unload);},[dirty]);
  const leave=()=>{leavingRef.current=true;onClose();};
  async function cancel(){if(busy)return;if(dirty&&!(await confirmUnsavedLeave()))return;leave();}
  return <Dialog open disablePointerDismissal onOpenChange={o=>{if(!o)void cancel();}}><DialogContent className="sm:max-w-2xl">
@@ -181,11 +184,13 @@ function NewSkill({projectId,canCreate,canImport,canImportLink,canReadLink,onClo
 // One Skill: turn it on here, read and edit SKILL.md in place, look at, add and remove its files, delete it. What an action
 // did is a toast, shown above the drawer; why one failed is said in the drawer (the page behind it is covered), a failed
 // edit by its Save button with each missing field marked, and the drawer stays open with what was typed.
-function UsedIn({uses,analysis}:{uses:Use[];analysis:boolean}):ReactElement{
+// `wrap` (a phone card): a long playbook name wraps inside the card instead of pushing it wider than the screen.
+function UsedIn({uses,analysis,wrap=false}:{uses:Use[];analysis:boolean;wrap?:boolean}):ReactElement{
  // Whole names, wrapping: Daily analysis first (2026-11-17), then three playbooks shown and the rest counted.
  const playbooks=playbooksOf(uses);
  if(!playbooks.length&&!analysis)return <span className='text-xs text-muted-foreground'>—</span>;
- return <span className='flex flex-wrap gap-1'>{analysis&&<DailyAnalysisTag/>}{playbooks.slice(0,3).map(([id,name])=><Tag key={id} tone='grey'>{name}</Tag>)}{playbooks.length>3&&<Tag tone='grey'>+{playbooks.length-3}</Tag>}</span>;
+ const fit=wrap?'max-w-full whitespace-normal [overflow-wrap:anywhere]':undefined;
+ return <span className={cn('flex flex-wrap gap-1',wrap&&'min-w-0 max-w-full')}>{analysis&&<DailyAnalysisTag/>}{playbooks.slice(0,3).map(([id,name])=><Tag key={id} tone='grey' className={fit}>{name}</Tag>)}{playbooks.length>3&&<Tag tone='grey'>+{playbooks.length-3}</Tag>}</span>;
 }
 const DailyAnalysisTag=()=><Tag tone='violet' data-daily-analysis=''>{'✦ '}{$t('dailyAnalysis.dailyAnalysis')}</Tag>;
 // A Skill's detail, under Used in playbooks: whether the active analysis scheme uses it every day. On, what it found in
