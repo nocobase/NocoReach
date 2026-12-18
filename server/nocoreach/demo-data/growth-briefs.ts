@@ -460,7 +460,7 @@ function notMentioned(
       cited,
     })),
     'questions',
-    '/ai-search',
+    '/ai-search?tab=questions',
     all,
   );
 }
@@ -502,7 +502,7 @@ function citedSources(questions: number, pages: Cited[]): Growth {
       named,
     })),
     'pages',
-    '/ai-search',
+    '/ai-search?tab=questions',
   );
 }
 /** Answers naming us without a link: [question, AI searches a month, sources cited instead]. */

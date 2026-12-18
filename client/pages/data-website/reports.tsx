@@ -70,6 +70,7 @@ import {
 } from '../seo-hand-off';
 import { useFreshData } from '../workspace-cache';
 import {
+  aiName,
   change,
   channelName,
   dayLabel,
@@ -131,7 +132,7 @@ const VIEWS: Record<ViewId, View> = {
         <span className='text-muted-foreground'>
           / {special(r.dims.sessionMedium)}
         </span>
-        {r.ai ? <Tag tone='violet'>{r.ai}</Tag> : null}
+        {r.ai ? <Tag tone='violet'>{aiName(r.ai)}</Tag> : null}
       </span>
     ),
   },
@@ -145,10 +146,11 @@ const VIEWS: Record<ViewId, View> = {
     id: 'ai',
     label: 'dataWebsite.aiAssistants',
     table: 'sourceMedium',
-    text: (r) => `${r.ai} ${r.dims.sessionSource} / ${r.dims.sessionMedium}`,
+    text: (r) =>
+      `${aiName(r.ai ?? '')} ${r.dims.sessionSource} / ${r.dims.sessionMedium}`,
     name: (r) => (
       <span className='flex items-center gap-1.5'>
-        <Tag tone='violet'>{r.ai}</Tag>
+        <Tag tone='violet'>{aiName(r.ai ?? '')}</Tag>
         {special(r.dims.sessionSource)}
         <span className='text-muted-foreground'>
           / {special(r.dims.sessionMedium)}

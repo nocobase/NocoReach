@@ -38,6 +38,7 @@ import { DetailDrawer } from '../detail-drawer';
 import { usePolled } from './use-polled';
 import { useWorkspaceCache } from '../workspace-cache';
 import {
+  aiName,
   change,
   count,
   deviceName,
@@ -294,7 +295,7 @@ export function TodayCard({
                         / {special(s.medium)}
                       </span>
                     </span>
-                    {s.ai ? <Tag tone='violet'>{s.ai}</Tag> : null}
+                    {s.ai ? <Tag tone='violet'>{aiName(s.ai)}</Tag> : null}
                   </span>
                   <span className='tabular-nums'>{count(s.sessions)}</span>
                 </li>

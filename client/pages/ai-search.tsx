@@ -37,6 +37,7 @@ import "./data-views.css";
 import {InfoTip,WithInfo} from "#components/reach/info-tip";
 import { help } from "./glossary";
 import { AiQuestions } from "./ai-questions";
+import { AiTraffic } from "./ai-traffic";
 import { formatDate, formatDateTime, joinEntries, joinList, labelValue } from '#lib/format';
 
 type Platform = "chat_gpt" | "google";
@@ -53,6 +54,8 @@ type BrandRun = Run<BrandSpec, BrandResult>;
 type AnswerRun = Run<AnswerSpec, AnswerResult>;
 type Recent = { kind: "brand" | "answer"; group: string; label: string; competitors: string[]; createdAt: string; runs: Record<string, { id: string; status: string; mentioned: boolean | null }> };
 
+type Tab = "traffic" | "questions" | "brand" | "ask";
+const tabOf = (v: string | null): Tab => (v === "ask" || v === "brand" || v === "questions" ? v : "traffic");
 const PLATFORMS: Platform[] = ["chat_gpt", "google"];
 const MODELS: Model[] = ["chat_gpt", "claude", "gemini", "perplexity"];
 const getPlatform = (): Record<Platform, string> => ({ chat_gpt: "ChatGPT", google: $t('common.googleAiOverviews') });
@@ -68,8 +71,9 @@ export default function AiSearch() {
   const navigate = useNavigate();
   const { project } = useProject();
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "ask" ? "ask" : params.get("tab") === "brand" ? "brand" : "questions";
-  usePageTab($t(tab === 'ask' ? 'aiSearch.askAi' : tab === 'brand' ? 'aiSearch.brandMentions' : 'common.question'));
+  // AI traffic opens first (2026-12-18): what AI already brings to the site, before what people ask it.
+  const tab = tabOf(params.get("tab"));
+  usePageTab($t(tab === 'ask' ? 'aiSearch.askAi' : tab === 'brand' ? 'aiSearch.brandMentions' : tab === 'questions' ? 'common.question' : 'aiSearch.aiTraffic'));
   const group = params.get("g");
   const [connection, setConnection] = useState<KeywordConnectionState>();
   const [recent, setRecent] = useState<Recent[]>();
@@ -79,9 +83,9 @@ export default function AiSearch() {
     void keywordRequest<KeywordConnectionState>("status").then(setConnection).catch(() => setConnection({ configured: false, verifiedAt: null, monthlyBudgetUsd: 5 }));
     void loadRecent();
   }, []);
-  const go = (next: { tab?: "questions" | "brand" | "ask"; g?: string | null }) => {
+  const go = (next: { tab?: Tab; g?: string | null }) => {
     const p = new URLSearchParams(), t = next.tab ?? tab;
-    if (t !== "questions") p.set("tab", t);
+    if (t !== "traffic") p.set("tab", t);
     if (next.g) p.set("g", next.g);
     setParams(p, { replace: true });
   };
@@ -89,16 +93,19 @@ export default function AiSearch() {
   const notConnected = connection && !connection.verifiedAt;
   return (
     <PageContainer className="nr-data-page">
-      <PageHeader info={<InfoTip label={$t('common.aboutData')} side="bottom"><p>{$t('aiSearch.topicQuestionSamplesNote')}</p><p>{$t('aiSearch.billingNote')}</p></InfoTip>} title={$t('common.aiSearch')} description={$t('aiSearch.questionsTopicsDescription')} />
+      {/* AI traffic explains its own figures beside its range; the page's ⓘ is about DataForSEO's data, which it does not use. */}
+      <PageHeader info={tab === "traffic" ? null : <InfoTip label={$t('common.aboutData')} side="bottom"><p>{$t('aiSearch.topicQuestionSamplesNote')}</p><p>{$t('aiSearch.billingNote')}</p></InfoTip>} title={$t('common.aiSearch')} description={$t('aiSearch.pageDescription')} />
       <HandOffNotice result={handOff} />
-      <Tabs value={tab} onValueChange={(v) => go({ tab: v === "ask" ? "ask" : v === "brand" ? "brand" : "questions", g: null })}>
+      <Tabs value={tab} onValueChange={(v) => go({ tab: tabOf(String(v)), g: null })}>
         <TabsList variant="line" className="h-auto! justify-start">
+          <TabsTrigger value="traffic">{$t('aiSearch.aiTraffic')}</TabsTrigger>
           <TabsTrigger value="questions">{$t('common.question')}</TabsTrigger>
           <TabsTrigger value="brand">{$t('aiSearch.brandMentions')}</TabsTrigger>
           <TabsTrigger value="ask">{$t('aiSearch.askAi')}</TabsTrigger>
         </TabsList>
       </Tabs>
-      {notConnected ? (
+      {/* AI traffic reads GA4 alone; the other tabs need DataForSEO. */}
+      {tab === "traffic" ? (project ? <AiTraffic project={project} /> : <ListSkeleton rows={6} />) : notConnected ? (
         <EmptyState icon={<Sparkles />} title={$t('common.connectDataforseoFirst')} description={$t('aiSearch.aiSearchUsesDataforseoData')} action={<Button onClick={() => navigate("/connections?source=keywords")}>{$t('common.goDataSources')}</Button>} />
       ) : !connection ? <ListSkeleton rows={3} /> : tab === "questions" ? (project ? <AiQuestions projectId={project.id} onHandOff={setHandOff} /> : null) : tab === "brand" ? (
         <BrandTab group={group} brand={project?.name ?? ""} projectId={project?.id} recent={recent?.filter((r) => r.kind === "brand")} onOpen={(g) => go({ g })} onRan={ran} onHandOff={setHandOff} />

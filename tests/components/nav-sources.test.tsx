@@ -184,6 +184,8 @@ describe('which source puts each page in the menu', () => {
     expect(pageInMenu('saved-keywords', only('keywords'))).toBe(true);
     expect(pageInMenu('domain-overview', only('competitors'))).toBe(true);
     expect(pageInMenu('ai-search', only('gsc'))).toBe(false);
+    // AI Search › AI traffic reads GA4 alone (2026-12-18).
+    expect(pageInMenu('ai-search', only('ga4'))).toBe(true);
     expect(pageInMenu('website-performance', only('gsc'))).toBe(false);
     expect(pageInMenu('growth-overview', {})).toBe(true);
   });
