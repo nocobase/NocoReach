@@ -124,10 +124,25 @@ function EditForm({
   const dirty = time !== initial.time || timezone !== initial.timezone;
   // Set before a close that must not ask: after a save, or when the schedule is gone. A state would lag one render.
   const leavingRef = useRef(false);
+  // True while the save request is in flight: no way out until it answers, so a discard cannot hide a saved time.
+  const savingRef = useRef(false);
   // Cancel, the close button, Esc and browser back all navigate away, so one guard asks before each (mobile.md M7.4).
-  useNavigationGuard(
-    async () => leavingRef.current || !dirty || confirmUnsavedLeave(),
-  );
+  useNavigationGuard(async () => {
+    if (leavingRef.current) return true;
+    if (savingRef.current) return false;
+    return !dirty || confirmUnsavedLeave();
+  });
+  // Reloading, closing the tab or going back past the application's first page unloads it: the browser asks then.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (leavingRef.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
   const [invalid, setInvalid] = useState(false);
   const [error, setError] = useState<unknown>();
   const timeInputRef = useRef<HTMLInputElement>(null);
@@ -147,6 +162,7 @@ function EditForm({
       return;
     }
     onBusy(true);
+    savingRef.current = true;
     setError(undefined);
     try {
       await api.request<{ data: Schedule }>({
@@ -154,13 +170,15 @@ function EditForm({
         path: `nocoreach/schedules/${encodeURIComponent(schedule.id)}/timing`,
         json: { time, timezone },
       });
+      leavingRef.current = true;
+      savingRef.current = false;
       if (!aliveRef.current) return;
       toast.add({ type: 'success', title: t('schedules.timeSaved') });
       saved();
       onBusy(false);
-      leavingRef.current = true;
       await close();
     } catch (failure) {
+      savingRef.current = false;
       if (!aliveRef.current) return;
       onBusy(false);
       setError(failure);

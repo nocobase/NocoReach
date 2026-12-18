@@ -691,6 +691,71 @@ describe('leaving the time form', () => {
     );
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
+
+  it('has the browser ask before a reload only while the time is changed', async () => {
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const { input } = await edit();
+    expect(unload()).toBe(false);
+    fireEvent.change(input, { target: { value: '14:30' } });
+    expect(unload()).toBe(true);
+    fireEvent.change(input, { target: { value: '09:00' } });
+    expect(unload()).toBe(false);
+  });
+
+  it.each([
+    ['succeeds', true],
+    ['fails', false],
+  ])(
+    'keeps browser back from leaving while a save is in flight, then %s',
+    async (_, succeeds) => {
+      const defaultRequest = mocks.api.request.getMockImplementation()!;
+      let answer: () => void = () => {};
+      mocks.api.request.mockImplementation((options) => {
+        if (options.method !== 'PUT') return defaultRequest(options);
+        return new Promise((resolve, reject) => {
+          answer = () =>
+            succeeds
+              ? resolve({ data: { ...current, cron: '30 14 * * *' } })
+              : reject(new Error('private stack'));
+        });
+      });
+      const { dialog, input } = await edit('/elsewhere');
+      fireEvent.change(input, { target: { value: '14:30' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() =>
+        expect(
+          mocks.api.request.mock.calls.filter(([r]) => r.method === 'PUT'),
+        ).toHaveLength(1),
+      );
+      act(() => history(-1));
+      // The declined pop is undone on the next task; let it settle before reading the page.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.queryByText('Elsewhere')).not.toBeInTheDocument();
+      await act(async () => answer());
+      if (succeeds) {
+        await waitFor(() =>
+          expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+        );
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        return;
+      }
+      expect(
+        await within(dialog).findByText('The request failed. Try again.'),
+      ).toBeInTheDocument();
+      expect(input).toHaveValue('14:30');
+      act(() => history(-1));
+      fireEvent.click(
+        within(await ask()).getByRole('button', { name: 'Discard' }),
+      );
+      expect(await screen.findByText('Elsewhere')).toBeInTheDocument();
+    },
+  );
 });
 
 it('confirms a manual run and reuses its request id after an uncertain failure', async () => {
