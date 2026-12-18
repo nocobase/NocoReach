@@ -350,9 +350,15 @@ label:has(> .sr-only:focus-visible),
   background: var(--status-warning-background);
   color: var(--status-warning);
 }
+/* The red text sits on a red tint, so it leans toward the foreground (darker in light mode, lighter in dark
+   mode) to keep at least 4.5:1; the description drops its 90% opacity for the same reason. */
 [data-slot='alert'].text-destructive {
+  color: color-mix(in srgb, var(--destructive) 85%, var(--foreground));
   background: color-mix(in srgb, var(--destructive) 5%, var(--card));
   border-color: color-mix(in srgb, var(--destructive) 20%, var(--border));
+}
+[data-slot='alert'].text-destructive > [data-slot='alert-description'] {
+  color: inherit;
 }
 [data-slot='alert-dialog-header']:has([data-slot='alert-dialog-media']) {
   grid-template-columns: max-content minmax(0, 1fr);
