@@ -8,7 +8,8 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { NavigationGuardProvider } from '@nocobase/app-client';
+import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import {
   TestI18nProvider,
   createTestI18nRuntime,
@@ -84,13 +85,23 @@ function setup(element: React.ReactNode, path = '/') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  // The app shell provides the navigation guard that Set up / Edit proxy use to ask before discarding input.
   const router = createMemoryRouter(
     [
-      { path: '/', element },
       {
-        path: '/proxy-profiles',
-        element,
-        children: [{ path: 'proxy', element: <ProxyForm /> }],
+        element: (
+          <NavigationGuardProvider>
+            <Outlet />
+          </NavigationGuardProvider>
+        ),
+        children: [
+          { path: '/', element },
+          {
+            path: '/proxy-profiles',
+            element,
+            children: [{ path: 'proxy', element: <ProxyForm /> }],
+          },
+        ],
       },
     ],
     { initialEntries: [path] },
