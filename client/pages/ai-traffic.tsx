@@ -637,13 +637,14 @@ function TableCard({
 const providerColumn = createColumnHelper<AiProvider>();
 const landingColumn = createColumnHelper<Landing>();
 const regionColumn = createColumnHelper<Region>();
-const sortable = (label: string) =>
+// The label is read when the header renders, so a language switch reaches memoized columns.
+const sortable = (label: () => string) =>
   function Header({
     column,
   }: {
     column: Parameters<typeof SortableHeader>[0]['column'];
   }) {
-    return <SortableHeader column={column} label={label} align='right' />;
+    return <SortableHeader column={column} label={label()} align='right' />;
   };
 
 function ProviderTable({
@@ -678,13 +679,13 @@ function ProviderTable({
         ),
       }) as ColumnDef<AiProvider>,
       providerColumn.accessor('sessions', {
-        header: sortable($t('dataWebsite.sessions')),
+        header: sortable(() => $t('dataWebsite.sessions')),
         cell: ({ getValue }) => count(getValue()),
         meta: right,
       }) as ColumnDef<AiProvider>,
       providerColumn.accessor((p) => p.sessions / (total || 1), {
         id: 'share',
-        header: sortable($t('aiTraffic.shareOfAi')),
+        header: sortable(() => $t('aiTraffic.shareOfAi')),
         cell: ({ getValue }) => pct(getValue()),
         meta: right,
       }) as ColumnDef<AiProvider>,
@@ -698,7 +699,7 @@ function ProviderTable({
                   : Infinity,
               {
                 id: 'change',
-                header: sortable($t('aiTraffic.vsPrevious')),
+                header: sortable(() => $t('aiTraffic.vsPrevious')),
                 cell: ({ row }) =>
                   row.original.previousSessions ? (
                     <Delta
@@ -718,18 +719,18 @@ function ProviderTable({
             ) as ColumnDef<AiProvider>,
           ]),
       providerColumn.accessor('users', {
-        header: sortable($t('dataWebsite.activeUsers')),
+        header: sortable(() => $t('dataWebsite.activeUsers')),
         cell: ({ getValue }) => count(getValue()),
         meta: right,
       }) as ColumnDef<AiProvider>,
       providerColumn.accessor((p) => ratio(p.engaged, p.sessions) ?? 0, {
         id: 'engagement',
-        header: sortable($t('dataWebsite.engagementRate')),
+        header: sortable(() => $t('dataWebsite.engagementRate')),
         cell: ({ getValue }) => pct(getValue()),
         meta: right,
       }) as ColumnDef<AiProvider>,
       providerColumn.accessor('keyEvents', {
-        header: sortable($t('common.keyEvents')),
+        header: sortable(() => $t('common.keyEvents')),
         cell: ({ getValue }) => count(getValue()),
         meta: right,
       }) as ColumnDef<AiProvider>,
@@ -844,12 +845,12 @@ function LandingTable({
         },
       }) as ColumnDef<Landing>,
       landingColumn.accessor('sessions', {
-        header: sortable($t('dataWebsite.sessions')),
+        header: sortable(() => $t('dataWebsite.sessions')),
         cell: ({ getValue }) => count(getValue()),
         meta: right,
       }) as ColumnDef<Landing>,
       landingColumn.accessor('keyEvents', {
-        header: sortable($t('common.keyEvents')),
+        header: sortable(() => $t('common.keyEvents')),
         cell: ({ getValue }) => count(getValue()),
         meta: right,
       }) as ColumnDef<Landing>,
@@ -885,13 +886,13 @@ function RegionTable({ rows }: { rows: Region[] | null | undefined }) {
         cell: ({ row }) => regionName(row.original.id, row.original.name),
       }) as ColumnDef<Region>,
       regionColumn.accessor('sessions', {
-        header: sortable($t('dataWebsite.sessions')),
+        header: sortable(() => $t('dataWebsite.sessions')),
         cell: ({ getValue }) => count(getValue()),
         meta: right,
       }) as ColumnDef<Region>,
       regionColumn.accessor((r) => ratio(r.sessions, r.siteSessions) ?? -1, {
         id: 'regionShare',
-        header: sortable($t('aiTraffic.regionShare')),
+        header: sortable(() => $t('aiTraffic.regionShare')),
         cell: ({ row }) =>
           pct(ratio(row.original.sessions, row.original.siteSessions)),
         meta: right,
