@@ -72,10 +72,13 @@ function RouterProbe() {
   return null;
 }
 
+// The page's rule editor: loading after Edit parameters was clicked, or open.
+type Lock = { editing?: boolean; editLoading?: boolean };
+let relock: (lock: Lock) => void = () => {};
 async function show(
   entries: string[],
   execute = vi.fn(async () => view),
-  editing = false,
+  lock: Lock = {},
 ) {
   const runtime = new I18nRuntime({
     defaultLocale: 'en-US',
@@ -85,14 +88,15 @@ async function show(
   runtime.registerApplicationNamespace('nocoreach', locales);
   await runtime.init();
   disconnect = connectLocale(runtime);
-  render(
+  const tree = ({ editing = false, editLoading = false }: Lock) => (
     <I18nProvider runtime={runtime}>
       <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
         <NavigationGuardProvider>
           <SchemeManager
             view={view}
-            disabled={editing}
+            disabled={editing || editLoading}
             editing={editing}
+            editLoading={editLoading}
             projectId={1}
             select={() => {}}
             execute={execute}
@@ -101,8 +105,10 @@ async function show(
         </NavigationGuardProvider>
         <RouterProbe />
       </MemoryRouter>
-    </I18nProvider>,
+    </I18nProvider>
   );
+  const { rerender } = render(tree(lock));
+  relock = (next) => rerender(tree(next));
   return execute;
 }
 const nameInput = () =>
@@ -228,7 +234,36 @@ it('holds browser Back while a new scheme is being saved, then leaves the dialog
 });
 
 it('leaves an open rule editor alone when Forward returns to New scheme', async () => {
-  await show(['/rules?project=1&newScheme=1'], undefined, true);
+  await show(['/rules?project=1&newScheme=1'], undefined, { editing: true });
   await waitFor(() => expect(where.router).toBe('?project=1'));
   expect(dialogOpen()).toBeNull();
+});
+
+it('waits while Edit parameters loads, then drops New scheme once the editor opens', async () => {
+  await show(['/rules?project=1&newScheme=1'], undefined, {
+    editLoading: true,
+  });
+  // Forward arrived while the rule was loading: nothing covers the page and the address is kept for now.
+  await act(async () => {});
+  expect(dialogOpen()).toBeNull();
+  expect(where.router).toBe('?project=1&newScheme=1');
+
+  act(() => relock({ editing: true }));
+  await waitFor(() => expect(where.router).toBe('?project=1'));
+  expect(dialogOpen()).toBeNull();
+});
+
+it('opens New scheme as usual when Edit parameters fails to load', async () => {
+  await show(['/rules?project=1&newScheme=1'], undefined, {
+    editLoading: true,
+  });
+  await act(async () => {});
+  expect(dialogOpen()).toBeNull();
+
+  act(() => relock({}));
+  await screen.findByRole('dialog', { name: $t('analysisSchemes.new') });
+  expect(nameInput()).toBeEnabled();
+  fireEvent.click(cancelIn($t('analysisSchemes.new')));
+  await waitFor(() => expect(dialogOpen()).toBeNull());
+  expect(where.router).toBe('?project=1');
 });

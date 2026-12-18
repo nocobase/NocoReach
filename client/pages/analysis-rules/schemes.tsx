@@ -52,6 +52,7 @@ export function SchemeManager({
   view,
   disabled,
   editing,
+  editLoading,
   projectId,
   select,
   execute,
@@ -60,6 +61,9 @@ export function SchemeManager({
   disabled: boolean;
   /** A rule's parameters are open in their editor; New scheme waits for it rather than covering it. */
   editing: boolean;
+  /** Edit parameters was clicked and its rule is loading: New scheme neither opens nor leaves its address until the
+   * editor opens (then the address is dropped) or the load fails (then the dialog opens as usual). */
+  editLoading: boolean;
   projectId: number;
   select: (id: string) => void;
   execute: Execute;
@@ -96,7 +100,11 @@ export function SchemeManager({
     dialog !== null && dialog !== 'activate' && name !== initialName;
   const schemeCount = view.schemes?.length;
   const allowed =
-    canCreate && !editing && schemeCount !== undefined && schemeCount < 5;
+    canCreate &&
+    !editing &&
+    !editLoading &&
+    schemeCount !== undefined &&
+    schemeCount < 5;
   const fill = (mode: 'create' | 'rename' | 'activate', id = '') => {
     const initial =
       id && mode === 'create'
@@ -143,6 +151,7 @@ export function SchemeManager({
     inUrl &&
     dialog === null &&
     !createPending &&
+    !editLoading &&
     schemeCount !== undefined &&
     !allowed;
   useEffect(() => {
