@@ -533,8 +533,8 @@ function TaskLine({ item }: { item: ResultSummary }) {
   );
 }
 
-// A result on a phone: name, status and its menu first, then the change, the date and the comparison windows, so
-// nothing needs a sideways scroll. The menu opens the result or its original task, as the row and the drawer do.
+// A result on a phone: name and its menu on the first row, status under the name, then the change, the date and the
+// comparison windows, so nothing needs a sideways scroll. The menu opens the result or its original task, as the row and the drawer do.
 function ResultCard({ item, search }: { item: ResultSummary; search: string }) {
   const name = resultName(item);
   const to = { pathname: item.taskId, search };
@@ -545,9 +545,12 @@ function ResultCard({ item, search }: { item: ResultSummary; search: string }) {
           <Link to={to} className='nr-link line-clamp-2 text-sm font-medium'>
             {name}
           </Link>
-          <TaskLine item={item} />
+          {/* The status goes under the name: a long label beside it would squeeze the name out. */}
+          <div className='mt-1 flex flex-wrap items-center gap-x-2 gap-y-1'>
+            <ResultTag phase={item.phase} status={item.status} />
+            <TaskLine item={item} />
+          </div>
         </div>
-        <ResultTag phase={item.phase} status={item.status} />
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
