@@ -1,9 +1,11 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigationGuard } from '@nocobase/app-client';
 import { useNocoReachLocale, $t } from '#i18n';
 import { toast } from '#lib/toast';
 import { RouteDialog } from '#components/route-dialog';
+import { confirmUnsavedLeave } from '#components/reach/confirm';
 import { Button } from '#components/ui/button';
 import { Input } from '#components/ui/input';
 import { Checkbox } from '#components/ui/checkbox';
@@ -105,11 +107,31 @@ function ProfileForm({ profile }: { profile?: Profile }) {
     clearAuth: false,
   }));
   const [revision] = useState(profile?.revision);
+  const [initial] = useState(() => JSON.stringify(form));
+  const dirty = JSON.stringify(form) !== initial;
+  const savedRef = useRef(false);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null),
     [errors, setErrors] = useState<Record<string, string>>({});
   const formRef = useRef<HTMLFormElement>(null);
   const close = () => void navigate(`/proxy-profiles${location.search}`);
+  // Cancel, the dialog's close, Esc and browser back all leave through navigation, so one guard asks for all of them;
+  // reloading or closing the tab gets the browser's own question.
+  // Typing a field back to its original value counts as unchanged; a successful save leaves without asking.
+  useNavigationGuard(
+    async () =>
+      savedRef.current || (!busy && (!dirty || (await confirmUnsavedLeave()))),
+  );
+  useEffect(() => {
+    if (!dirty) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (savedRef.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, [dirty]);
   function validate(value: typeof form) {
     const issues: Record<string, string> = {};
     if (!value.name.trim()) issues.name = 'proxyProfiles.enterName';
@@ -171,6 +193,7 @@ function ProfileForm({ profile }: { profile?: Profile }) {
       });
       await client.invalidateQueries({ queryKey: proxyKey });
       toast.success(() => $t('proxyProfiles.proxyProfileSaved'));
+      savedRef.current = true;
       close();
     } catch (e) {
       setError(e);
