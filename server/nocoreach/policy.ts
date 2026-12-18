@@ -63,5 +63,12 @@ function setCallbackPath(path){callbackPath=path;}
 function callbackUri(base){const u=new URL(base);if(u.username||u.password||u.search||u.hash||u.pathname!=='/'||!(u.protocol==='https:'||(u.protocol==='http:'&&['127.0.0.1','localhost'].includes(u.hostname))))throw Object.assign(new Error(systemMessageText('policy.callbackBaseHttpsOriginHttp')),{status:400});return u.origin+callbackPath;}
 // An AI suggestion that did not come back: say so plainly when online AI is simply not connected yet (409 from the
 // provider), otherwise the caller's message. Never retried.
-const aiFail=(e,message)=>{throw Object.assign(new Error(e?.status===409?'还没有接入在线 AI：先在 AI 团队 → 模型里配置':message),{status:e?.status===409?409:502});};
+const aiFail = (e: unknown, message: string): never => {
+  const missingModel =
+    typeof e === 'object' && e !== null && 'status' in e && e.status === 409;
+  const hint = missingModel
+    ? systemMessageText('messages.onlineAiNotConnectedYet')
+    : message;
+  throw Object.assign(new Error(hint), { status: missingModel ? 409 : 502 });
+};
 export { projectId, secretKey, requireAccess, roleOf, adminOnly, NOCOBASE_ADMIN, callbackUri, aiFail, CALLBACK_PATH, setCallbackPath };
