@@ -1,4 +1,4 @@
-import { ApiClientError } from '@nocobase/app-client';
+import { ApiClientError, NavigationGuardProvider } from '@nocobase/app-client';
 import {
   TestI18nProvider,
   createTestI18nRuntime,
@@ -13,7 +13,8 @@ import {
   cleanup,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router';
+import { useEffect } from 'react';
+import { MemoryRouter, Routes, Route, useNavigate } from 'react-router';
 import {
   afterAll,
   afterEach,
@@ -30,6 +31,7 @@ import SchedulesPage from '../../client/pages/schedules/index.js';
 import EditDialog from '../../client/pages/schedules/edit.js';
 import HistoryDrawer from '../../client/pages/schedules/history.js';
 import { dailyTime, type Schedule } from '../../client/pages/schedules/data.js';
+import { prepareLocale } from '../../client/i18n/index.js';
 
 const mocks = vi.hoisted(() => ({ api: { request: vi.fn() }, toast: vi.fn() }));
 vi.mock('@nocobase/app-client', async (original) => ({
@@ -107,6 +109,19 @@ beforeEach(() => {
     );
 });
 afterEach(cleanup);
+// Moves through history from outside the dialog, as the browser's back button does.
+const historyRef: { current?: ReturnType<typeof useNavigate> } = {};
+function BrowserHistory() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    historyRef.current = navigate;
+  }, [navigate]);
+  return null;
+}
+const history = (to: string | number) =>
+  void (typeof to === 'number'
+    ? historyRef.current!(to)
+    : historyRef.current!(to));
 async function mount(path = '/schedules', locale = 'en-US') {
   const runtime = await createTestI18nRuntime({
     locale,
@@ -118,12 +133,16 @@ async function mount(path = '/schedules', locale = 'en-US') {
   return render(
     <TestI18nProvider runtime={runtime}>
       <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path='/schedules' element={<SchedulesPage />}>
-            <Route path=':scheduleId' element={<HistoryDrawer />} />
-            <Route path=':scheduleId/edit' element={<EditDialog />} />
-          </Route>
-        </Routes>
+        <NavigationGuardProvider>
+          <Routes>
+            <Route path='/schedules' element={<SchedulesPage />}>
+              <Route path=':scheduleId' element={<HistoryDrawer />} />
+              <Route path=':scheduleId/edit' element={<EditDialog />} />
+            </Route>
+            <Route path='/elsewhere' element={<p>Elsewhere</p>} />
+          </Routes>
+          <BrowserHistory />
+        </NavigationGuardProvider>
       </MemoryRouter>
     </TestI18nProvider>,
   );
@@ -523,7 +542,7 @@ it('changes the time from a deep link, starting from the server, and shows the n
   await mount('/schedules/schedule-1/edit?page=2', 'zh-CN');
   const dialog = await screen.findByRole('dialog');
   await waitFor(() => expect(dialog).toHaveTextContent('修改“每日分析”的时间'));
-  const input = await within(dialog).findByLabelText('每天');
+  const input = await within(dialog).findByLabelText(/^每天/);
   expect(input).toHaveValue('09:00');
   // UTC midnight in UTC: when most sources update.
   expect(dialog).toHaveTextContent('多数数据源每天约 00:00 更新');
@@ -546,7 +565,7 @@ it('rejects an invalid time without saving and keeps server details out of a fai
   });
   await mount('/schedules/schedule-1/edit');
   const dialog = await screen.findByRole('dialog');
-  const input = await within(dialog).findByLabelText('Every day at');
+  const input = await within(dialog).findByLabelText(/^Every day at/);
   fireEvent.change(input, { target: { value: '' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
   expect(await within(dialog).findByRole('alert')).toHaveTextContent(
@@ -562,6 +581,116 @@ it('rejects an invalid time without saving and keeps server details out of a fai
   ).toBeInTheDocument();
   expect(dialog).not.toHaveTextContent('private stack');
   expect(screen.getByRole('dialog')).toBeInTheDocument();
+});
+
+it('marks the daily time as required', async () => {
+  await mount('/schedules/schedule-1/edit');
+  const dialog = await screen.findByRole('dialog');
+  const input = await within(dialog).findByLabelText(/^Every day at/);
+  expect(input).toHaveAttribute('aria-required', 'true');
+  expect(input.labels?.[0]).toHaveTextContent('Every day at*');
+});
+
+describe('leaving the time form', () => {
+  // The discard question renders with the application locale, outside the page's i18n runtime.
+  beforeEach(() => prepareLocale('en-US'));
+  afterEach(() => prepareLocale('zh-CN'));
+  const ask = () => screen.findByRole('alertdialog');
+  const edit = async (from?: string) => {
+    await mount(from ?? '/schedules/schedule-1/edit');
+    if (from) act(() => void history('/schedules/schedule-1/edit'));
+    const dialog = await screen.findByRole('dialog');
+    const input = await within(dialog).findByLabelText(/^Every day at/);
+    return { dialog, input };
+  };
+
+  it.each([
+    [
+      'Cancel',
+      (dialog: HTMLElement) =>
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' })),
+    ],
+    [
+      'the close button',
+      (dialog: HTMLElement) =>
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Close' })),
+    ],
+  ])(
+    'asks before %s discards a changed time, and keeping on editing keeps it',
+    async (_, leave) => {
+      const { dialog, input } = await edit();
+      fireEvent.change(input, { target: { value: '14:30' } });
+      leave(dialog);
+      const question = await ask();
+      expect(question).toHaveTextContent('Discard unsaved changes?');
+      fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() =>
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
+      );
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(input).toHaveValue('14:30');
+      leave(dialog);
+      fireEvent.click(
+        within(await ask()).getByRole('button', { name: 'Discard' }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      );
+      expect(
+        mocks.api.request.mock.calls.filter(([r]) => r.method === 'PUT'),
+      ).toHaveLength(0);
+    },
+  );
+
+  it('asks before browser back leaves a changed time', async () => {
+    const { input } = await edit('/elsewhere');
+    fireEvent.change(input, { target: { value: '14:30' } });
+    act(() => void history(-1));
+    fireEvent.click(
+      within(await ask()).getByRole('button', { name: 'Cancel' }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(input).toHaveValue('14:30');
+    // A declined pop is undone by moving forward again on the next task; wait for it as a person would.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    act(() => void history(-1));
+    fireEvent.click(
+      within(await ask()).getByRole('button', { name: 'Discard' }),
+    );
+    expect(await screen.findByText('Elsewhere')).toBeInTheDocument();
+  });
+
+  it('closes without asking when nothing changed or the time was changed back', async () => {
+    const { dialog, input } = await edit();
+    fireEvent.change(input, { target: { value: '14:30' } });
+    fireEvent.change(input, { target: { value: '09:00' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('closes without asking after a save', async () => {
+    const defaultRequest = mocks.api.request.getMockImplementation()!;
+    mocks.api.request.mockImplementation(async (options) => {
+      if (options.method === 'PUT') {
+        current = { ...current, cron: '30 14 * * *' };
+        return { data: current };
+      }
+      return defaultRequest(options);
+    });
+    const { dialog, input } = await edit();
+    fireEvent.change(input, { target: { value: '14:30' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
 });
 
 it('confirms a manual run and reuses its request id after an uncertain failure', async () => {

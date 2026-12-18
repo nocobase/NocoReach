@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useApiClient } from '@nocobase/app-client';
+import { useApiClient, useNavigationGuard } from '@nocobase/app-client';
 import { useTranslation } from '@nocobase/i18n/client';
 import { useOutletContext, useParams } from 'react-router';
 import { Info } from 'lucide-react';
@@ -9,6 +9,7 @@ import { Button } from '#components/ui/button';
 import { Input } from '#components/ui/input';
 import { Label } from '#components/ui/label';
 import { toast } from '#components/ui/toast';
+import { confirmUnsavedLeave } from '#components/reach/confirm';
 import {
   ANALYSIS_SCHEDULE,
   dailyTime,
@@ -114,8 +115,19 @@ function EditForm({
   const { t } = useTranslation();
   const api = useApiClient();
   const { close } = useRouteOverlay();
-  const [time, setTime] = useState(() => dailyTime(schedule.cron) ?? '09:00');
-  const [timezone, setTimezone] = useState(schedule.timezone);
+  const [initial] = useState(() => ({
+    time: dailyTime(schedule.cron) ?? '09:00',
+    timezone: schedule.timezone,
+  }));
+  const [time, setTime] = useState(initial.time);
+  const [timezone, setTimezone] = useState(initial.timezone);
+  const dirty = time !== initial.time || timezone !== initial.timezone;
+  // Set before a close that must not ask: after a save, or when the schedule is gone. A state would lag one render.
+  const leavingRef = useRef(false);
+  // Cancel, the close button, Esc and browser back all navigate away, so one guard asks before each (mobile.md M7.4).
+  useNavigationGuard(
+    async () => leavingRef.current || !dirty || confirmUnsavedLeave(),
+  );
   const [invalid, setInvalid] = useState(false);
   const [error, setError] = useState<unknown>();
   const timeInputRef = useRef<HTMLInputElement>(null);
@@ -146,6 +158,7 @@ function EditForm({
       toast.add({ type: 'success', title: t('schedules.timeSaved') });
       saved();
       onBusy(false);
+      leavingRef.current = true;
       await close();
     } catch (failure) {
       if (!aliveRef.current) return;
@@ -157,6 +170,7 @@ function EditForm({
           title: t(`schedules.${errorKind(failure)}`),
         });
         invalidated();
+        leavingRef.current = true;
         await close();
       }
     }
@@ -171,7 +185,12 @@ function EditForm({
       }}
     >
       <div className='flex flex-col gap-2'>
-        <Label htmlFor='schedule-time'>{t('schedules.dailyTime')}</Label>
+        <Label htmlFor='schedule-time'>
+          {t('schedules.dailyTime')}
+          <span aria-hidden='true' className='text-destructive'>
+            *
+          </span>
+        </Label>
         <Input
           ref={timeInputRef}
           id='schedule-time'

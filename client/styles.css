@@ -350,9 +350,15 @@ label:has(> .sr-only:focus-visible),
   background: var(--status-warning-background);
   color: var(--status-warning);
 }
+/* On its pale red background the destructive red alone falls below 4.5:1, so an error alert's text, its
+   description included, is that red deepened toward the text colour (WCAG AA, in both light and dark themes). */
 [data-slot='alert'].text-destructive {
   background: color-mix(in srgb, var(--destructive) 5%, var(--card));
   border-color: color-mix(in srgb, var(--destructive) 20%, var(--border));
+  color: color-mix(in oklch, var(--destructive) 80%, var(--foreground));
+}
+[data-slot='alert'].text-destructive > [data-slot='alert-description'] {
+  color: inherit;
 }
 [data-slot='alert-dialog-header']:has([data-slot='alert-dialog-media']) {
   grid-template-columns: max-content minmax(0, 1fr);
