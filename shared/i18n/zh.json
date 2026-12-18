@@ -4175,7 +4175,7 @@
   "keywordSuggest.onlineAiNotConnectedEnter": "还没有接入在线 AI，可以在“找新词”里自己输入关键词",
   "competitorWatch.onlineAiNotConnectedAdd": "还没有接入在线 AI，可以手动添加",
   "aiQuestions.onlineAiNotConnectedEnter": "还没有接入在线 AI，可以自己填主题",
-  "messages.onlineAiNotConnectedYet": "还没有接入在线 AI：先在 AI 团队 → Agent 里接入",
+  "messages.onlineAiNotConnectedYet": "还没有接入在线 AI。请先在“AI 团队 › Agent › 模型服务”中配置模型。",
   "taskDetail.noWebsiteSourceRepositoryConnected": "还没有接入网站源码仓库，不能修改",
   "taskDetail.noWebsiteSourceRepositoryConnectedMessage": "还没有接入网站源码仓库，Agent 不知道去哪里修改。",
   "messages.noOpportunitiesYetDailyAnalysis": "还没有机会。每日分析发现值得做的事后会提出机会。",

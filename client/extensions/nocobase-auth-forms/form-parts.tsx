@@ -19,6 +19,8 @@ export interface AuthFieldProps {
   /** Shown under the control and its error, at the end of the row, such as a "Forgot password?" link. It follows the control in tab order. */
   readonly below?: ReactNode;
   readonly error?: ReactNode;
+  /** Marks the label with an asterisk. The control still carries its own `required`, which assistive technology reads. */
+  readonly required?: boolean;
   readonly children: ReactNode;
 }
 
@@ -30,11 +32,23 @@ export function AuthField({
   id,
   label,
   labelAside,
+  required = false,
 }: AuthFieldProps): ReactElement {
   return (
     <Field data-invalid={error ? true : undefined}>
       <div className='flex items-center gap-2'>
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <FieldLabel htmlFor={id}>
+          {label}
+          {required ? (
+            <span
+              aria-hidden='true'
+              className='-ml-1.5 text-destructive'
+              data-slot='field-required'
+            >
+              *
+            </span>
+          ) : null}
+        </FieldLabel>
         {labelAside ? (
           <span className='nr-quiet-links ml-auto text-sm'>{labelAside}</span>
         ) : null}

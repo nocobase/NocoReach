@@ -227,6 +227,14 @@ label:has(> .sr-only:focus-visible),
   box-shadow: 0 0 0 2px color-mix(in oklch, var(--destructive) 20%, transparent);
 }
 
+/* A confirmation's destructive action (Discard, Delete) sits on its red tint
+   over the dialog's grey footer, where the plain destructive red falls below
+   4.5:1. Its label moves a quarter of the way to the dialog's text colour:
+   darker in light mode, lighter in dark mode, still red. */
+[data-slot='alert-dialog-action'].text-destructive {
+  color: color-mix(in oklch, var(--destructive) 75%, var(--popover-foreground));
+}
+
 /* Overlays in a light frame: a faint, blurred backdrop, and the content
    framed by the general border alone, as a card is, without the primitive's
    ring or a heavy shadow. The plugins' copies of these primitives take it
@@ -350,29 +358,29 @@ label:has(> .sr-only:focus-visible),
   background: var(--status-warning-background);
   color: var(--status-warning);
 }
-/* Red text on a red tint: an error alert, and a destructive button such as a
-   confirmation's Discard. The plain destructive red (and the alert
-   primitive's 90% description) falls below 4.5:1 there. Mixing in the
-   foreground deepens it in light mode and lightens it in dark mode. The alert
-   is shared by sign-in, members, access and network forms. */
-:is(
-  [data-slot='alert'],
-  [data-slot='button'],
-  [data-slot='alert-dialog-action']
-).text-destructive {
-  --destructive-text: color-mix(
+/* A destructive alert's tinted background takes contrast from the red, so
+   its text and description use the red pulled a fifth toward the foreground,
+   at full opacity: darker in light mode and lighter in dark mode, which keeps
+   the message at 4.5:1 or more. Sign-in, sign-up and the network settings
+   share it. */
+[data-slot='alert'].text-destructive {
+  --alert-destructive-text: color-mix(
     in oklch,
     var(--destructive) 80%,
     var(--foreground)
   );
-  color: var(--destructive-text);
-}
-[data-slot='alert'].text-destructive {
   background: color-mix(in srgb, var(--destructive) 5%, var(--card));
   border-color: color-mix(in srgb, var(--destructive) 20%, var(--border));
+  color: var(--alert-destructive-text);
 }
 [data-slot='alert'].text-destructive > [data-slot='alert-description'] {
-  color: var(--destructive-text);
+  color: var(--alert-destructive-text);
+}
+/* A destructive button, such as a confirmation's Discard, sets the same red
+   on its own red tint (3.97:1); the same mix keeps it above 4.5:1, hover
+   included. */
+:is([data-slot='button'], [data-slot='alert-dialog-action']).text-destructive {
+  color: color-mix(in oklch, var(--destructive) 80%, var(--foreground));
 }
 [data-slot='alert-dialog-header']:has([data-slot='alert-dialog-media']) {
   grid-template-columns: max-content minmax(0, 1fr);
@@ -570,15 +578,18 @@ label:has(> .sr-only:focus-visible),
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
-[data-slot='tabs-list'][data-variant='segmented'] > [data-slot='tabs-trigger']:hover {
+[data-slot='tabs-list'][data-variant='segmented']
+  > [data-slot='tabs-trigger']:hover {
   color: var(--foreground);
 }
-[data-slot='tabs-list'][data-variant='segmented'] > [data-slot='tabs-trigger'][data-active] {
+[data-slot='tabs-list'][data-variant='segmented']
+  > [data-slot='tabs-trigger'][data-active] {
   background: var(--muted);
   color: var(--foreground);
   font-weight: 500;
 }
-[data-slot='tabs-list'][data-variant='segmented'] > [data-slot='tabs-trigger']::after {
+[data-slot='tabs-list'][data-variant='segmented']
+  > [data-slot='tabs-trigger']::after {
   display: none;
 }
 

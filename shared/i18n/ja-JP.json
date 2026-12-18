@@ -4148,7 +4148,7 @@
   "keywordSuggest.onlineAiNotConnectedEnter": "オンライン AI が接続されていません。\"キーワードを探す\" でキーワードを直接入力できます",
   "competitorWatch.onlineAiNotConnectedAdd": "オンライン AI が接続されていません。手動で追加できます",
   "aiQuestions.onlineAiNotConnectedEnter": "オンライン AI が接続されていません。トピックを直接入力できます",
-  "messages.onlineAiNotConnectedYet": "オンライン AI がまだ接続されていません: AI チーム → エージェントから接続してください",
+  "messages.onlineAiNotConnectedYet": "オンライン AI がまだ接続されていません。「AIチーム › エージェント › モデルサービス」でモデルを設定してください。",
   "taskDetail.noWebsiteSourceRepositoryConnected": "ウェブサイトのソースリポジトリが接続されていないため、変更できません",
   "taskDetail.noWebsiteSourceRepositoryConnectedMessage": "ウェブサイトのソースリポジトリが接続されていないため、エージェントが変更先を特定できません。",
   "messages.noOpportunitiesYetDailyAnalysis": "改善機会はまだありません。毎日の分析で取り組む価値のある項目が見つかると、改善機会として提案されます。",
