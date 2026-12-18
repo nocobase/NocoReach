@@ -199,6 +199,62 @@ describe('automatic runs', () => {
       delete window.matchMedia;
     }
   });
+  it('applies a pause that finishes after the window crossed from cards to the table', async () => {
+    // A width the test moves across the breakpoint, telling the page as a browser would.
+    let wide = false;
+    const listeners = new Set<() => void>();
+    window.matchMedia = (query: string) =>
+      ({
+        get matches() {
+          return wide;
+        },
+        media: query,
+        addEventListener: (_: string, listener: () => void) =>
+          listeners.add(listener),
+        removeEventListener: (_: string, listener: () => void) =>
+          listeners.delete(listener),
+      }) as unknown as MediaQueryList;
+    try {
+      await mount();
+      await screen.findByRole('listitem');
+      await menu('Pause');
+      const defaultRequest = mocks.api.request.getMockImplementation()!;
+      let finish!: () => void;
+      mocks.api.request.mockImplementation((options) =>
+        options.method === 'POST'
+          ? new Promise((resolve) => {
+              finish = () => resolve(defaultRequest(options));
+            })
+          : defaultRequest(options),
+      );
+      const dialog = await screen.findByRole('alertdialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Pause' }));
+      act(() => {
+        wide = true;
+        listeners.forEach((listener) => listener());
+      });
+      expect(await screen.findByRole('table')).toBeInTheDocument();
+      await act(async () => finish());
+      expect(
+        await screen.findByText('Paused', { selector: '[data-slot="badge"]' }),
+      ).toBeInTheDocument();
+      expect(mocks.toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'success',
+          title: '“Daily analysis” is paused.',
+        }),
+      );
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'More actions' }));
+      expect(
+        await screen.findByRole('menuitem', { name: 'Turn on' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: 'Pause' })).toBeNull();
+    } finally {
+      // @ts-expect-error jsdom has no matchMedia of its own to restore.
+      delete window.matchMedia;
+    }
+  });
   it('shows the scheduler details only on request', async () => {
     await mount();
     await menu('Technical details');
