@@ -11,6 +11,21 @@ function: Skills
     "permission": true
   },
   {
+    "key": "skills.createReload",
+    "title": "Reload the page while creating a Skill",
+    "expected": "The New skill dialog is open again over the same Skills list."
+  },
+  {
+    "key": "skills.createDiscard",
+    "title": "Back out of a new Skill after typing in it",
+    "expected": "Before closing, the page asks to discard the changes; Cancel returns to the form with the text as typed."
+  },
+  {
+    "key": "skills.phoneList",
+    "title": "Browse Skills on a phone",
+    "expected": "Each Skill shows as a card with its name, when to use it and its project switch, without scrolling sideways."
+  },
+  {
     "key": "skills.import",
     "title": "Import a local Skill",
     "expected": "The library shows the imported instructions."

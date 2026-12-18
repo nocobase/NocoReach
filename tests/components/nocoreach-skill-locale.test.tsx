@@ -3,6 +3,7 @@ import { I18nRuntime } from '@nocobase/i18n';
 import { I18nProvider } from '@nocobase/i18n/client';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { NavigationGuardProvider } from '@nocobase/app-client';
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { $t, connectLocale, setDictionary } from '../../client/i18n';
@@ -103,7 +104,9 @@ it('an application grant exposes only its shared Skill creation mode', async () 
   access.grants = ['$app:nrSkills.create'];
   render(
     <MemoryRouter>
-      <SkillsPage />
+      <NavigationGuardProvider>
+        <SkillsPage />
+      </NavigationGuardProvider>
     </MemoryRouter>,
   );
   await screen.findByRole('button', { name: 'custom-fixture', exact: true });

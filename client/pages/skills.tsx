@@ -1,15 +1,17 @@
 import { formatCompactIn, formatDate, joinList, joinSentences, withDetail } from '#lib/format';
 import { CONTENT_WORKSHOP, WORKSHOP_SKILLS } from '#lib/features';
 import { type Message, useMessageState, getCurrentLocale, $t, $tj, $legacyText } from "#i18n";
-import {useEffect,useMemo,useState,type ReactElement} from 'react';
-import {Link,useSearchParams} from 'react-router';
+import {useEffect,useMemo,useRef,useState,type ReactElement,type ReactNode} from 'react';
+import {Link,useLocation,useNavigate,useSearchParams} from 'react-router';
+import {useNavigationGuard} from '@nocobase/app-client';
 import {nocobaseClient as api} from '#lib/nocoreach-api';
 import {segmentedItemClass,segmentedListClass} from '#components/reach/segmented';
 import {ExternalLinkIcon,FileIcon,PencilIcon,PlusIcon,SearchIcon,Trash2Icon,XIcon} from 'lucide-react';
 import {useBusinessAccess} from '#hooks/use-business-access';
 import {PageContainer,PageHeader} from '#components/reach/page';
 import {Tag} from '#components/reach/tag';
-import {WithInfo} from '#components/reach/info-tip';
+import {InfoTip,WithInfo} from '#components/reach/info-tip';
+import {useMediaQuery} from '#hooks/use-media-query';
 import {ListSkeleton} from '#components/reach/states';
 import {Button} from '#components/ui/button';
 import {FieldError} from '#components/ui/field';
@@ -22,7 +24,7 @@ import {cn} from '#lib/utils';
 import {useProject,useUnsavedWarning} from './reach-data';
 import {playbookRequest,localizePlaybookList,type PlaybookList} from './playbook-model';
 import {skillRequest,readSkillFiles,skillFor,skillSummary,SKILL_NAME,type LinkRead,type Skill,type SkillAnalysis,type SkillList} from './skill-model';
-import {confirmAction} from '#components/reach/confirm';
+import {confirmAction,confirmUnsavedLeave} from '#components/reach/confirm';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '#components/ui/select';
 import { schemeName } from './analysis-rules/scheme-name';
 // Skills (SPEC §6.0): how a kind of work is done, as SKILL.md (name, when to use it, how) and files that come with it. One
@@ -36,13 +38,30 @@ type Usage=Record<string,Use[]>;
 const usesText=(uses:Use[])=>joinList(uses.map(u=>`${u.playbook} · ${u.step}`));
 const playbooksOf=(uses:Use[])=>[...new Map(uses.map(u=>[u.playbookId,u.playbook])).entries()];
 const day=(iso:string)=>formatDate(iso);
+// New skill has its own address (?new=1 beside the page's other parameters), so a refresh reopens it over the same list.
+// Opening pushes a history entry and notes its index; closing goes back to the list when it is still that entry, and
+// otherwise (opened from a link, or the entry was replaced when Back was refused after a refresh) replaces the address,
+// so closing never steps out of the application.
+const NEW_SKILL='new';
+const historyIndex=()=>(window.history.state as {idx?:number}|null)?.idx;
+// Below this width the table (40rem beside the sidebar) would scroll sideways, so each Skill is a card.
+const TABLE_QUERY='(min-width: 64rem)';
+// A required field's label: the name, then an asterisk screen readers skip (the field says aria-required).
+const Required=({children}:{children:ReactNode})=><span>{children} <span aria-hidden="true">*</span></span>;
 export default function SkillsPage(){
  const {project,error:projectError}=useProject();
- const {can:canCreate}=useBusinessAccess('nrSkills.create'),{can:canImport}=useBusinessAccess('nrSkills.import'),{can:canImportLink}=useBusinessAccess('nrSkills.importLink'),{can:canRemove}=useBusinessAccess('nrSkills.remove');
- const {can:canReadLink}=useBusinessAccess('nrSkills.readLink',project?.id??null),{can:canEnable}=useBusinessAccess('nrSkills.setEnabled',project?.id??null);
+ const {can:canCreate,isPending:createPending}=useBusinessAccess('nrSkills.create'),{can:canImport,isPending:importPending}=useBusinessAccess('nrSkills.import'),{can:canImportLink,isPending:linkPending}=useBusinessAccess('nrSkills.importLink'),{can:canRemove}=useBusinessAccess('nrSkills.remove');
+ const {can:canReadLink,isPending:readPending}=useBusinessAccess('nrSkills.readLink',project?.id??null),{can:canEnable}=useBusinessAccess('nrSkills.setEnabled',project?.id??null);
  const canAdd=canCreate||canImport||(canReadLink&&canImportLink);
  const [params,setParams]=useSearchParams();
- const [list,setList]=useState<SkillList>(),[rawPlaybooks,setRawPlaybooks]=useState<PlaybookList>(),[q,setQ]=useState(''),[filter,setFilter]=useState(''),[creating,setCreating]=useState(false),[open,setOpen]=useState<string|null>(null),[picked,setPicked]=useState<string[]>([]),[busy,setBusy]=useState(false),[error,setError]=useMessageState('');
+ const location=useLocation(),navigate=useNavigate(),wide=useMediaQuery(TABLE_QUERY,true);
+ const creating=params.has(NEW_SKILL);
+ const openNew=()=>setParams(p=>{const next=new URLSearchParams(p);next.set(NEW_SKILL,'1');return next;},{state:{[NEW_SKILL]:(historyIndex()??-1)+1}});
+ const closeNew=()=>{const pushed=(location.state as Record<string,unknown>|null)?.[NEW_SKILL];if(typeof pushed==='number'&&pushed>0&&pushed===historyIndex())void navigate(-1);else setParams(p=>{const next=new URLSearchParams(p);next.delete(NEW_SKILL);return next;},{replace:true});};
+ // A link to New skill for someone who cannot add one falls back to the list.
+ const unwanted=creating&&Boolean(project)&&!createPending&&!importPending&&!linkPending&&!readPending&&!canAdd;
+ useEffect(()=>{if(unwanted)setParams(p=>{const next=new URLSearchParams(p);next.delete(NEW_SKILL);return next;},{replace:true});},[unwanted,setParams]);
+ const [list,setList]=useState<SkillList>(),[rawPlaybooks,setRawPlaybooks]=useState<PlaybookList>(),[q,setQ]=useState(''),[filter,setFilter]=useState(''),[open,setOpen]=useState<string|null>(null),[picked,setPicked]=useState<string[]>([]),[busy,setBusy]=useState(false),[error,setError]=useMessageState('');
  const usage:Usage={};for(const p of localizePlaybookList(rawPlaybooks)?.playbooks||[])p.steps.forEach((step,i)=>{for(const ref of step.skills||[]){const key=skillFor(list?.skills||[],ref)?.id??ref;(usage[key]||=[]).push({playbookId:p.id,playbook:p.name,n:i+1,step:step.name});}});
  const load=()=>{if(project)void skillRequest<SkillList>('list',project.id).then(setList).catch(()=>setError(() => ($t('skills.notLoadSkillsRefreshTry'))));};
  useEffect(load,[project?.id]);
@@ -64,13 +83,23 @@ export default function SkillsPage(){
  async function removeTicked(){if(!project||!canRemove||!ticked.length)return;const used=ticked.filter(s=>usage[s.id]?.length).map(s=>s.name);
   if(!(await confirmAction({title:() => ($t('skills.deleteSkills',{0:ticked.length})),description:() => (used.length?$t('skills.themSetPlaybooksStepsCannot',{0:joinList(used)}):undefined),action:'common.delete'})))return;setBusy(true);setError('');
   try{const r=await skillRequest<{removed:string[]}>('remove',project.id,{skillIds:ticked.map(s=>s.id)});toast.success(() => ($t('skills.skillsDeleted',{0:r.removed.length})));setPicked([]);load();}catch(e){setError(() => (e instanceof Error?$legacyText(e.message):$t('common.notDeletedTryAgain')));}finally{setBusy(false);}}
- return <PageContainer className="nr-page"><PageHeader title="Skills" description={joinSentences([$t('skills.instructionsHowKindWorkSkills'),$t('skills.dailyAnalysisDescription')])} actions={canAdd&&<Button disabled={!project} onClick={()=>setCreating(true)}><PlusIcon/>{$t('skills.newSkill')}</Button>}/>
+ const about=joinSentences([$t('skills.instructionsHowKindWorkSkills'),$t('skills.dailyAnalysisDescription')]);
+ // On a phone New skill stays on the title row and the description moves into an ⓘ, so the first Skill shows early.
+ return <PageContainer className="nr-page"><PageHeader compact title="Skills" info={<InfoTip className="sm:hidden" label={$t('common.what',{0:$t('skills.skills')})}><p>{about}</p></InfoTip>} description={about} actions={canAdd&&<Button disabled={!project} onClick={openNew}><PlusIcon/>{$t('skills.newSkill')}</Button>}/>
   {(error||projectError)&&<p role="alert" className="nr-error">{error||projectError}</p>}
   <section className="flex flex-col gap-3" aria-label={$t('skills.skills')}>
-   <div className="flex flex-wrap items-center gap-2"><label className="relative flex min-w-48 flex-1 items-center sm:max-w-72"><SearchIcon className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" aria-hidden="true"/><input aria-label={$t('skills.searchSkills')} value={q} onChange={e=>setQ(e.target.value)} placeholder={$t('skills.searchSkills')} className="w-full pl-8!"/></label>
-    <Select value={filter||'all'} onValueChange={v=>setFilter(v==='all'?'':String(v))}><SelectTrigger className="w-full sm:w-40" aria-label={$t('skills.filterEnabled')}><SelectValue>{(v:string)=>v==='on'?$t('skills.enabledInProject'):v==='off'?$t('common.off'):v==='analysis'?$t('skills.filterDailyAnalysis',{0:analysisCount}):$t('skills.all')}</SelectValue></SelectTrigger><SelectContent className="w-auto max-w-[min(var(--container-sm),var(--available-width))] min-w-(--anchor-width) [&_[data-slot=select-item]>:first-child]:whitespace-normal"><SelectItem value="all">{$t('skills.all')}</SelectItem><SelectItem value="on">{$t('skills.enabledInProject')}</SelectItem><SelectItem value="off">{$t('common.off')}</SelectItem><SelectItem value="analysis">{$t('skills.filterDailyAnalysis',{0:analysisCount})}</SelectItem></SelectContent></Select>
+   <div className="flex flex-wrap items-center gap-2"><label className="relative flex min-w-0 flex-1 items-center sm:max-w-72"><SearchIcon className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" aria-hidden="true"/><input aria-label={$t('skills.searchSkills')} value={q} onChange={e=>setQ(e.target.value)} placeholder={$t('skills.searchSkills')} className="w-full pl-8!"/></label>
+    <Select value={filter||'all'} onValueChange={v=>setFilter(v==='all'?'':String(v))}><SelectTrigger className="w-36 shrink-0 sm:w-40" aria-label={$t('skills.filterEnabled')}><SelectValue>{(v:string)=>v==='on'?$t('skills.enabledInProject'):v==='off'?$t('common.off'):v==='analysis'?$t('skills.filterDailyAnalysis',{0:analysisCount}):$t('skills.all')}</SelectValue></SelectTrigger><SelectContent className="w-auto max-w-[min(var(--container-sm),var(--available-width))] min-w-(--anchor-width) [&_[data-slot=select-item]>:first-child]:whitespace-normal"><SelectItem value="all">{$t('skills.all')}</SelectItem><SelectItem value="on">{$t('skills.enabledInProject')}</SelectItem><SelectItem value="off">{$t('common.off')}</SelectItem><SelectItem value="analysis">{$t('skills.filterDailyAnalysis',{0:analysisCount})}</SelectItem></SelectContent></Select>
     {canRemove&&ticked.length>0&&<span className="ml-auto flex items-center gap-2 text-sm" role="group" aria-label={$t('skills.selectedSkills')}><span className="text-muted-foreground">{$tj('skills.selected',{0:ticked.length})}</span><Button size="sm" variant="ghost" disabled={busy} onClick={()=>setPicked([])}>{$t('common.clearSelection')}</Button><Button size="sm" variant="outline" className="text-destructive" disabled={busy} onClick={()=>void removeTicked()}><Trash2Icon/>{$t('skills.deleteSelected')}</Button></span>}</div>
-   {!list?(error||projectError?null:<ListSkeleton rows={6}/>):visible.length?<div className="relative overflow-x-auto rounded-lg border bg-card"><table className="w-full min-w-[40rem] table-fixed border-collapse text-sm" aria-label="Skills">
+   {!list?(error||projectError?null:<ListSkeleton rows={6}/>):visible.length&&!wide?<ul className="flex flex-col gap-2" aria-label="Skills">{visible.map(s=><li key={s.id} data-skill-id={s.id} className="flex cursor-pointer gap-3 rounded-lg border bg-card p-3" onClick={()=>setOpen(s.id)}>
+     {canRemove&&<input type="checkbox" className="mt-0.5 shrink-0" aria-label={$t('common.selectValue',{0:s.name})} checked={picked.includes(s.id)} onClick={e=>e.stopPropagation()} onChange={e=>setPicked(e.target.checked?[...picked,s.id]:picked.filter(x=>x!==s.id))}/>}
+     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="flex items-start gap-2"><button type="button" className="min-w-0 flex-1 truncate text-left font-mono text-sm font-medium hover:underline" onClick={e=>{e.stopPropagation();setOpen(s.id);}}>{s.name}</button>
+       <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground" onClick={e=>e.stopPropagation()}><span aria-hidden="true">{$t('skills.currentProject')}</span><Switch aria-label={$t('skills.enableProjectValue',{0:s.name})} checked={s.enabled} disabled={!canEnable} onCheckedChange={v=>void toggle(s,v)}/></span></div>
+      <p className="line-clamp-2 text-xs text-muted-foreground">{skillSummary(s)}</p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"><UsedIn uses={usage[s.id]||[]} analysis={Boolean(s.analysis)}/><span className="flex items-center gap-1 tabular-nums" title={$t('skills.attachedFiles')}><FileIcon className="size-3.5" aria-hidden="true"/><span className="sr-only">{$t('skills.attachedFiles')}</span>{s.files.length}</span></div>
+     </div></li>)}</ul>
+   :visible.length?<div className="relative overflow-x-auto rounded-lg border bg-card"><table className="w-full min-w-[40rem] table-fixed border-collapse text-sm" aria-label="Skills">
     <colgroup>{canRemove&&<col className='w-10'/>}<col/><col className='w-64'/><col className='w-20'/><col className='w-20'/></colgroup>
     <thead data-slot="table-header" className="text-xs text-muted-foreground"><tr>{canRemove&&<th className="py-2 pr-0 pl-3"><input type="checkbox" aria-label={$t('common.select')} checked={allTicked} onChange={e=>setPicked(e.target.checked?visible.map(s=>s.id):[])}/></th>}{[$t('skills.nameWhenUse'),$t('skills.usedIn'),$t('skills.attachedFiles')].map(h=><th key={h} className="px-3 py-2 text-left font-medium">{h}</th>)}<th className="px-3 py-2 text-left font-medium"><WithInfo help={$t('skills.projectEnablementHelp')}>{$t('skills.currentProject')}</WithInfo></th></tr></thead>
     <tbody>{visible.map(s=><tr key={s.id} data-skill-id={s.id} className="cursor-pointer border-t transition-colors hover:bg-muted/40" onClick={()=>setOpen(s.id)}>
@@ -81,8 +110,8 @@ export default function SkillsPage(){
      <td className="px-3 py-2.5" onClick={e=>e.stopPropagation()}><Switch aria-label={$t('skills.enableProjectValue',{0:s.name})} checked={s.enabled} disabled={!canEnable} onCheckedChange={v=>void toggle(s,v)}/></td></tr>)}</tbody></table></div>
    :<p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{list.skills.length?$t('skills.noMatchingSkillsMessage'):$t('skills.noSkillsYetClickNew')}</p>}
   </section>
-  {project&&creating&&canAdd&&<NewSkill projectId={project.id} canCreate={canCreate} canImport={canImport} canImportLink={canImportLink} canReadLink={canReadLink} onClose={()=>setCreating(false)} onCreated={s=>{setCreating(false);toast.success(() => ($t('skills.createdTasksUseOnceEnabled',{0:s.name})));load();setOpen(s.id);}}
-   onImported={r=>{setCreating(false);toast.success(() => joinSentences([r.imported.length?$t('skills.skillsImportedTasksUseThem',{0:r.imported.length,1:joinList(r.imported)}):$t('skills.noSkillsImported'),r.skipped.length?$t('skills.skippedValueMessage',{0:r.skipped.length,1:joinList(r.skipped.map(x=>withDetail(x.name,$legacyText(x.reason))))}):'']));load();}}/>}
+  {project&&creating&&canAdd&&<NewSkill projectId={project.id} canCreate={canCreate} canImport={canImport} canImportLink={canImportLink} canReadLink={canReadLink} onClose={closeNew} onCreated={s=>{closeNew();toast.success(() => ($t('skills.createdTasksUseOnceEnabled',{0:s.name})));load();setOpen(s.id);}}
+   onImported={r=>{closeNew();toast.success(() => joinSentences([r.imported.length?$t('skills.skillsImportedTasksUseThem',{0:r.imported.length,1:joinList(r.imported)}):$t('skills.noSkillsImported'),r.skipped.length?$t('skills.skippedValueMessage',{0:r.skipped.length,1:joinList(r.skipped.map(x=>withDetail(x.name,$legacyText(x.reason))))}):'']));load();}}/>}
   {project&&<SkillDrawer projectId={project.id} canEnable={canEnable} canRemove={canRemove} skill={selected} usage={selected?usage[selected.id]||[]:[]} onClose={close} onToggle={(v,fail)=>selected&&void toggle(selected,v,fail)} onChanged={closed=>{load();if(closed)close();}}/>}
  </PageContainer>;
 }
@@ -106,21 +135,27 @@ function NewSkill({projectId,canCreate,canImport,canImportLink,canReadLink,onClo
   if(mode==='form'){const n=name.trim().toLowerCase();if(!SKILL_NAME.test(n)||n.length>64){setError(() => ($t('skills.invalidName')));return;}if(!description.trim()){setError(() => ($t('skills.describeWhenUseSkill')));return;}if(!body.trim()){setError(() => ($t('skills.describeHow')));return;}}
   else if(mode==='folder'&&!picked){setError(() => ($t('skills.pickSkillFolderSkillMd')));return;}
   else if(mode==='link'&&link?.choices){if(!ticked.length){setError(() => ($t('skills.selectLeastOneSkill')));return;}
-   setBusy(true);try{onImported(await skillRequest<Imported>('importLink',projectId,{url:url.trim(),paths:ticked}));}catch(e){setError(() => (e instanceof Error?$legacyText(e.message):$t('skills.notImportedTryAgain')));}finally{setBusy(false);}return;}
+   setBusy(true);try{const r=await skillRequest<Imported>('importLink',projectId,{url:url.trim(),paths:ticked});leavingRef.current=true;onImported(r);}catch(e){setError(() => (e instanceof Error?$legacyText(e.message):$t('skills.notImportedTryAgain')));}finally{setBusy(false);}return;}
   else if(mode==='link'&&!link?.files){setError(() => ($t('skills.pasteLinkClickReadFirst')));return;}
-  setBusy(true);try{const r=mode==='form'?await skillRequest<{skill:Skill}>('create',projectId,{name:name.trim().toLowerCase(),description,body}):await skillRequest<{skill:Skill}>('import',projectId,mode==='link'?{files:link!.files,source:link!.source}:{files:picked!.files});onCreated(r.skill);}
+  setBusy(true);try{const r=mode==='form'?await skillRequest<{skill:Skill}>('create',projectId,{name:name.trim().toLowerCase(),description,body}):await skillRequest<{skill:Skill}>('import',projectId,mode==='link'?{files:link!.files,source:link!.source}:{files:picked!.files});leavingRef.current=true;onCreated(r.skill);}
   catch(e){setError(() => (e instanceof Error?$legacyText(e.message):$t('skills.notSavedTryAgain')));}finally{setBusy(false);}}
  const others=picked?picked.files.filter(f=>!/(^|\/)skill\.md$/i.test(f.path)).length:0;
- return <Dialog open onOpenChange={o=>{if(!o&&!busy)onClose();}}><DialogContent className="sm:max-w-2xl">
+ // Anything typed, pasted or picked counts as unsaved; Cancel, the close button, Escape and browser Back ask before
+ // throwing it away. Once a choice is made (Cancel confirmed, saved, imported) leaving the address does not ask again.
+ const dirty=Boolean(name||description||body||url.trim()||picked),leavingRef=useRef(false);
+ useNavigationGuard(async attempt=>leavingRef.current||!dirty||new URLSearchParams(attempt.destination?.search).has(NEW_SKILL)||confirmUnsavedLeave());
+ const leave=()=>{leavingRef.current=true;onClose();};
+ async function cancel(){if(busy)return;if(dirty&&!(await confirmUnsavedLeave()))return;leave();}
+ return <Dialog open disablePointerDismissal onOpenChange={o=>{if(!o)void cancel();}}><DialogContent className="sm:max-w-2xl">
   <DialogHeader><DialogTitle>{$t('skills.newSkill')}</DialogTitle><DialogDescription>{$t('skills.skillSpellsOutHowKind')}</DialogDescription></DialogHeader>
   <div className="flex flex-col gap-3">
    <div className={cn(segmentedListClass,'self-start')} role="group" aria-label={$t('skills.howCreate')}>{([['form',$t('skills.write')],['folder',$t('skills.uploadFolder')],['link',$t('skills.enterLink')]] as const).filter(([k])=>k==='form'?canCreate:k==='folder'?canImport:canLink).map(([k,v])=><button key={k} type="button" className={segmentedItemClass} aria-pressed={mode===k} onClick={()=>{setMode(k);setError('');}}>{v}</button>)}</div>
    {mode==='form'?<>
-    <label className="nr-field">{$t('common.name')}<input value={name} maxLength={64} disabled={busy} onChange={e=>setName(e.target.value)} placeholder="seo-title" className="font-mono"/><span className="text-xs text-muted-foreground">{$t('skills.lowercaseEnglishLettersNumbersHyphens')}</span></label>
-    <label className="nr-field">{$t('skills.whenUse')}<textarea rows={2} maxLength={1024} disabled={busy} value={description} onChange={e=>setDescription(e.target.value)} placeholder={$t('skills.useWhenWritingChangingPage')}/><span className="text-xs text-muted-foreground">{$t('skills.agentUsesLineDecideWhen')}</span></label>
-    <label className="nr-field">{$t('skills.how')}<textarea rows={10} disabled={busy} value={body} onChange={e=>setBody(e.target.value)} className="font-mono text-xs" placeholder={$t('skills.title3060CharactersMain')}/></label>
+    <label className="nr-field"><Required>{$t('common.name')}</Required><input value={name} maxLength={64} disabled={busy} aria-required onChange={e=>setName(e.target.value)} placeholder="seo-title" className="font-mono"/><span className="text-xs text-muted-foreground">{$t('skills.lowercaseEnglishLettersNumbersHyphens')}</span></label>
+    <label className="nr-field"><Required>{$t('skills.whenUse')}</Required><textarea rows={2} maxLength={1024} disabled={busy} aria-required value={description} onChange={e=>setDescription(e.target.value)} placeholder={$t('skills.useWhenWritingChangingPage')}/><span className="text-xs text-muted-foreground">{$t('skills.agentUsesLineDecideWhen')}</span></label>
+    <label className="nr-field"><Required>{$t('skills.how')}</Required><textarea rows={10} disabled={busy} aria-required value={body} onChange={e=>setBody(e.target.value)} className="font-mono text-xs" placeholder={$t('skills.title3060CharactersMain')}/></label>
    </>:mode==='link'?<>
-    <div className="flex flex-col gap-1"><label className="nr-field"><WithInfo help={$t('skills.sourceRecordedSkillAttachedScripts')}>{$t('skills.skillLink')}</WithInfo><span className="flex gap-2"><input value={url} disabled={busy||reading} onChange={e=>{setUrl(e.target.value);setLink(null);}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void readLink();}}} placeholder="https://github.com/owner/repo/tree/main/skills/brand-voice" className="min-w-0 flex-1"/>
+    <div className="flex flex-col gap-1"><label className="nr-field"><span className="inline-flex items-center gap-1"><Required>{$t('skills.skillLink')}</Required><InfoTip label={$t('common.what',{0:$t('skills.skillLink')})}>{$t('skills.sourceRecordedSkillAttachedScripts')}</InfoTip></span><span className="flex gap-2"><input value={url} aria-required disabled={busy||reading} onChange={e=>{setUrl(e.target.value);setLink(null);}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void readLink();}}} placeholder="https://github.com/owner/repo/tree/main/skills/brand-voice" className="min-w-0 flex-1"/>
      <Button type="button" variant="outline" disabled={busy||reading} onClick={()=>void readLink()}>{reading?$t('common.loadingLoading'):$t('common.read')}</Button></span></label>
      <span className="text-xs text-muted-foreground">{$t('skills.linkSkillFolderSkillMd')}</span></div>
     {link?.choices&&<fieldset className="flex flex-col gap-1.5" disabled={busy}><legend className="mb-1 flex w-full flex-wrap items-center gap-2 text-sm"><span className="flex-1">{$tj('skills.linkSkillsSelectOnesImport',{0:choices.length,1:choices.some(c=>c.exists)?$t('skills.existingOnesCannotImportedAgain'):''})}</span>
@@ -140,7 +175,7 @@ function NewSkill({projectId,canCreate,canImport,canImportLink,canReadLink,onClo
    {/* A link GitHub cannot be read from: the folder can be downloaded elsewhere and uploaded here instead. */}
    <ConnectionError message={error} hint={mode==='link'&&canImport?$t('skills.uploadFolderInstead'):undefined} alternative={mode==='link'&&canImport?<Button type="button" size="sm" variant="outline" onClick={()=>{setMode('folder');setError('');}}>{$t('skills.useUploadFolder')}</Button>:undefined}/>
   </div>
-  <DialogFooter><Button variant="ghost" disabled={busy} onClick={onClose}>{$t('common.cancel')}</Button><Button disabled={busy||reading||!canSave} onClick={()=>void save()}>{busy?(mode==='link'&&link?.choices?$t('skills.importing'):$t('common.saving')):mode==='form'?$t('common.save'):mode==='link'&&link?.choices?$t('skills.importValue',{0:ticked.length}):$t('skills.import')}</Button></DialogFooter>
+  <DialogFooter><Button variant="ghost" disabled={busy} onClick={()=>void cancel()}>{$t('common.cancel')}</Button><Button disabled={busy||reading||!canSave} onClick={()=>void save()}>{busy?(mode==='link'&&link?.choices?$t('skills.importing'):$t('common.saving')):mode==='form'?$t('common.save'):mode==='link'&&link?.choices?$t('skills.importValue',{0:ticked.length}):$t('skills.import')}</Button></DialogFooter>
  </DialogContent></Dialog>;
 }
 // One Skill: turn it on here, read and edit SKILL.md in place, look at, add and remove its files, delete it. What an action
@@ -176,7 +211,8 @@ function SkillDrawer({projectId,canEnable,canRemove,skill,usage,onClose,onToggle
   catch(e){setError(() => (e instanceof Error?$legacyText(e.message):$t('common.notChangedTryAgain')));}finally{setBusy(false);}}
  // What the server requires of an edit, checked before sending so each missing field is marked where it is.
  const bad=draft?{name:!SKILL_NAME.test(draft.name.trim().toLowerCase())||draft.name.trim().length>64,description:!draft.description.trim(),body:!draft.body.trim()}:null,invalid=Boolean(bad&&(bad.name||bad.description||bad.body)),shownBad=tried&&invalid?bad:null;
- useUnsavedWarning(Boolean(draft&&content&&skill&&(draft.name!==skill.name||draft.description!==skill.description||draft.body!==content.body)));
+ const edited=Boolean(draft&&content&&skill&&(draft.name!==skill.name||draft.description!==skill.description||draft.body!==content.body));
+ useUnsavedWarning(edited);
  async function act(action:'edit'|'remove'|'removeFile'|'addFiles',body:object,message:Message,closed=false){if(!skill||!({edit:canEdit,remove:canRemove,removeFile:canRemoveFile,addFiles:canAddFiles}[action]))return;setBusy(true);setError('');
   try{await skillRequest(action,projectId,{skillId:skill.id,...body});setDraft(null);toast.success(message);onChanged(closed);}catch(e){setError(() => (e instanceof Error?$legacyText(e.message):$t('common.retryFailure')));}finally{setBusy(false);}}
  async function addFiles(list:FileList|null){if(!list?.length)return;const r=await readSkillFiles(list,false);if(!r.files.length){setError(() => ($t('skills.filesNotTextFilesToo')));return;}
@@ -193,11 +229,11 @@ function SkillDrawer({projectId,canEnable,canRemove,skill,usage,onClose,onToggle
    <label className="flex items-center gap-2 text-sm"><Switch aria-label={$t('skills.enableProject')} checked={skill.enabled} disabled={!canEnable} onCheckedChange={v=>onToggle(v,setError)}/>{$t('skills.enableProject')}<span className="text-xs text-muted-foreground">{$t('skills.givenAgentEveryTaskUsed')}</span></label>
    {!(draft&&canEdit)&&error&&<p role="alert" className="nr-error">{error}</p>}
    {draft&&canEdit?<div className="flex flex-col gap-3" data-skill-editor=''>
-    <label className="nr-field">{$t('common.name')}<input value={draft.name} maxLength={64} aria-invalid={Boolean(shownBad?.name)} className='font-mono aria-invalid:border-destructive!' onChange={e=>setDraft({...draft,name:e.target.value})}/>{shownBad?.name&&<FieldError>{$t('skills.invalidName')}</FieldError>}</label>
-    <label className="nr-field">{$t('skills.whenUse')}<textarea rows={2} maxLength={1024} value={draft.description} aria-invalid={Boolean(shownBad?.description)} className='aria-invalid:border-destructive!' onChange={e=>setDraft({...draft,description:e.target.value})}/>{shownBad?.description&&<FieldError>{$t('skills.describeWhenUseSkill')}</FieldError>}</label>
-    <label className="nr-field">{$t('skills.how')}<textarea rows={16} value={draft.body} aria-invalid={Boolean(shownBad?.body)} className='font-mono text-xs aria-invalid:border-destructive!' onChange={e=>setDraft({...draft,body:e.target.value})}/>{shownBad?.body&&<FieldError>{$t('skills.describeHow')}</FieldError>}</label>
+    <label className="nr-field"><Required>{$t('common.name')}</Required><input value={draft.name} aria-required maxLength={64} aria-invalid={Boolean(shownBad?.name)} className='font-mono aria-invalid:border-destructive!' onChange={e=>setDraft({...draft,name:e.target.value})}/>{shownBad?.name&&<FieldError>{$t('skills.invalidName')}</FieldError>}</label>
+    <label className="nr-field"><Required>{$t('skills.whenUse')}</Required><textarea rows={2} maxLength={1024} value={draft.description} aria-required aria-invalid={Boolean(shownBad?.description)} className='aria-invalid:border-destructive!' onChange={e=>setDraft({...draft,description:e.target.value})}/>{shownBad?.description&&<FieldError>{$t('skills.describeWhenUseSkill')}</FieldError>}</label>
+    <label className="nr-field"><Required>{$t('skills.how')}</Required><textarea rows={16} value={draft.body} aria-required aria-invalid={Boolean(shownBad?.body)} className='font-mono text-xs aria-invalid:border-destructive!' onChange={e=>setDraft({...draft,body:e.target.value})}/>{shownBad?.body&&<FieldError>{$t('skills.describeHow')}</FieldError>}</label>
     {(shownBad||error)&&<p role="alert" className="nr-error">{shownBad?$t('common.fillHighlightedFields'):error}</p>}
-    <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={saveEdit}>{busy?$t('common.saving'):$t('common.save')}</Button><Button size="sm" variant="ghost" disabled={busy} onClick={()=>{setDraft(null);setError('');}}>{$t('common.cancel')}</Button></div>
+    <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={saveEdit}>{busy?$t('common.saving'):$t('common.save')}</Button><Button size="sm" variant="ghost" disabled={busy} onClick={()=>void (async()=>{if(edited&&!(await confirmUnsavedLeave()))return;setDraft(null);setError('');})()}>{$t('common.cancel')}</Button></div>
    </div>:<>
     <div><h3 className="text-xs font-medium text-muted-foreground"><WithInfo help={skill.summaryKey?$t('skills.originalForAgent',{0:skill.description}):undefined}>{$t('skills.whenUse')}</WithInfo></h3><p className="mt-1 whitespace-pre-wrap text-sm">{skillSummary(skill)}</p></div>
     <div><h3 className='text-xs font-medium text-muted-foreground'>{$t('skills.usedPlaybooks')}</h3>{usage.length?<p className='mt-1.5 flex flex-wrap gap-1.5'>{playbooksOf(usage).map(([id,name])=><Link key={id} to={`/playbooks?id=${encodeURIComponent(id)}`} title={usage.filter(u=>u.playbookId===id).map(u=>$t('skills.usedAtStep',{0:u.n,1:u.step})).join('\n')} className='rounded-full hover:opacity-80'><Tag tone='grey'>{name}</Tag></Link>)}</p>:<p className='mt-1 text-sm text-muted-foreground'>{$t('skills.noPlaybookUsesYet')}</p>}</div>
