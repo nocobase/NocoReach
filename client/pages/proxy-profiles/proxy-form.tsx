@@ -1,11 +1,13 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useOutletContext } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigationGuard } from '@nocobase/app-client';
 import { $t, useNocoReachLocale } from '#i18n';
 import { toast } from '#lib/toast';
 import { RouteDialog } from '#components/route-dialog';
 import { useRouteOverlay } from '#components/use-route-overlay';
 import { InfoTip } from '#components/reach/info-tip';
+import { confirmUnsavedLeave } from '#components/reach/confirm';
 import { Button } from '#components/ui/button';
 import {
   Field,
@@ -84,6 +86,19 @@ function Form({
     [submitted, setSubmitted] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null);
+  // A save closes the dialog right away, before a render could clear `dirty`.
+  const savedRef = useRef(false);
+  const dirty =
+    url.trim() !== (saved?.url ?? '') ||
+    login !== !!saved?.username ||
+    (login && (username.trim() !== (saved?.username ?? '') || !!password));
+  // Every way out — Cancel, the close button, Escape, the backdrop, browser back or a link — navigates, so this one
+  // guard asks before unsaved input is lost; the dialog's own `beforeClose` only holds it open while saving.
+  useNavigationGuard(
+    async () =>
+      savedRef.current ||
+      (!busyRef.current && (!dirty || (await confirmUnsavedLeave()))),
+  );
   const validate = (next: {
     url: string;
     login: boolean;
@@ -136,6 +151,7 @@ function Form({
       await client.invalidateQueries({ queryKey: proxyKey });
       toast.success(() => $t('network.saved'));
       busyRef.current = false;
+      savedRef.current = true;
       onSaved?.();
       void close();
     } catch (e) {

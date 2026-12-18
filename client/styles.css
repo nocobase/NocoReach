@@ -350,6 +350,13 @@ label:has(> .sr-only:focus-visible),
   background: var(--status-warning-background);
   color: var(--status-warning);
 }
+/* Plain destructive red reads only about 4.2:1 on this tint; leaning it toward the foreground keeps the text at least
+   4.5:1 in both color modes (WCAG AA for body text). The description drops the primitive's 90% opacity for the same
+   reason. */
+[data-slot='alert'].text-destructive,
+[data-slot='alert'].text-destructive > [data-slot='alert-description'] {
+  color: color-mix(in oklch, var(--destructive) 85%, var(--foreground));
+}
 [data-slot='alert'].text-destructive {
   background: color-mix(in srgb, var(--destructive) 5%, var(--card));
   border-color: color-mix(in srgb, var(--destructive) 20%, var(--border));
