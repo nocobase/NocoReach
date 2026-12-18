@@ -234,12 +234,6 @@ label:has(> .sr-only:focus-visible),
 [data-slot='alert-dialog-action'].text-destructive {
   color: color-mix(in oklch, var(--destructive) 75%, var(--popover-foreground));
 }
-/* Other red-text buttons, such as Delete on the destructive variant's tint,
-   take the same shade toward the page's text colour for 4.5:1 at rest and on
-   hover. */
-[data-slot='button'].text-destructive {
-  color: color-mix(in oklch, var(--destructive) 75%, var(--foreground));
-}
 
 /* Overlays in a light frame: a faint, blurred backdrop, and the content
    framed by the general border alone, as a card is, without the primitive's
@@ -363,6 +357,12 @@ label:has(> .sr-only:focus-visible),
 [data-slot='toast-icon']:has(.lucide-triangle-alert) {
   background: var(--status-warning-background);
   color: var(--status-warning);
+}
+/* A destructive button outside a confirmation (the confirmation's own action has the rule above) shows the same
+   plain red on its red tint, about 4:1 at rest and lower hovered; the red pulled a fifth toward the foreground keeps
+   its label at 4.5:1 or more in both color modes. */
+[data-slot='button'].text-destructive {
+  color: color-mix(in oklch, var(--destructive) 80%, var(--foreground));
 }
 /* A destructive alert's tinted background takes contrast from the red, so
    its text and description use the red pulled a fifth toward the foreground,
