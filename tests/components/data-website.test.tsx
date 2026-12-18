@@ -6,6 +6,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
@@ -20,6 +21,7 @@ import { setDictionary } from '../../client/i18n';
 import DataWebsite from '../../client/pages/data-website/index';
 import { GoogleConnection } from '../../client/pages/google-connection';
 import { WorkspaceCacheProvider } from '../../client/pages/workspace-cache';
+import { useHandOffSources } from '../../client/components/reach/hand-off-slot';
 import { GA4_REALTIME_IDLE_MS } from '../../shared/ga4-cache.js';
 
 vi.mock('recharts', async (original) => {
@@ -89,6 +91,48 @@ const row = (
   sessions: number,
   extra: Record<string, unknown> = {},
 ) => ({ key, dims, ...values(sessions), ...extra });
+const sourceRow = (
+  source: string,
+  medium: string,
+  channel: string,
+  sessions: number,
+  extra: Record<string, unknown> = {},
+) =>
+  row(
+    `${source}\u0001${medium}\u0001${channel}`,
+    {
+      sessionSource: source,
+      sessionMedium: medium,
+      sessionDefaultChannelGroup: channel,
+    },
+    sessions,
+    extra,
+  );
+type RowBody = { table: string; dims: Record<string, string> };
+// A row's detail. Referral's is a saved copy of the window a day earlier (the report covers 10-04 to 10-10), with its
+// sources over those days: two of GA4's three, holding 224 of its 300 sessions. Email's sources GA4 left out.
+const rowDetail = ({ table, dims }: RowBody) => {
+  const detail = {
+    connected: true,
+    daily: days(4, 7, 10),
+    previousDaily: days(27, 7, 8),
+    totals: { current: values(100), previous: values(80) },
+  };
+  if (table !== 'channel') return detail;
+  const channel = dims.sessionDefaultChannelGroup;
+  if (channel === 'Email') return { ...detail, sources: null };
+  if (channel !== 'Referral') return { ...detail, sources: [], sourceCount: 0 };
+  return {
+    ...detail,
+    window: { ...report.window, start: '2026-10-03', end: '2026-10-09' },
+    totals: { current: values(300), previous: values(250) },
+    sources: [
+      sourceRow('aocr.org', 'referral', 'Referral', 128),
+      sourceRow('cn.bing.com', 'referral', 'Referral', 96),
+    ],
+    sourceCount: 3,
+  };
+};
 const days = (from: number, n: number, base: number) =>
   Array.from({ length: n }, (_, i) => ({
     date: `2026-10-${String(from + i).padStart(2, '0')}`,
@@ -141,6 +185,7 @@ const report = {
       row('Referral', { sessionDefaultChannelGroup: 'Referral' }, 300),
       row('AI Assistant', { sessionDefaultChannelGroup: 'AI Assistant' }, 70),
     ],
+    // GA4's own source / medium rows: google / cpc of Paid Search and Paid Shopping is one row with GA4's 41 users.
     sourceMedium: [
       row(
         'google\u0001organic',
@@ -152,6 +197,12 @@ const report = {
         { sessionSource: 'chatgpt.com', sessionMedium: 'referral' },
         70,
         { ai: 'ChatGPT' },
+      ),
+      row(
+        'google\u0001cpc',
+        { sessionSource: 'google', sessionMedium: 'cpc' },
+        50,
+        { users: 41 },
       ),
     ],
     campaign: [],
@@ -295,20 +346,20 @@ describe('访问', () => {
     sessionStorage.clear();
     project.analyticsPropertyId = '123';
     project.searchConsoleProperty = 'sc-domain:x.com';
-    action.mockImplementation(async (_resource: string, name: string) => {
-      if (name === 'website') return firstOf(report);
-      if (name === 'websiteTables') return restOf(report);
-      if (name === 'websiteToday') return today;
-      if (name === 'websiteRealtime') return live;
-      if (name === 'websiteRow')
-        return {
-          connected: true,
-          daily: days(4, 7, 10),
-          previousDaily: days(27, 7, 8),
-          totals: { current: values(100), previous: values(80) },
-        };
-      throw new Error(`unexpected ${name}`);
-    });
+    action.mockImplementation(
+      async (
+        _resource: string,
+        name: string,
+        { body }: { body?: unknown } = {},
+      ) => {
+        if (name === 'website') return firstOf(report);
+        if (name === 'websiteTables') return restOf(report);
+        if (name === 'websiteToday') return today;
+        if (name === 'websiteRealtime') return live;
+        if (name === 'websiteRow') return rowDetail(body as RowBody);
+        throw new Error(`unexpected ${name}`);
+      },
+    );
   });
   afterEach(() => {
     action.mockReset();
@@ -893,7 +944,7 @@ describe('访问', () => {
       action.mock.calls.filter(([, name]) => name === 'websiteTables');
     const { router } = renderPage();
     // Channels come with the figures; nothing waits for the other tables.
-    await screen.findByRole('combobox', { name: '按什么看' });
+    await screen.findByRole('group', { name: '按什么看' });
     expect(document.querySelector('[data-tables-loading]')).toBeNull();
     await waitFor(() => expect(tables()).toHaveLength(1));
     await act(async () => router.navigate('/website?tab=geo'));
@@ -913,7 +964,7 @@ describe('访问', () => {
     const { router } = renderPage('/website?tab=geo');
     expect(await screen.findByText('quota exceeded')).toBeTruthy();
     await act(async () => router.navigate('/website'));
-    await screen.findByRole('combobox', { name: '按什么看' });
+    await screen.findByRole('group', { name: '按什么看' });
     expect(screen.queryByText('quota exceeded')).toBeNull();
     expect(document.querySelector('[data-tables-loading]')).toBeNull();
   });
@@ -961,7 +1012,7 @@ describe('访问', () => {
     );
     // …not above the figures, which are not a copy, nor on Channels, which come with them.
     await act(async () => router.navigate('/website'));
-    await screen.findByRole('combobox', { name: '按什么看' });
+    await screen.findByRole('group', { name: '按什么看' });
     expect(document.querySelector('[data-saved-report]')).toBeNull();
     const tiles = screen.getByRole('group', { name: '指标' });
     await userEvent.click(
@@ -974,13 +1025,13 @@ describe('访问', () => {
 
   it('switches reports and dimensions, and opens a row with its days against the period before', async () => {
     const { router } = renderPage();
-    // How a report is broken down is a dropdown in its toolbar.
-    const by = await screen.findByRole('combobox', { name: '按什么看' });
+    // Traffic acquisition's views are buttons in its toolbar; Geography's a dropdown.
+    const by = await screen.findByRole('group', { name: '按什么看' });
+    expect(
+      within(by).getByRole('button', { name: '渠道', pressed: true }),
+    ).toBeTruthy();
     expect(screen.getAllByText('引荐').length).toBeGreaterThan(0);
-    await userEvent.click(by);
-    await userEvent.click(
-      await screen.findByRole('option', { name: 'AI 助手' }),
-    );
+    await userEvent.click(within(by).getByRole('button', { name: 'AI 助手' }));
     expect(router.state.location.search).toBe('?by=ai');
     const table = screen.getByRole('table');
     expect(within(table).queryByText('google')).toBeNull();
@@ -1013,6 +1064,112 @@ describe('访问', () => {
     await userEvent.click(await screen.findByRole('option', { name: '城市' }));
     expect(
       screen.getByText('GA4 这次没有返回这张表，稍后刷新再看'),
+    ).toBeTruthy();
+  });
+
+  it("lists a channel's top sources from its own detail and opens Source / medium for that channel alone", async () => {
+    const { router } = renderPage();
+    const channelReads = () =>
+      action.mock.calls.filter(
+        ([, name, o]) =>
+          name === 'websiteRow' &&
+          (o as { body: RowBody }).body.table === 'channel',
+      );
+    await userEvent.click(
+      within(await screen.findByRole('table')).getByRole('button', {
+        name: '引荐',
+      }),
+    );
+    const drawer = await screen.findByRole('dialog');
+    const top = drawer.querySelector('[data-top-sources]') as HTMLElement;
+    expect(await within(top).findByText('aocr.org')).toBeTruthy();
+    expect(within(top).getByText('cn.bing.com')).toBeTruthy();
+    // The sources, the figures and the line all come from the detail's own days, a saved copy a day earlier.
+    expect(drawer.textContent).toContain('10-03 至 10-09');
+    expect(
+      within(top).getByText(
+        '已列出 3 个来源中的 2 个，占这个渠道 300 次会话中的 224 次',
+      ),
+    ).toBeTruthy();
+    await userEvent.click(
+      within(top).getByRole('button', {
+        // GA4 has 3, the detail holds 2: the button promises the listed ones.
+        name: '在「来源 / 媒介」中查看引荐已列出的 2 个来源',
+      }),
+    );
+    expect(router.state.location.search).toBe(
+      '?by=sourceMedium&channel=Referral',
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    let table = await screen.findByRole('table');
+    expect(within(table).getByText('aocr.org')).toBeTruthy();
+    expect(within(table).getByText('cn.bing.com')).toBeTruthy();
+    expect(within(table).queryByText('google')).toBeNull();
+    expect(screen.getByText('渠道：引荐')).toBeTruthy();
+    expect(document.querySelector('[data-sources-partial]')?.textContent).toBe(
+      '已列出 3 个来源中的 2 个，占这个渠道 300 次会话中的 224 次',
+    );
+    expect(channelReads()).toHaveLength(1);
+    // The list holds the detail's days, a day before the report's: its hand-off names them, without a share of the
+    // site, whose totals cover other days.
+    await userEvent.click(
+      within(
+        within(table).getByText('aocr.org').closest('tr') as HTMLElement,
+      ).getByRole('checkbox'),
+    );
+    const { result } = renderHook(() => useHandOffSources());
+    const brief = result.current
+      .find((x) => x.playbookId === 'change-research')!
+      .draft().brief;
+    expect(brief).toContain('10-03 至 10-09');
+    expect(brief).toContain('占全站 —');
+    // A source of one channel reads those days in that channel.
+    await userEvent.click(
+      within(table).getByRole('button', { name: /aocr\.org/ }),
+    );
+    await screen.findByRole('dialog');
+    await waitFor(() =>
+      expect(action.mock.calls.at(-1)?.[2]).toMatchObject({
+        body: {
+          range: 'custom',
+          from: '2026-10-03',
+          to: '2026-10-09',
+          table: 'sourceMedium',
+          dims: {
+            sessionSource: 'aocr.org',
+            sessionMedium: 'referral',
+            sessionDefaultChannelGroup: 'Referral',
+          },
+        },
+      }),
+    );
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: '关闭详情',
+      }),
+    );
+    // Every channel again: GA4's own rows, google / cpc once with GA4's deduplicated users.
+    await userEvent.click(screen.getByRole('button', { name: '显示全部渠道' }));
+    expect(router.state.location.search).toBe('?by=sourceMedium');
+    table = screen.getByRole('table');
+    const cpc = within(table).getAllByRole('button', { name: /cpc/ });
+    expect(cpc).toHaveLength(1);
+    const cells = within(cpc[0].closest('tr')!);
+    expect(cells.getByText('50')).toBeTruthy();
+    expect(cells.getByText('41')).toBeTruthy();
+    expect(document.querySelector('[data-sources-partial]')).toBeNull();
+  });
+
+  it('opens a bookmarked channel filter, and says when GA4 left the channel’s sources out', async () => {
+    renderPage('/website?by=sourceMedium&channel=Email');
+    expect(
+      await screen.findByText('GA4 这次没有返回这个渠道的来源，稍后刷新再看'),
+    ).toBeTruthy();
+    expect(screen.getByText('渠道：电子邮件')).toBeTruthy();
+    cleanup();
+    renderPage('/website?by=sourceMedium&channel=Referral');
+    expect(
+      within(await screen.findByRole('table')).getByText('aocr.org'),
     ).toBeTruthy();
   });
 
@@ -1071,7 +1228,7 @@ describe('访问', () => {
   });
   it('passes restored custom dates to the report and its row detail', async () => {
     renderPage('/website?days=custom&from=2026-09-01&to=2026-09-07');
-    await screen.findByRole('combobox', { name: '按什么看' });
+    await screen.findByRole('group', { name: '按什么看' });
     expect(action).toHaveBeenCalledWith(
       'nrDataViews',
       'website',

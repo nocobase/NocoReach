@@ -25,6 +25,11 @@ function: Site and search reports
     "expected": "The selected period shows traffic broken down by source."
   },
   {
+    "key": "site.traffic-channel-sources",
+    "title": "Find the websites behind a channel",
+    "expected": "Opening Referral in Traffic acquisition lists its top sources, and View all opens Source / medium showing only Referral's sources with a Channel: Referral filter that survives a reload."
+  },
+  {
     "key": "site.realtime",
     "title": "Inspect current traffic",
     "expected": "The realtime view shows the latest activity window."

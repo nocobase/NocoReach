@@ -49,6 +49,8 @@ export type Window = {
   days: number;
   previousStart: string;
   previousEnd: string;
+  /** All time: no period before. */
+  all?: boolean;
 };
 export type Day = Values & { date: string };
 export type Report = Partial<SavedCopy> & {
@@ -69,6 +71,10 @@ export type Report = Partial<SavedCopy> & {
 };
 export type RowDetail = Partial<SavedCopy> & {
   connected: boolean;
+  /** A channel's sources over the detail's window, as Source / medium rows naming it; null when GA4 left them out. */
+  sources?: Row[] | null;
+  /** How many sources GA4 has for the channel, which may be more than `sources` holds. */
+  sourceCount?: number;
   cacheExpiresAt?: number;
   /** Days after this one were still being processed by GA4 when the row was read. */
   settledThrough?: string | null;
@@ -390,3 +396,7 @@ export const TABLE_LABELS: Record<TableName, string> = {
   browser: 'dataWebsite.browser',
   os: 'dataWebsite.operatingSystem',
 };
+
+/** The channel a channel row, or a source of one channel, belongs to. */
+export const channelOf = (r: Pick<Row, 'dims'>) =>
+  r.dims.sessionDefaultChannelGroup;

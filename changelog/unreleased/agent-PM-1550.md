@@ -1,0 +1,7 @@
+## Traffic: see which websites a channel's visits come from
+
+- Traffic acquisition shows its views (Channel, Source / medium, Campaign, AI assistants) as buttons always in sight instead of a dropdown; Geography and Tech keep their dropdown.
+- A channel's detail lists its top five sources by sessions over the detail's own days. A source, or the button under them, opens Source / medium for that channel alone with a removable Channel filter kept in the address (`?by=sourceMedium&channel=Referral`); both say when GA4 has more sources than are listed, or left them out. When GA4 has more sources than are read, the button offers the listed ones rather than all of them.
+- A channel's sources are read as one more report of the channel detail's existing GA4 request (up to 500, GA4's Session source / medium filtered by Session default channel group), so a small channel's sources are never cut by larger channels. Source / medium without a channel filter stays GA4's own report, with its deduplicated users.
+- Source / medium of one channel, its hand-off and the sources it opens use the channel detail's own days, which a saved copy may hold a day earlier; shares of the site are left out when the site's totals cover other days.
+- Changing the Google connection also clears channel details in the browser, and a channel detail without the sources GA4 left out is read again after a few minutes rather than after 6 hours (90 days for settled days).
