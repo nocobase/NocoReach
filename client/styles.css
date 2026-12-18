@@ -227,6 +227,14 @@ label:has(> .sr-only:focus-visible),
   box-shadow: 0 0 0 2px color-mix(in oklch, var(--destructive) 20%, transparent);
 }
 
+/* A confirmation's destructive action (Discard, Delete) sits on its red tint
+   over the dialog's grey footer, where the plain destructive red falls below
+   4.5:1. Its label moves a quarter of the way to the dialog's text colour:
+   darker in light mode, lighter in dark mode, still red. */
+[data-slot='alert-dialog-action'].text-destructive {
+  color: color-mix(in oklch, var(--destructive) 75%, var(--popover-foreground));
+}
+
 /* Overlays in a light frame: a faint, blurred backdrop, and the content
    framed by the general border alone, as a card is, without the primitive's
    ring or a heavy shadow. The plugins' copies of these primitives take it
@@ -350,17 +358,29 @@ label:has(> .sr-only:focus-visible),
   background: var(--status-warning-background);
   color: var(--status-warning);
 }
-/* Plain destructive red reads only about 4:1 on its own light tint (an error alert, a red button such as Discard, at
-   rest or hovered); leaning it toward the foreground keeps the text at least 4.5:1 in both color modes (WCAG AA for
-   body text). The alert description drops the primitive's 90% opacity for the same reason. */
-[data-slot='alert'].text-destructive,
-[data-slot='alert'].text-destructive > [data-slot='alert-description'],
-:is([data-slot='button'], [data-slot='alert-dialog-action']).text-destructive {
+/* A destructive button outside a confirmation (the confirmation's own action has the rule above) shows the same
+   plain red on its red tint, about 4:1 at rest and lower hovered; the red pulled a fifth toward the foreground keeps
+   its label at 4.5:1 or more in both color modes. */
+[data-slot='button'].text-destructive {
   color: color-mix(in oklch, var(--destructive) 80%, var(--foreground));
 }
+/* A destructive alert's tinted background takes contrast from the red, so
+   its text and description use the red pulled a fifth toward the foreground,
+   at full opacity: darker in light mode and lighter in dark mode, which keeps
+   the message at 4.5:1 or more. Sign-in, sign-up and the network settings
+   share it. */
 [data-slot='alert'].text-destructive {
+  --alert-destructive-text: color-mix(
+    in oklch,
+    var(--destructive) 80%,
+    var(--foreground)
+  );
   background: color-mix(in srgb, var(--destructive) 5%, var(--card));
   border-color: color-mix(in srgb, var(--destructive) 20%, var(--border));
+  color: var(--alert-destructive-text);
+}
+[data-slot='alert'].text-destructive > [data-slot='alert-description'] {
+  color: var(--alert-destructive-text);
 }
 [data-slot='alert-dialog-header']:has([data-slot='alert-dialog-media']) {
   grid-template-columns: max-content minmax(0, 1fr);
@@ -558,15 +578,18 @@ label:has(> .sr-only:focus-visible),
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
-[data-slot='tabs-list'][data-variant='segmented'] > [data-slot='tabs-trigger']:hover {
+[data-slot='tabs-list'][data-variant='segmented']
+  > [data-slot='tabs-trigger']:hover {
   color: var(--foreground);
 }
-[data-slot='tabs-list'][data-variant='segmented'] > [data-slot='tabs-trigger'][data-active] {
+[data-slot='tabs-list'][data-variant='segmented']
+  > [data-slot='tabs-trigger'][data-active] {
   background: var(--muted);
   color: var(--foreground);
   font-weight: 500;
 }
-[data-slot='tabs-list'][data-variant='segmented'] > [data-slot='tabs-trigger']::after {
+[data-slot='tabs-list'][data-variant='segmented']
+  > [data-slot='tabs-trigger']::after {
   display: none;
 }
 

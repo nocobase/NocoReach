@@ -17,6 +17,7 @@ export function StatTile({
   hint,
   help,
   className,
+  valueClassName,
 }: {
   label: string;
   value: string;
@@ -31,11 +32,13 @@ export function StatTile({
   /** What the metric means, in an ⓘ beside the label. */
   help?: ReactNode;
   className?: string;
+  /** Overrides the value's size, such as a smaller number on phones where tiles sit two to a row. */
+  valueClassName?: string;
 }) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
       <p className="text-xs font-medium tracking-wide text-muted-foreground"><WithInfo help={help}>{$legacyText(label)}</WithInfo></p>
-      <p className={cn("text-2xl leading-tight font-semibold tabular-nums", tone === "success" && "text-success", tone === "destructive" && "text-destructive")}>{value}</p>
+      <p className={cn("text-2xl leading-tight font-semibold tabular-nums", tone === "success" && "text-success", tone === "destructive" && "text-destructive", valueClassName)}>{value}</p>
       {delta ? <p className='text-xs'>{delta.tip ? (
         <Tooltip>
           {/* Inside a figure that is itself a button (Search performance), so it takes the pointer back. */}

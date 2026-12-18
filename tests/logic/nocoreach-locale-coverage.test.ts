@@ -66,6 +66,8 @@ describe('NocoReach semantic-key translations', () => {
     );
     // A legacy alias keeps its historical source text when the visible copy changes.
     const changedLegacyCopy: Record<string, string> = {
+      '还没有接入在线 AI：先在 AI 团队 → Agent 里接入':
+        '还没有接入在线 AI。请先在“AI 团队 › Agent › 模型服务”中配置模型。',
       // Task page copy without positions (2026-10-23: the Agent moved to the right column in #241).
       '{0} {1}。第 7、28 天自动和上线前对比，结果在右侧“效果观察”。':
         '{0} {1}。第 7、28 天自动和上线前对比，结果见“数据表现”。',

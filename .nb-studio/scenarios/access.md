@@ -22,6 +22,16 @@ function: Sign-in and access
     "expected": "The new account can sign in without receiving a project role automatically."
   },
   {
+    "key": "access.signUpRequired",
+    "title": "A visitor sees which sign-up fields are required and cannot skip Name",
+    "expected": "On Create an account, Name, Username, Email, Password and Confirm password each show an asterisk after their label; with Name left empty, Create account does not submit, the browser points at Name and no account is created."
+  },
+  {
+    "key": "access.signUpError",
+    "title": "A visitor reads why sign-up failed",
+    "expected": "When the server fails to create the account, the form keeps what was typed and shows a red error message above the Create account button that stays clearly readable against its tinted background in both light and dark mode."
+  },
+  {
     "key": "access.password",
     "title": "Change the account password",
     "expected": "The replacement password opens the same account."
