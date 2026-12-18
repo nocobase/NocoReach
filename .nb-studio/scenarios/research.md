@@ -60,6 +60,11 @@ function: Market research
     "expected": "The project shows suggested domains for review."
   },
   {
+    "key": "research.modelSetup",
+    "title": "Find where to set up AI for competitor suggestions",
+    "expected": "When a project has no competitors and no online model is configured, the Competitors overview shows the path to AI team › Agent › Model services in the current interface language."
+  },
+  {
     "key": "research.domain",
     "title": "Review ranking keywords for a domain",
     "expected": "Later pages show more results for the same domain."

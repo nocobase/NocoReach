@@ -4148,7 +4148,7 @@
   "keywordSuggest.onlineAiNotConnectedEnter": "La IA en línea no está conectada; puedes introducir palabras clave en \"Buscar palabras clave\"",
   "competitorWatch.onlineAiNotConnectedAdd": "La IA en línea no está conectada; puedes añadir competidores manualmente",
   "aiQuestions.onlineAiNotConnectedEnter": "La IA en línea no está conectada; puedes introducir los temas manualmente",
-  "messages.onlineAiNotConnectedYet": "La IA en línea aún no está conectada: conéctala en Equipo de IA → Agentes",
+  "messages.onlineAiNotConnectedYet": "La IA en línea aún no está conectada. Configura un modelo en Equipo de IA › Agente › Servicios de modelos.",
   "taskDetail.noWebsiteSourceRepositoryConnected": "No hay ningún repositorio con el código fuente del sitio web conectado, así que no se pueden hacer cambios",
   "taskDetail.noWebsiteSourceRepositoryConnectedMessage": "No hay ningún repositorio con el código fuente del sitio web conectado, así que el agente no sabe dónde hacer los cambios.",
   "messages.noOpportunitiesYetDailyAnalysis": "Aún no hay oportunidades. El análisis diario propone oportunidades cuando encuentra algo que merece la pena hacer.",
