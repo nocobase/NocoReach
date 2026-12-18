@@ -22,10 +22,12 @@ import {
 // 着陆页, 页面, 事件, 地区 (country, city, language) and 技术 (device, browser, OS), each with GA4's columns for it. A row
 // opens its detail: its days against the period before, every figure with its change, and for pages the search queries.
 // Ticked sources go to the Agent as before (看懂这些访问), ticked pages and landing pages as 优化现有页面.
+// Traffic acquisition's views are buttons always in sight; a channel's detail lists its top sources and opens Source / medium
+// for that channel alone (`?by=sourceMedium&channel=Referral`, kept on reload and in bookmarks).
 import { useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { createColumnHelper, type ColumnDef } from '@tanstack/react-table';
-import { ArrowUpRight, Search } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Search, X } from 'lucide-react';
 import {
   CartesianGrid,
   ComposedChart,
@@ -72,6 +74,9 @@ import { useFreshData } from '../workspace-cache';
 import {
   change,
   channelName,
+  channelOf,
+  channelSources,
+  mergeSources,
   dayLabel,
   count,
   deviceName,
@@ -351,9 +356,12 @@ export function ReportCard({
         ? (params.get('by') as ViewId)
         : tab.views[0]
     ];
+  // Source / medium of one channel; any other view, or another tab, drops it.
+  const channel =
+    view.id === 'sourceMedium' ? params.get('channel') || null : null;
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Row | null>(null);
-  const set = (next: { tab?: string; by?: string }) => {
+  const set = (next: { tab?: string; by?: string; channel?: string }) => {
     const p = new URLSearchParams(params);
     const t = next.tab ?? tab.id;
     if (t === TABS[0].id) p.delete('tab');
@@ -361,6 +369,8 @@ export function ReportCard({
     if (next.by && next.by !== TABS.find((x) => x.id === t)!.views[0])
       p.set('by', next.by);
     else p.delete('by');
+    if (next.channel) p.set('channel', next.channel);
+    else p.delete('channel');
     setParams(p, { replace: true });
     setQuery('');
   };
@@ -384,7 +394,16 @@ export function ReportCard({
             totals: sameDays ? report.totals : undefined,
           }
         : undefined;
-  const all = holder?.tables?.[view.table];
+  const held = holder?.tables?.[view.table];
+  const all = useMemo(
+    () =>
+      held && view.table === 'sourceMedium'
+        ? channel
+          ? channelSources(held, channel)
+          : mergeSources(held)
+        : held,
+    [held, view.table, channel],
+  );
   const rows = useMemo(
     () =>
       (all ?? [])
@@ -406,9 +425,33 @@ export function ReportCard({
         onValueChange={(v) => set({ tab: v })}
         tools={
           <>
-            {/* One row of tabs; how a tab's table is broken down is a dropdown in its toolbar, not a second row of
-            buttons (UI review 2026-10-22). */}
-            {tab.views.length > 1 ? (
+            {/* One row of tabs; how a tab's table is broken down is in its toolbar (UI review 2026-10-22): buttons for
+            Traffic acquisition, where people did not find Source / medium in a dropdown, a dropdown for the others. */}
+            {tab.id === 'acquisition' ? (
+              <div
+                role='group'
+                aria-label={$t('dataWebsite.breakDownBy')}
+                className='flex flex-wrap items-center gap-1'
+                data-view-buttons=''
+              >
+                <span className='mr-0.5 text-sm text-muted-foreground'>
+                  {$t('dataWebsite.by')}
+                </span>
+                {tab.views.map((v) => (
+                  <Button
+                    key={v}
+                    type='button'
+                    size='sm'
+                    variant={v === view.id ? 'default' : 'outline'}
+                    className='rounded-full'
+                    aria-pressed={v === view.id}
+                    onClick={() => set({ by: v })}
+                  >
+                    {$t(VIEWS[v].label)}
+                  </Button>
+                ))}
+              </div>
+            ) : tab.views.length > 1 ? (
               <Select
                 value={view.id}
                 onValueChange={(v) => {
@@ -435,6 +478,19 @@ export function ReportCard({
                   ))}
                 </SelectContent>
               </Select>
+            ) : null}
+            {channel ? (
+              <span className='inline-flex h-7 items-center gap-1 rounded-full border border-primary/30 bg-primary/10 pr-1 pl-2.5 text-sm text-primary'>
+                {$t('dataWebsite.channelFilter', { 0: channelName(channel) })}
+                <button
+                  type='button'
+                  className='rounded-full p-0.5 hover:bg-primary/15'
+                  aria-label={$t('dataWebsite.showAllChannels')}
+                  onClick={() => set({ by: 'sourceMedium' })}
+                >
+                  <X className='size-3.5' />
+                </button>
+              </span>
             ) : null}
             {/* Nothing to search while the table is still being read or failed to arrive. */}
             {holder ? (
@@ -494,7 +550,7 @@ export function ReportCard({
         </div>
       ) : (
         <ReportTable
-          key={`${tab.id}:${view.id}`}
+          key={`${tab.id}:${view.id}:${channel ?? ''}`}
           tab={tab}
           view={view}
           rows={rows}
@@ -519,6 +575,18 @@ export function ReportCard({
           period={period}
           toUrl={toUrl}
           onClose={() => setOpen(null)}
+          sources={
+            view.id === 'channel'
+              ? channelSources(
+                  report.tables?.sourceMedium ?? [],
+                  channelOf(open),
+                )
+              : undefined
+          }
+          onShowSources={() => {
+            setOpen(null);
+            set({ by: 'sourceMedium', channel: channelOf(open) });
+          }}
         />
       ) : null}
     </Card>
@@ -723,6 +791,8 @@ function RowDrawer({
   period,
   toUrl,
   onClose,
+  sources,
+  onShowSources,
 }: {
   row: Row;
   view: View;
@@ -734,6 +804,10 @@ function RowDrawer({
   period: string;
   toUrl: (page: string) => string;
   onClose: () => void;
+  /** A channel's own source / medium rows, for its top sources. */
+  sources?: Row[];
+  /** Opens Source / medium for this channel alone. */
+  onShowSources?: () => void;
 }) {
   const { data, error } = useFreshData<RowDetail>(
     projectId
@@ -943,6 +1017,9 @@ function RowDrawer({
           </ResponsiveContainer>
         </div>
       )}
+      {sources && onShowSources ? (
+        <TopSources row={row} sources={sources} onShowAll={onShowSources} />
+      ) : null}
       {view.id === 'page' ? (
         <>
           <h3 className='mt-5 mb-1 text-sm font-semibold'>
@@ -997,5 +1074,96 @@ function RowDrawer({
         </>
       ) : null}
     </DetailDrawer>
+  );
+}
+
+const TOP_SOURCES = 5;
+// A channel's first sources by sessions, each with its share of the channel's sessions, from the source / medium table the
+// page already holds: no GA4 read. A source, or the link under them, opens Source / medium for this channel. When the
+// sources listed hold fewer sessions than the channel (past the report's row limits), it says so.
+function TopSources({
+  row,
+  sources,
+  onShowAll,
+}: {
+  row: Row;
+  sources: Row[];
+  onShowAll: () => void;
+}) {
+  const sorted = [...sources].sort(
+    (a, b) => (b.sessions ?? 0) - (a.sessions ?? 0),
+  );
+  const total = row.sessions ?? 0;
+  const listed = sources.reduce((n, r) => n + (r.sessions ?? 0), 0);
+  const channel = channelName(channelOf(row));
+  return (
+    <section className='mt-5' data-top-sources=''>
+      <h3 className='mb-1 flex items-baseline gap-2 text-sm font-semibold'>
+        {$t('dataWebsite.topSources')}
+        <span className='text-xs font-normal text-muted-foreground'>
+          {$t('dataWebsite.topSourcesBySessions', { 0: TOP_SOURCES })}
+        </span>
+      </h3>
+      {sorted.length === 0 ? (
+        <p className='text-sm text-muted-foreground'>
+          {$t('dataWebsite.noChannelSources')}
+        </p>
+      ) : (
+        <>
+          <ul className='space-y-0.5'>
+            {sorted.slice(0, TOP_SOURCES).map((r) => (
+              <li key={r.key}>
+                <button
+                  type='button'
+                  className='grid w-full grid-cols-[minmax(0,1fr)_6rem_3.5rem] items-center gap-3 rounded px-1 py-1 text-left text-sm hover:bg-muted'
+                  onClick={onShowAll}
+                >
+                  <span className='truncate text-primary'>
+                    {special(r.dims.sessionSource)}
+                    <span className='text-muted-foreground'>
+                      {' '}
+                      / {special(r.dims.sessionMedium)}
+                    </span>
+                  </span>
+                  <span className='h-1.5 rounded-full bg-muted'>
+                    <span
+                      className='block h-full rounded-full bg-chart-3'
+                      style={{
+                        width: `${total ? Math.min(100, ((r.sessions ?? 0) / total) * 100) : 0}%`,
+                      }}
+                    />
+                  </span>
+                  <span className='text-right tabular-nums'>
+                    {count(r.sessions ?? 0)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {listed < total ? (
+            <p className='mt-1 text-xs text-muted-foreground'>
+              {$t('dataWebsite.channelSourcesPartial', {
+                0: count(listed),
+                1: count(total),
+              })}
+            </p>
+          ) : null}
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            className='mt-2'
+            onClick={onShowAll}
+          >
+            {$t('dataWebsite.viewAllChannelSources', {
+              0: count(sorted.length),
+              1: channel,
+              2: $t('dataWebsite.sourceMedium'),
+            })}
+            <ArrowRight />
+          </Button>
+        </>
+      )}
+    </section>
   );
 }

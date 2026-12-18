@@ -89,6 +89,23 @@ const row = (
   sessions: number,
   extra: Record<string, unknown> = {},
 ) => ({ key, dims, ...values(sessions), ...extra });
+const sourceRow = (
+  source: string,
+  medium: string,
+  channel: string,
+  sessions: number,
+  extra: Record<string, unknown> = {},
+) =>
+  row(
+    `${source}\u0001${medium}\u0001${channel}`,
+    {
+      sessionSource: source,
+      sessionMedium: medium,
+      sessionDefaultChannelGroup: channel,
+    },
+    sessions,
+    extra,
+  );
 const days = (from: number, n: number, base: number) =>
   Array.from({ length: n }, (_, i) => ({
     date: `2026-10-${String(from + i).padStart(2, '0')}`,
@@ -141,18 +158,17 @@ const report = {
       row('Referral', { sessionDefaultChannelGroup: 'Referral' }, 300),
       row('AI Assistant', { sessionDefaultChannelGroup: 'AI Assistant' }, 70),
     ],
+    // One row per source, medium and channel; google / cpc is in two channels, Referral's sources hold 224 of its 300
+    // sessions.
     sourceMedium: [
-      row(
-        'google\u0001organic',
-        { sessionSource: 'google', sessionMedium: 'organic' },
-        580,
-      ),
-      row(
-        'chatgpt.com\u0001referral',
-        { sessionSource: 'chatgpt.com', sessionMedium: 'referral' },
-        70,
-        { ai: 'ChatGPT' },
-      ),
+      sourceRow('google', 'organic', 'Organic Search', 580),
+      sourceRow('aocr.org', 'referral', 'Referral', 128),
+      sourceRow('cn.bing.com', 'referral', 'Referral', 96),
+      sourceRow('chatgpt.com', 'referral', 'AI Assistant', 70, {
+        ai: 'ChatGPT',
+      }),
+      sourceRow('google', 'cpc', 'Paid Search', 30, { keyEventRate: 0.1 }),
+      sourceRow('google', 'cpc', 'Paid Shopping', 20, { keyEventRate: 0.05 }),
     ],
     campaign: [],
     landing: [
@@ -893,7 +909,7 @@ describe('访问', () => {
       action.mock.calls.filter(([, name]) => name === 'websiteTables');
     const { router } = renderPage();
     // Channels come with the figures; nothing waits for the other tables.
-    await screen.findByRole('combobox', { name: '按什么看' });
+    await screen.findByRole('group', { name: '按什么看' });
     expect(document.querySelector('[data-tables-loading]')).toBeNull();
     await waitFor(() => expect(tables()).toHaveLength(1));
     await act(async () => router.navigate('/website?tab=geo'));
@@ -913,7 +929,7 @@ describe('访问', () => {
     const { router } = renderPage('/website?tab=geo');
     expect(await screen.findByText('quota exceeded')).toBeTruthy();
     await act(async () => router.navigate('/website'));
-    await screen.findByRole('combobox', { name: '按什么看' });
+    await screen.findByRole('group', { name: '按什么看' });
     expect(screen.queryByText('quota exceeded')).toBeNull();
     expect(document.querySelector('[data-tables-loading]')).toBeNull();
   });
@@ -961,7 +977,7 @@ describe('访问', () => {
     );
     // …not above the figures, which are not a copy, nor on Channels, which come with them.
     await act(async () => router.navigate('/website'));
-    await screen.findByRole('combobox', { name: '按什么看' });
+    await screen.findByRole('group', { name: '按什么看' });
     expect(document.querySelector('[data-saved-report]')).toBeNull();
     const tiles = screen.getByRole('group', { name: '指标' });
     await userEvent.click(
@@ -974,13 +990,13 @@ describe('访问', () => {
 
   it('switches reports and dimensions, and opens a row with its days against the period before', async () => {
     const { router } = renderPage();
-    // How a report is broken down is a dropdown in its toolbar.
-    const by = await screen.findByRole('combobox', { name: '按什么看' });
+    // Traffic acquisition's views are buttons in its toolbar; Geography's a dropdown.
+    const by = await screen.findByRole('group', { name: '按什么看' });
+    expect(
+      within(by).getByRole('button', { name: '渠道', pressed: true }),
+    ).toBeTruthy();
     expect(screen.getAllByText('引荐').length).toBeGreaterThan(0);
-    await userEvent.click(by);
-    await userEvent.click(
-      await screen.findByRole('option', { name: 'AI 助手' }),
-    );
+    await userEvent.click(within(by).getByRole('button', { name: 'AI 助手' }));
     expect(router.state.location.search).toBe('?by=ai');
     const table = screen.getByRole('table');
     expect(within(table).queryByText('google')).toBeNull();
@@ -1014,6 +1030,83 @@ describe('访问', () => {
     expect(
       screen.getByText('GA4 这次没有返回这张表，稍后刷新再看'),
     ).toBeTruthy();
+  });
+
+  it("lists a channel's top sources in its detail and opens Source / medium for that channel alone", async () => {
+    const { router } = renderPage();
+    const rowCalls = () =>
+      action.mock.calls.filter(([, name]) => name === 'websiteRow');
+    await userEvent.click(
+      within(await screen.findByRole('table')).getByRole('button', {
+        name: '引荐',
+      }),
+    );
+    let drawer = await screen.findByRole('dialog');
+    const top = drawer.querySelector('[data-top-sources]') as HTMLElement;
+    expect(within(top).getByText('主要来源')).toBeTruthy();
+    expect(within(top).getByText('aocr.org')).toBeTruthy();
+    expect(within(top).getByText('cn.bing.com')).toBeTruthy();
+    expect(within(top).queryByText('google')).toBeNull();
+    // Referral's sources in the report hold 224 of its 300 sessions.
+    expect(
+      within(top).getByText(
+        '列出的来源共 224 次会话，这个渠道共 300 次；超出报表行数上限的小来源没有列出',
+      ),
+    ).toBeTruthy();
+    await userEvent.click(
+      within(top).getByRole('button', {
+        name: '在「来源 / 媒介」中查看引荐的全部 2 个来源',
+      }),
+    );
+    expect(router.state.location.search).toBe(
+      '?by=sourceMedium&channel=Referral',
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    let table = screen.getByRole('table');
+    expect(within(table).getByText('aocr.org')).toBeTruthy();
+    expect(within(table).getByText('cn.bing.com')).toBeTruthy();
+    expect(within(table).queryByText('google')).toBeNull();
+    expect(screen.getByText('渠道：引荐')).toBeTruthy();
+    // A source of one channel reads its days in that channel.
+    await userEvent.click(
+      within(table).getByRole('button', { name: /aocr\.org/ }),
+    );
+    drawer = await screen.findByRole('dialog');
+    await waitFor(() =>
+      expect(rowCalls().at(-1)?.[2]).toMatchObject({
+        body: {
+          table: 'sourceMedium',
+          dims: {
+            sessionSource: 'aocr.org',
+            sessionMedium: 'referral',
+            sessionDefaultChannelGroup: 'Referral',
+          },
+        },
+      }),
+    );
+    await userEvent.click(
+      within(drawer).getByRole('button', { name: '关闭详情' }),
+    );
+    // Every channel again: google / cpc of Paid Search and Paid Shopping is one row, read across channels.
+    await userEvent.click(screen.getByRole('button', { name: '显示全部渠道' }));
+    expect(router.state.location.search).toBe('?by=sourceMedium');
+    table = screen.getByRole('table');
+    const cpc = within(table).getAllByRole('button', { name: /cpc/ });
+    expect(cpc).toHaveLength(1);
+    expect(within(cpc[0].closest('tr')!).getByText('50')).toBeTruthy();
+    await userEvent.click(cpc[0]);
+    await screen.findByRole('dialog');
+    await waitFor(() =>
+      expect(rowCalls().at(-1)?.[2]).toMatchObject({
+        body: {
+          table: 'sourceMedium',
+          dims: { sessionSource: 'google', sessionMedium: 'cpc' },
+        },
+      }),
+    );
+    expect(
+      (rowCalls().at(-1)?.[2] as { body: { dims: object } }).body.dims,
+    ).not.toHaveProperty('sessionDefaultChannelGroup');
   });
 
   it('lists pages with their search queries', async () => {
@@ -1071,7 +1164,7 @@ describe('访问', () => {
   });
   it('passes restored custom dates to the report and its row detail', async () => {
     renderPage('/website?days=custom&from=2026-09-01&to=2026-09-07');
-    await screen.findByRole('combobox', { name: '按什么看' });
+    await screen.findByRole('group', { name: '按什么看' });
     expect(action).toHaveBeenCalledWith(
       'nrDataViews',
       'website',
