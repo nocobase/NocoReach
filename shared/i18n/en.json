@@ -5919,6 +5919,8 @@
   "dataWebsite.channelSourcesNotReturned": "GA4 didn't return this channel's sources this time. Refresh later.",
   "dataWebsite.viewAllChannelSources": "View all {0} {1} sources in {2}",
   "dataWebsite.viewListedChannelSources": "View the {0} listed {1} sources in {2}",
+  "dataWebsite.sameDaysTrendLoading": "Reading the daily line for {0}. The figures above are the list's.",
+  "dataWebsite.sameDaysTrendFailed": "Couldn't read the daily line for {0}. The figures above are the list's; refresh later.",
   "dataWebsite.tableNotReturned": "GA4 didn't return this table this time. Refresh later.",
   "dataWebsite.rowTooFewDays": "Too little data for this row in the selected period to draw a trend",
   "dataWebsite.today": "Today",

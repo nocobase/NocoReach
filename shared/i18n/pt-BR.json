@@ -5892,6 +5892,8 @@
   "dataWebsite.channelSourcesNotReturned": "O GA4 não retornou desta vez as origens deste canal. Atualize mais tarde.",
   "dataWebsite.viewAllChannelSources": "Ver todas as {0} origens de {1} em {2}",
   "dataWebsite.viewListedChannelSources": "Ver as {0} origens listadas de {1} em {2}",
+  "dataWebsite.sameDaysTrendLoading": "Lendo a linha diária de {0}. Os números acima são os da lista.",
+  "dataWebsite.sameDaysTrendFailed": "Não foi possível ler a linha diária de {0}. Os números acima são os da lista. Atualize mais tarde.",
   "dataWebsite.tableNotReturned": "O GA4 não retornou esta tabela desta vez. Atualize mais tarde.",
   "dataWebsite.rowTooFewDays": "Há poucos dados nesta linha no período selecionado para traçar uma tendência",
   "dataWebsite.today": "Hoje",

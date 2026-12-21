@@ -5892,6 +5892,8 @@
   "dataWebsite.channelSourcesNotReturned": "GA4 n'a pas renvoyé les sources de ce canal cette fois. Actualisez plus tard.",
   "dataWebsite.viewAllChannelSources": "Voir les {0} sources de {1} dans {2}",
   "dataWebsite.viewListedChannelSources": "Voir les {0} sources listées de {1} dans {2}",
+  "dataWebsite.sameDaysTrendLoading": "Lecture de la courbe quotidienne pour {0}. Les chiffres ci-dessus sont ceux de la liste.",
+  "dataWebsite.sameDaysTrendFailed": "Impossible de lire la courbe quotidienne pour {0}. Les chiffres ci-dessus sont ceux de la liste. Actualisez plus tard.",
   "dataWebsite.tableNotReturned": "GA4 n’a pas renvoyé ce tableau cette fois-ci. Actualisez plus tard.",
   "dataWebsite.rowTooFewDays": "Les données de cette ligne sont insuffisantes sur la période sélectionnée pour tracer une tendance",
   "dataWebsite.today": "Aujourd’hui",

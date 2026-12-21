@@ -92,6 +92,7 @@ import {
   type Row,
   type RowDetail,
   type TableName,
+  type Window,
 } from './model';
 
 type ViewId =
@@ -411,7 +412,8 @@ export function ReportCard({
   const all = channel ? (channelDetail.data?.sources ?? undefined) : held;
   // Source / medium of one channel lists the channel detail's sources over that detail's own days, which a saved copy
   // may hold a day earlier than the report. The table, its hand-off and the sources it opens use those days; the site's
-  // totals only when they cover the same days, or shares are left out.
+  // totals only when they cover the same days, or shares are left out. A source opened there asks for those very dates,
+  // so a rolling range cannot answer with a saved copy of the day before.
   const listed = channel ? channelDetail.data?.window : undefined;
   const sameListDays =
     listed?.start === holder?.window?.start &&
@@ -427,7 +429,7 @@ export function ReportCard({
         }
       : holder;
   const rowRange: Range =
-    listed && !sameListDays && !listed.all
+    listed && !listed.all
       ? { range: 'custom', from: listed.start, to: listed.end }
       : range;
   const rows = useMemo(
@@ -622,6 +624,7 @@ export function ReportCard({
           columns={tab.columns}
           report={shown}
           range={rowRange}
+          within={listed}
           projectId={projectId}
           propertyId={propertyId}
           period={period}
@@ -840,6 +843,7 @@ function RowDrawer({
   toUrl,
   onClose,
   onShowSources,
+  within,
 }: {
   row: Row;
   view: View;
@@ -853,8 +857,10 @@ function RowDrawer({
   onClose: () => void;
   /** A channel's detail: lists its top sources and opens Source / medium for this channel alone. */
   onShowSources?: () => void;
+  /** The list's own dates (Source / medium of one channel): only a detail of these dates is shown. */
+  within?: Window;
 }) {
-  const { data, error } = useRowDetail(
+  const { data: read, error } = useRowDetail(
     projectId
       ? {
           projectId,
@@ -875,8 +881,16 @@ function RowDrawer({
       )
     : '';
   const main = columns[0];
-  // A saved copy may hold another window than the report's: its figures are labelled with its own dates.
-  const w = data?.window ?? report.window!;
+  // A saved copy may hold another window than the report's: its figures are labelled with its own dates. Opened from a
+  // list held to its dates, a detail of other days is not shown: the figures stay the list row's, without a line, and
+  // say whether the line of those dates is still read or could not be (decision 2026-12-21).
+  const other =
+    within && read?.window
+      ? read.window.start !== within.start || read.window.end !== within.end
+      : false;
+  const data = other ? undefined : read;
+  const failed = Boolean(error) || (other && !read?.refreshing);
+  const w = within ?? data?.window ?? report.window!;
   const shownPeriod = $t('common.range', {
     0: formatDate(w.start),
     1: formatDate(w.end),
@@ -924,6 +938,19 @@ function RowDrawer({
       }
     >
       <SavedReportNote {...savedCopyNote(data)} />
+      {within && !data ? (
+        <p
+          className='mb-2 text-xs text-muted-foreground'
+          data-same-days={failed ? 'failed' : 'loading'}
+        >
+          {$t(
+            failed
+              ? 'dataWebsite.sameDaysTrendFailed'
+              : 'dataWebsite.sameDaysTrendLoading',
+            { 0: shownPeriod },
+          )}
+        </p>
+      ) : null}
       {isPage && safeLink(page) ? (
         <a
           className='nr-link mb-3 inline-flex items-center gap-1 break-all'
@@ -963,7 +990,7 @@ function RowDrawer({
                   {show(a, m.format)}
                 </td>
                 <td className='py-1.5 text-right tabular-nums text-muted-foreground'>
-                  {data ? show(b, m.format) : '…'}
+                  {data ? show(b, m.format) : failed ? '—' : '…'}
                 </td>
                 <td className='py-1.5 text-right'>
                   {c === null ? '—' : <Delta value={c} />}
@@ -976,7 +1003,9 @@ function RowDrawer({
       <h3 className='mt-5 mb-1 text-sm font-semibold'>
         {$tj('dataWebsite.metricPerDay', { 0: $t(METRICS[main].label) })}
       </h3>
-      {error ? (
+      {failed && within ? (
+        <p className='text-sm text-muted-foreground'>—</p>
+      ) : error ? (
         <InlineError>
           {error instanceof Error ? error.message : $t('common.tryAgainLater')}
         </InlineError>

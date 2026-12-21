@@ -362,6 +362,7 @@ describe('访问', () => {
     );
   });
   afterEach(() => {
+    vi.useRealTimers();
     action.mockReset();
     cleanup();
     act(() => setDictionary(null));
@@ -1159,6 +1160,140 @@ describe('访问', () => {
     expect(cells.getByText('41')).toBeTruthy();
     expect(document.querySelector('[data-sources-partial]')).toBeNull();
   });
+
+  // The channel's days are the report's: its sources still ask for those dates, not the rolling range, which the server
+  // may answer with a saved copy of the day before (re-review 2026-12-18).
+  it('a source of a channel list asks for the list’s dates when they are the report’s', async () => {
+    const original = action.getMockImplementation()!;
+    action.mockImplementation(
+      (resource: string, name: string, ...args: unknown[]) => {
+        const body = (args[0] as { body?: RowBody } | undefined)?.body;
+        if (
+          name === 'websiteRow' &&
+          body?.table === 'channel' &&
+          body.dims.sessionDefaultChannelGroup === 'Direct'
+        )
+          return Promise.resolve({
+            connected: true,
+            window: report.window,
+            totals: { current: values(40), previous: values(30) },
+            sources: [sourceRow('news.example', 'referral', 'Direct', 40)],
+            sourceCount: 1,
+          });
+        return original(resource, name, ...args);
+      },
+    );
+    renderPage('/website?by=sourceMedium&channel=Direct');
+    const table = await screen.findByRole('table');
+    await userEvent.click(
+      within(table).getByRole('button', { name: /news\.example/ }),
+    );
+    await screen.findByRole('dialog');
+    await waitFor(() =>
+      expect(action.mock.calls.at(-1)?.[2]).toMatchObject({
+        body: {
+          range: 'custom',
+          from: report.window.start,
+          to: report.window.end,
+          table: 'sourceMedium',
+        },
+      }),
+    );
+  });
+
+  // A source opened from a channel's list shows only the list's days (10-03 to 10-09): a saved copy of other days is
+  // not drawn while the new read runs, nor kept when it fails; the figures stay the list row's (aocr.org, 128 sessions).
+  it.each(['succeeds', 'fails', 'is refused'])(
+    'a source of a channel list shows only the list’s days when its refresh %s',
+    async (outcome) => {
+      const listDays = {
+        start: '2026-10-03',
+        end: '2026-10-09',
+        days: 7,
+        previousStart: '2026-09-26',
+        previousEnd: '2026-10-02',
+      };
+      const original = action.getMockImplementation()!;
+      let reads = 0;
+      action.mockImplementation(
+        (resource: string, name: string, ...args: unknown[]) => {
+          const body = (args[0] as { body?: RowBody } | undefined)?.body;
+          if (name !== 'websiteRow' || body?.table !== 'sourceMedium')
+            return original(resource, name, ...args);
+          reads += 1;
+          if (reads === 1)
+            // Yesterday's copy, answered while the new read runs.
+            return Promise.resolve({
+              connected: true,
+              window: { ...listDays, start: '2026-10-02', end: '2026-10-08' },
+              totals: { current: values(12), previous: values(10) },
+              daily: days(2, 7, 1),
+              previousDaily: days(25, 7, 1),
+              savedAt: Date.now() - 86400000,
+              refreshing: true,
+              cacheExpiresAt: Date.now() + 50,
+            });
+          if (outcome === 'fails')
+            return Promise.reject(new Error('quota exceeded'));
+          if (outcome === 'is refused')
+            return Promise.resolve({
+              connected: true,
+              window: { ...listDays, start: '2026-10-02', end: '2026-10-08' },
+              totals: { current: values(12), previous: values(10) },
+              daily: days(2, 7, 1),
+              previousDaily: days(25, 7, 1),
+              savedAt: Date.now() - 86400000,
+              reason: 'HTTP 429',
+              cacheExpiresAt: Date.now() + 60000,
+            });
+          return Promise.resolve({
+            connected: true,
+            window: listDays,
+            totals: { current: values(25), previous: values(20) },
+            daily: days(3, 7, 3),
+            previousDaily: days(26, 7, 2),
+            cacheExpiresAt: Date.now() + 60000,
+          });
+        },
+      );
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      renderPage('/website?by=sourceMedium&channel=Referral');
+      const table = await screen.findByRole('table');
+      fireEvent.click(within(table).getByRole('button', { name: /aocr\.org/ }));
+      const drawer = await screen.findByRole('dialog');
+      const figures = () =>
+        drawer.querySelector('[data-row-figures] tbody tr')!.textContent;
+      const note = () =>
+        drawer
+          .querySelector('[data-same-days]')
+          ?.getAttribute('data-same-days');
+      await waitFor(() => expect(reads).toBe(1));
+      expect(drawer.textContent).toContain('10-03 至 10-09');
+      expect(note()).toBe('loading');
+      expect(figures()).toContain('128');
+      expect(figures()).not.toContain('12…');
+      expect(drawer.querySelector('.nr-chart-box')).toBeNull();
+      expect(drawer.textContent).not.toContain('10-02 至 10-08');
+      // The copy is read again after GOOGLE_REFRESH_POLL_MS.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      expect(reads).toBeGreaterThan(1);
+      if (outcome === 'succeeds') {
+        await waitFor(() => expect(figures()).toContain('25'));
+        expect(note()).toBeUndefined();
+        expect(drawer.querySelector('.nr-chart-box')).not.toBeNull();
+      } else {
+        await waitFor(() => expect(note()).toBe('failed'));
+        expect(figures()).toContain('128');
+        expect(figures()).not.toContain('12—');
+        expect(drawer.querySelector('.nr-chart-box')).toBeNull();
+        expect(drawer.textContent).toContain(
+          '没能读取 10-03 至 10-09 的每日趋势，上方数字来自列表，稍后刷新再看。',
+        );
+      }
+    },
+  );
 
   it('opens a bookmarked channel filter, and says when GA4 left the channel’s sources out', async () => {
     renderPage('/website?by=sourceMedium&channel=Email');

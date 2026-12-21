@@ -5892,6 +5892,8 @@
   "dataWebsite.channelSourcesNotReturned": "GA4 hat die Quellen dieses Channels diesmal nicht geliefert. Später aktualisieren.",
   "dataWebsite.viewAllChannelSources": "Alle {0} Quellen von {1} in {2} anzeigen",
   "dataWebsite.viewListedChannelSources": "Die {0} aufgeführten Quellen von {1} in {2} anzeigen",
+  "dataWebsite.sameDaysTrendLoading": "Tagesverlauf für {0} wird gelesen. Die Zahlen oben stammen aus der Liste.",
+  "dataWebsite.sameDaysTrendFailed": "Der Tagesverlauf für {0} konnte nicht gelesen werden. Die Zahlen oben stammen aus der Liste. Später aktualisieren.",
   "dataWebsite.tableNotReturned": "GA4 hat diese Tabelle diesmal nicht zurückgegeben. Aktualisieren Sie die Ansicht später.",
   "dataWebsite.rowTooFewDays": "Für diese Zeile liegen im ausgewählten Zeitraum zu wenige Daten vor, um einen Verlauf darzustellen",
   "dataWebsite.today": "Heute",
