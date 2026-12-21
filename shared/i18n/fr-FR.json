@@ -3413,6 +3413,7 @@
   "projectKnowledge.got": "Compris",
   "dataforseo.researchRecordNotFound": "Enregistrement de recherche introuvable",
   "keywordResearch.notLoadResearchHistory": "Impossible de charger l’historique des recherches",
+  "keywordResearch.notCheckConnection": "Impossible de vérifier la connexion à DataForSEO",
   "taskDetail.confirmStart": "Démarrer",
   "playbooks.decideWhatWriteWhomWhere": "Déterminez le contenu à rédiger, son public et son emplacement, puis rédigez un plan détaillé.",
   "projectKnowledge.confirm": "Confirmer",

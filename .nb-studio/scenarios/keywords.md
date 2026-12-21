@@ -15,6 +15,11 @@ function: Keywords
     "expected": "The selected run displays its original terms."
   },
   {
+    "key": "keywords.loadRetry",
+    "title": "Recover Find keywords after a failed load",
+    "expected": "Each failed read shows its own error with Retry, and after Retry the query form and recent research return."
+  },
+  {
     "key": "keywords.save",
     "title": "Save research results",
     "expected": "The selected terms appear in Saved."

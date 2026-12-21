@@ -3413,6 +3413,7 @@
   "projectKnowledge.got": "Verstanden",
   "dataforseo.researchRecordNotFound": "Rechercheeintrag nicht gefunden",
   "keywordResearch.notLoadResearchHistory": "Der Rechercheverlauf konnte nicht geladen werden",
+  "keywordResearch.notCheckConnection": "Die DataForSEO-Verbindung konnte nicht geprüft werden",
   "taskDetail.confirmStart": "Starten",
   "playbooks.decideWhatWriteWhomWhere": "Legen Sie fest, was Sie für wen und wo schreiben möchten, und erstellen Sie eine vollständige Gliederung.",
   "projectKnowledge.confirm": "Bestätigen",

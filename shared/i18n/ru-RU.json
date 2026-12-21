@@ -3439,6 +3439,7 @@
   "projectKnowledge.got": "Понятно",
   "dataforseo.researchRecordNotFound": "Запись исследования не найдена",
   "keywordResearch.notLoadResearchHistory": "Не удалось загрузить историю исследований.",
+  "keywordResearch.notCheckConnection": "Не удалось проверить подключение к DataForSEO.",
   "taskDetail.confirmStart": "Начать",
   "playbooks.decideWhatWriteWhomWhere": "Решите, что писать, для кого и где, и напишите полный план.",
   "projectKnowledge.confirm": "Подтвердить",

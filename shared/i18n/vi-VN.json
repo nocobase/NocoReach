@@ -3498,6 +3498,7 @@
   "projectKnowledge.got": "Đã hiểu",
   "dataforseo.researchRecordNotFound": "Không tìm thấy bản ghi nghiên cứu",
   "keywordResearch.notLoadResearchHistory": "Không tải được lịch sử nghiên cứu",
+  "keywordResearch.notCheckConnection": "Không kiểm tra được kết nối DataForSEO",
   "taskDetail.confirmStart": "Bắt đầu",
   "playbooks.decideWhatWriteWhomWhere": "Xác định viết gì, cho ai, đăng ở đâu và lập dàn ý đầy đủ.",
   "projectKnowledge.confirm": "Xác nhận",
