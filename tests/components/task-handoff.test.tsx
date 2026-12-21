@@ -1,5 +1,11 @@
 import { NavigationGuardProvider } from '@nocobase/app-client';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  fireEvent,
+  cleanup,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -198,12 +204,13 @@ function Where() {
   const at = useLocation();
   return <output data-testid='at'>{at.pathname}</output>;
 }
-function mount(data: TaskData) {
-  return render(
+function taskView(data: TaskData) {
+  return (
     <MemoryRouter initialEntries={[`/actions/${data.task.id}`]}>
       <NavigationGuardProvider>
         <TaskDraftProvider>
           <TaskDetail
+            key={data.work.stageIndex}
             projectId={1}
             taskId={String(data.task.id)}
             initial={data}
@@ -211,8 +218,11 @@ function mount(data: TaskData) {
           <Where />
         </TaskDraftProvider>
       </NavigationGuardProvider>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+function mount(data: TaskData) {
+  return render(taskView(data));
 }
 const commands: Record<string, unknown>[] = [];
 beforeEach(() => {
@@ -231,7 +241,11 @@ beforeEach(() => {
         return Promise.resolve([{ id: '1', name: 'Super Admin' }]);
       if (resource === 'nrTaskWork' && command === 'advance') {
         commands.push(init!.body!);
-        return Promise.resolve(outlineTask(true));
+        return Promise.resolve(
+          init?.body?.command === 'editStageOutput'
+            ? atStep(1)
+            : outlineTask(true),
+        );
       }
       return Promise.resolve([]);
     },
@@ -386,4 +400,167 @@ test('before the playbook list arrives, the start card names its playbook', asyn
   const select = await screen.findByRole('combobox', { name: '做法' });
   expect(select).toHaveTextContent('新建文档页（推荐）');
   expect(select).not.toHaveTextContent('new-doc');
+});
+
+function atStep(index: number, kind: 'release' | 'publish' = 'publish') {
+  const data = outlineTask();
+  data.work.flow!.stages = [
+    ...data.work.flow!.stages,
+    { key: 'ship', name: 'Publish', kind },
+  ];
+  data.work.stageIndex = index;
+  return data;
+}
+
+test('review and publishing drafts survive step changes and only a successful edit clears the review', async () => {
+  const user = userEvent.setup();
+  const view = mount(atStep(1));
+  await user.click(await screen.findByRole('button', { name: '直接编辑' }));
+  const editor = screen.getByRole('textbox', { name: '编辑内容' });
+  fireEvent.change(editor, { target: { value: 'Edited outline' } });
+  view.rerender(taskView(atStep(2)));
+  const publish = screen.getByRole('button', { name: '确认已发布' });
+  expect(publish).toBeDisabled();
+  fireEvent.change(screen.getByRole('textbox', { name: '发布说明' }), {
+    target: { value: 'Release note' },
+  });
+  fireEvent.change(screen.getByRole('textbox', { name: '发布后的页面' }), {
+    target: { value: 'https://example.org/' },
+  });
+  view.rerender(taskView(atStep(1)));
+  expect(screen.getByRole('textbox', { name: '编辑内容' })).toHaveValue(
+    'Edited outline',
+  );
+  const original = action.getMockImplementation()!;
+  action.mockImplementation(
+    (resource: string, method: string, init: unknown) =>
+      method === 'advance'
+        ? Promise.reject(new Error('Save failed'))
+        : original(resource, method, init),
+  );
+  await user.click(screen.getByRole('button', { name: '保存修改' }));
+  await screen.findByRole('alert');
+  action.mockImplementation(original);
+  expect(screen.getByRole('textbox', { name: '编辑内容' })).toHaveValue(
+    'Edited outline',
+  );
+  await user.click(screen.getByRole('button', { name: '保存修改' }));
+  await screen.findByRole('button', { name: '直接编辑' });
+  expect(commands[0]).toMatchObject({
+    command: 'editStageOutput',
+    stageKey: 'accept',
+    artifactId: OUTLINE.id,
+    content: 'Edited outline',
+  });
+  view.rerender(taskView(atStep(2)));
+  expect(screen.getByRole('textbox', { name: '发布说明' })).toHaveValue(
+    'Release note',
+  );
+  expect(screen.getByRole('textbox', { name: '发布后的页面' })).toHaveValue(
+    'https://example.org/',
+  );
+  await user.click(screen.getByRole('button', { name: '确认已发布' }));
+  expect(commands[1]).toMatchObject({
+    command: 'confirmPublish',
+    stageKey: 'ship',
+    note: 'Release note',
+    url: 'https://example.org/',
+  });
+});
+
+test('manual execution keeps its own record while reviewing another step', async () => {
+  const user = userEvent.setup();
+  const view = mount(atStep(0));
+  await user.click(screen.getByRole('button', { name: '更多' }));
+  await user.click(
+    await screen.findByRole('menuitem', { name: '手动完成这一步' }),
+  );
+  fireEvent.change(screen.getByRole('textbox', { name: '分析结果' }), {
+    target: { value: 'Manual analysis' },
+  });
+  view.rerender(taskView(atStep(1)));
+  expect(screen.queryByRole('textbox', { name: '分析结果' })).toBeNull();
+  view.rerender(taskView(atStep(0)));
+  expect(screen.getByRole('textbox', { name: '分析结果' })).toHaveValue(
+    'Manual analysis',
+  );
+  await user.click(screen.getByRole('button', { name: '记录并继续' }));
+  expect(commands[0]).toMatchObject({
+    command: 'recordManual',
+    stageKey: 'analyze',
+    content: 'Manual analysis',
+  });
+});
+
+test.each([
+  ['merge_failed', '再试一次', 'retryMerge'],
+  ['merge_failed', '已手动发布', 'markMerged'],
+  ['verifying', '我确认已上线', 'confirmLive'],
+  ['not_seen', '再等 24 小时', 'waitLonger'],
+  ['publish_failed', '重试', 'retryPublish'],
+  ['publish_conflict', '重新审核', 'rebaseArticle'],
+  ['export_late', '再等 24 小时', 'waitLonger'],
+] as const)(
+  '%s offers %s for the current release',
+  async (state, name, command) => {
+    const data = atStep(2, 'release');
+    data.work.release = { state, note: '', pages: [] };
+    if (state.startsWith('publish_') || state === 'export_late') {
+      data.work.release.article = {
+        targetId: 'blog',
+        articleId: '42',
+        conflict:
+          state === 'publish_conflict'
+            ? { reason: 'changed', at: OUTLINE.createdAt, fields: [] }
+            : undefined,
+      };
+    }
+    mount(data);
+    await userEvent.setup().click(await screen.findByRole('button', { name }));
+    expect(commands[0]).toMatchObject({ command, stageKey: 'ship' });
+  },
+);
+
+test('a handoff puts the project language first when the article target supports it', async () => {
+  const data = outlineTask();
+  data.language = 'en';
+  data.articleTargets = [
+    {
+      id: 'blog',
+      name: 'Blog',
+      kind: 'cms',
+      locales: ['fr', 'en'],
+      capabilities: { concurrency: 'version' },
+    },
+  ];
+  mount(data);
+  await screen.findByRole('combobox', { name: '主语言' });
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: '接受并开始写博客文章' }));
+  expect(commands[0]).toMatchObject({
+    next: 'blog-post',
+    nextLocales: ['en', 'fr'],
+  });
+});
+
+test('release review restores the note and sends it with the artifact approval', async () => {
+  const user = userEvent.setup();
+  const view = mount(atStep(1, 'release'));
+  await user.click(screen.getByText('编辑发布说明'));
+  fireEvent.change(screen.getByRole('textbox', { name: '发布说明' }), {
+    target: { value: 'Publish guide' },
+  });
+  view.rerender(taskView(atStep(0, 'release')));
+  view.rerender(taskView(atStep(1, 'release')));
+  expect(screen.getByRole('textbox', { name: '发布说明' })).toHaveValue(
+    'Publish guide',
+  );
+  await user.click(screen.getByRole('button', { name: /通过并(模拟)?发布/ }));
+  expect(commands[0]).toMatchObject({
+    command: 'approveStage',
+    stageKey: 'accept',
+    artifactId: OUTLINE.id,
+    release: { note: 'Publish guide' },
+  });
 });
