@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { useEnglish } from './support/english';
+import { setEnglishPreference } from './support/english';
 
 // Run only against a fresh test application with synthetic administrator credentials.
 const base = process.env.APP_URL?.replace(/\/$/, '') ?? '';
@@ -15,7 +15,7 @@ test.use({
 });
 
 test.afterEach(async ({ page }) => {
-  await useEnglish(page, base);
+  await setEnglishPreference(page, base);
 });
 
 test('selects a scheduling timezone, recalculates the next run, and retains it on reload', async ({
@@ -32,14 +32,17 @@ test('selects a scheduling timezone, recalculates the next run, and retains it o
     .fill(process.env.E2E_PASSWORD!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.waitForURL((url) => !url.pathname.endsWith('/login'));
-  await useEnglish(page, base);
+  await setEnglishPreference(page, base);
   await page.goto(`${base}/schedules`);
-  const row = page.getByRole('row').filter({
-    has: page.getByText(/^(Daily analysis|每日分析)$/),
-  });
+  const schedule = page
+    .getByRole('row')
+    .or(page.getByRole('listitem'))
+    .filter({
+      has: page.getByText(/^(Daily analysis|每日分析)$/),
+    });
   // Changing the time is in the row's "…" menu.
   const changeTime = async (more: string, name: string) => {
-    await row.getByRole('button', { name: more }).click();
+    await schedule.getByRole('button', { name: more }).click();
     await page.getByRole('menuitem', { name, exact: true }).click();
   };
   await changeTime('More actions', 'Change time');
@@ -74,8 +77,8 @@ test('selects a scheduling timezone, recalculates the next run, and retains it o
   await expect(dialog).toHaveCount(0);
   await page.reload();
   // The row names the timezone plainly; the IANA id is under Technical details.
-  await expect(row.getByText('Daily at 09:00')).toBeVisible();
-  await expect(row.getByText('China Standard Time')).toBeVisible();
+  await expect(schedule.getByText('Daily at 09:00')).toBeVisible();
+  await expect(schedule.getByText('China Standard Time')).toBeVisible();
   // Last and next runs are in the browser's timezone, said in the ⓘ beside Last run.
   await page.getByRole('button', { name: 'About these times' }).click();
   await expect(page.getByText(/Times shown in Eastern Time/)).toBeVisible();
@@ -84,7 +87,7 @@ test('selects a scheduling timezone, recalculates the next run, and retains it o
     path: testInfo.outputPath('timezone-saved-en.png'),
     animations: 'disabled',
   });
-  await row.getByRole('button', { name: 'More actions' }).click();
+  await schedule.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('menuitem', { name: 'Technical details' }).click();
   const details = page.getByRole('dialog', { name: 'Technical details' });
   await expect(

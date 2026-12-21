@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { useEnglish } from './support/english';
+import { setEnglishPreference } from './support/english';
 
 // Use only a fresh isolated demo app and its synthetic administrator.
 const base = process.env.APP_URL?.replace(/\/$/, '') ?? '';
@@ -41,7 +41,7 @@ for (const source of ['github', 'downloads']) {
     browser,
   }, testInfo) => {
     await signIn(page);
-    await useEnglish(page, base);
+    await setEnglishPreference(page, base);
     // Keep the real request and status. A disconnected demo source has no report window.
     await page.route(`**/nrDataViews/${source}`, async (route) => {
       const { range, from, to } = route.request().postDataJSON();
