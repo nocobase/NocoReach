@@ -124,7 +124,8 @@ const httpsUrl = z
       return false;
     }
   }, 'https');
-export function publicArticleUrl(url: URL) {
+// Simulation can store reserved fixture names. Live requests must reject them before DNS.
+function articleUrl(url: URL) {
   const host = url.hostname.replace(/\.$/, '');
   return (
     url.protocol === 'https:' &&
@@ -136,16 +137,19 @@ export function publicArticleUrl(url: URL) {
     host
       .split('.')
       .every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) &&
-    !/\.(?:\d+|localhost|local|internal|lan|home|arpa|invalid|test|example|onion)$/.test(
+    !/\.(?:\d+|localhost|local|internal|lan|home|arpa|invalid|onion)$/.test(
       host,
     )
   );
+}
+export function publicArticleUrl(url: URL) {
+  return articleUrl(url) && !/\.(?:example|test)\.?$/.test(url.hostname);
 }
 const articleBaseUrl = httpsUrl.pipe(
   z
     .string()
     .refine(
-      (value) => !/[?#]/.test(value) && publicArticleUrl(new URL(value)),
+      (value) => !/[?#]/.test(value) && articleUrl(new URL(value)),
       'publicHttps',
     ),
 );

@@ -138,3 +138,36 @@ test.each(['/next', 'https://other.example.com/'])(
     expect(request).toHaveBeenCalledTimes(1);
   },
 );
+
+test('offline seed targets never resolve or connect and cannot be submitted as live targets', async () => {
+  const { targets, lookup, fetch } = fixture();
+  const target = {
+    ...ARTICLE_TARGET_PRESETS.http,
+    id: 'cms',
+    name: 'CMS',
+    baseUrl: 'https://cms.alpha.quality.example.test',
+  };
+  const values = { target, revision: 0, secret: 'fixture' };
+  await expect(
+    targets.saveFixture('1', {
+      ...values,
+      target: { ...target, baseUrl: url },
+    }),
+  ).rejects.toThrow();
+  for (const baseUrl of [target.baseUrl, 'https://cms.acme.example.']) {
+    await expect(
+      targets.save('1', {
+        ...values,
+        fixture: true,
+        target: { ...target, baseUrl },
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      fetch(baseUrl, { method: 'POST', body: '{}' }),
+    ).rejects.toThrow();
+  }
+  await targets.saveFixture('1', values);
+  expect(await targets.test('1', 'cms')).toMatchObject({ ok: false });
+  expect(lookup).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
+});
