@@ -767,7 +767,7 @@ function aiMissingSignals({ aq, name, V }) {
               cited: [...new Set(q.sources.map((s) => s.domain))].slice(0, 3),
             })),
             'questions',
-            '/ai-search',
+            '/ai-search?tab=questions',
           ),
         ),
       }),
@@ -891,7 +891,7 @@ function aiCitedSignals({ aq, V }) {
               named: [...p.named].slice(0, 4),
             })),
             'pages',
-            '/ai-search',
+            '/ai-search?tab=questions',
           ),
         ),
       }),
@@ -1380,7 +1380,7 @@ function aiDroppedGrowth({ platform, dropped, before, after, at }) {
           ),
         })),
       'questions',
-      '/ai-search',
+      '/ai-search?tab=questions',
     ),
   );
 }

@@ -51,6 +51,11 @@ function: Knowledge
     "expected": "The review shows proposed context based on those sources."
   },
   {
+    "key": "knowledge.generate-discard",
+    "title": "Back out of a changed memory generation",
+    "expected": "Cancel, Close or Back, including Back to another website, first asks to discard the changed sources; staying keeps the changed choice open, and Discard leaves without generating."
+  },
+  {
     "key": "knowledge.check",
     "title": "Check for memory updates",
     "expected": "The review identifies changes since the previous memory."

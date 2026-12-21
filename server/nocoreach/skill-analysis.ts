@@ -438,7 +438,7 @@ function aiQuestionGrowth(list) {
           named: [...(q.rivals || []), ...(q.brands || [])].slice(0, 4),
         })),
         'questions',
-        '/ai-search',
+        '/ai-search?tab=questions',
       ),
     ),
   };

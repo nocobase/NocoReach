@@ -6,6 +6,7 @@ import { PageContainer } from '#components/page-container';
 import { InfoTip } from '#components/reach/info-tip';
 import { PageHeader } from '#components/reach/page';
 import { Button } from '#components/ui/button';
+import { useMediaQuery } from '#hooks/use-media-query';
 import {
   Table,
   TableBody,
@@ -14,8 +15,12 @@ import {
   TableRow,
 } from '#components/ui/table';
 import { useScheduleFormatting } from './format.js';
-import { ScheduleRow } from './row.js';
-import { useScheduleResource, type ScheduleList } from './data.js';
+import { LastRunLabel, ScheduleRow } from './row.js';
+import {
+  useScheduleResource,
+  type Schedule,
+  type ScheduleList,
+} from './data.js';
 import { RefreshButton, Failure, Loading, EmptyState } from './shared.js';
 
 /** What the time dialog and the run history read from the page they open over. */
@@ -26,6 +31,8 @@ export interface SchedulesOutletContext {
 // Settings › Automatic runs lists the work on the Scheduler plugin: today only the daily analysis, which runs once for
 // every project. The per-project data syncs and weekly checks run on NocoReach's own timers and are shown, with their
 // frequency, in Data sources › Data health; they are not repeated here.
+const TABLE_QUERY = '(min-width: 64rem)';
+
 export default function SchedulesPage() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
@@ -48,6 +55,16 @@ export default function SchedulesPage() {
   const otherZone = data?.data.some(
     (schedule) => schedule.timezone !== format.timeZone,
   );
+  // Below this width the table would scroll sideways (it needs about 650px beside the sidebar), so each schedule is a card.
+  const wide = useMediaQuery(TABLE_QUERY, true);
+  function changed(next?: Schedule) {
+    if (next && data)
+      replace({
+        ...data,
+        data: data.data.map((item) => (item.id === next.id ? next : item)),
+      });
+    refresh();
+  }
   function go(next: number) {
     setParams((current) => {
       const value = new URLSearchParams(current);
@@ -77,7 +94,22 @@ export default function SchedulesPage() {
         {!data && !error ? <Loading /> : null}
         {data?.data.length === 0 ? <EmptyState /> : null}
         {/* In a card like every other table, Members and Network included (UI review 2026-10-23). */}
-        {data?.data.length ? (
+        {data?.data.length && !wide ? (
+          <ul className='flex flex-col gap-3'>
+            {data.data.map((schedule) => (
+              <ScheduleRow
+                key={schedule.id}
+                card
+                otherZone={otherZone}
+                schedule={schedule}
+                stamp={stamp}
+                invalidated={refresh}
+                changed={changed}
+              />
+            ))}
+          </ul>
+        ) : null}
+        {data?.data.length && wide ? (
           <div className='rounded-lg border bg-card'>
             <Table>
               <TableHeader>
@@ -85,20 +117,7 @@ export default function SchedulesPage() {
                   <TableHead>{t('schedules.columns.name')}</TableHead>
                   <TableHead>{t('schedules.columns.time')}</TableHead>
                   <TableHead>
-                    {otherZone ? (
-                      <span className='inline-flex items-center gap-1'>
-                        {t('schedules.columns.last')}
-                        <InfoTip label={t('schedules.timesLabel')}>
-                          <p>
-                            {t('schedules.shownIn', {
-                              zone: format.zone(format.timeZone),
-                            })}
-                          </p>
-                        </InfoTip>
-                      </span>
-                    ) : (
-                      t('schedules.columns.last')
-                    )}
+                    <LastRunLabel otherZone={otherZone} />
                   </TableHead>
                   {/* Secondary: left out where the table would otherwise scroll sideways. */}
                   <TableHead className='hidden xl:table-cell'>
@@ -119,16 +138,7 @@ export default function SchedulesPage() {
                     schedule={schedule}
                     stamp={stamp}
                     invalidated={refresh}
-                    changed={(next) => {
-                      if (next)
-                        replace({
-                          ...data,
-                          data: data.data.map((item) =>
-                            item.id === next.id ? next : item,
-                          ),
-                        });
-                      refresh();
-                    }}
+                    changed={changed}
                   />
                 ))}
               </TableBody>

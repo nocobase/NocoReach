@@ -16,7 +16,7 @@ import { savedCopyNote } from '../../../shared/google-cache.js';
 // the line below it), where sessions come from (channels with AI 助手, new and returning visitors, devices) and the
 // report tables (reports.tsx). The numbers are read live from GA4 for a window ending yesterday; the line's last two
 // days are dotted because GA4 is still processing them.
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { BarChart3, TriangleAlert } from 'lucide-react';
 import {
@@ -50,6 +50,7 @@ import {
 } from '../range-state';
 import { MetricTile } from '../data-parts';
 import { HandOffBar } from '../hand-off-bar';
+import { Bars } from './bars';
 import { ReportCard } from './reports';
 import { TodayCard } from './today';
 import { explainChange, type Driver } from './drivers';
@@ -482,55 +483,6 @@ function TrendCard({ report, metric }: { report: Report; metric: MetricKey }) {
         </ResponsiveContainer>
       </div>
     </Card>
-  );
-}
-
-// Shares of sessions, which add up across the rows of one dimension (users do not).
-function Bars({
-  rows,
-  total,
-  name,
-  accent,
-  mark,
-}: {
-  rows: Row[];
-  total: number;
-  name: (r: Row) => string;
-  accent?: (r: Row) => boolean;
-  /** A mark before a row's name, such as a ⚠ explaining data that may be off. */
-  mark?: (r: Row) => ReactNode;
-}) {
-  return (
-    <ul className='flex flex-col gap-1.5'>
-      {rows.map((r) => {
-        const share = total ? (r.sessions ?? 0) / total : 0;
-        return (
-          <li
-            key={r.key}
-            className='grid grid-cols-[7rem_minmax(0,1fr)_3.5rem] items-center gap-2 text-sm'
-          >
-            <span className='flex min-w-0 items-center gap-1'>
-              {mark?.(r)}
-              <span className='truncate' title={name(r)}>
-                {name(r)}
-              </span>
-            </span>
-            <span className='h-2 overflow-hidden rounded-sm bg-muted'>
-              <span
-                className={cn(
-                  'block h-full rounded-sm',
-                  accent?.(r) ? 'bg-nr-ink-violet' : 'bg-primary/70',
-                )}
-                style={{ width: `${Math.max(share * 100, share ? 1 : 0)}%` }}
-              />
-            </span>
-            <span className='text-right tabular-nums text-muted-foreground'>
-              {show(share, 'percent')}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 

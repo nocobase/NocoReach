@@ -510,3 +510,66 @@ it('says who found each task in All results', async () => {
   expect(await screen.findByText('Found by AI')).toBeInTheDocument();
   expect(screen.getByText('Found by Esther')).toBeInTheDocument();
 });
+it('shows each result as a card on a phone, with its menu and the controls in two rows', async () => {
+  vi.stubGlobal(
+    'matchMedia',
+    (query: string) =>
+      ({
+        matches: false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  );
+  try {
+    action.mockResolvedValue({ items: [row], total: 1 });
+    render(
+      <MemoryRouter initialEntries={['/results/all?days=90&q=task']}>
+        <Routes>
+          <Route path='/results/all' element={<AllResultsPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const name = await screen.findByRole('link', {
+      name: 'T-11 · Completed task A',
+    });
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    const card = name.closest('li')!;
+    expect(card).toHaveTextContent(english['results.phase.delivered']);
+    expect(card).toHaveTextContent(english['results.change']);
+    expect(card).toHaveTextContent(english['results.timeUnknown']);
+    expect(
+      screen.getByRole('combobox', { name: english['rangePicker.dateRange'] }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: english['results.newestFirst'] }),
+    );
+    await waitFor(() =>
+      expect(action).toHaveBeenLastCalledWith(
+        'nrTaskWork',
+        'results',
+        expect.objectContaining({
+          body: expect.objectContaining({ order: 'asc', q: 'task' }),
+        }),
+      ),
+    );
+    fireEvent.click(
+      within(card).getByRole('button', {
+        name: english['common.moreActions'].replace(
+          '{0}',
+          'T-11 · Completed task A',
+        ),
+      }),
+    );
+    expect(
+      await screen.findByRole('menuitem', {
+        name: english['results.originalTask'],
+      }),
+    ).toHaveAttribute('href', '/actions/11');
+    expect(
+      screen.getByRole('menuitem', { name: english['results.viewResult'] }),
+    ).toHaveAttribute('href', '/results/all/11?days=90&q=task&order=asc');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

@@ -137,6 +137,7 @@ const filterFields = (expression: unknown): string[] => {
 
 const GA4_DIMENSIONS = new Set([
   'date',
+  'yearMonth',
   'hour',
   'dateHour',
   'dayOfWeek',
@@ -332,6 +333,7 @@ function campaign(source: World['analytics']['sources'][number]): string {
 // Each dimension of a visit; `hour`, `dateHour` and `eventName` come from splitting a visit (`byHour`, `events`).
 const VISIT_DIMENSIONS: Record<string, (v: Drawn, day: ReportDay) => string> = {
   date: (_, day) => day.key,
+  yearMonth: (_, day) => day.key.slice(0, 6),
   dayOfWeek: (_, day) => day.weekday,
   sessionDefaultChannelGroup: (v, { world }) =>
     world.analytics.sources[v.source].channel,

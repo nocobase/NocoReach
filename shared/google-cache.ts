@@ -111,6 +111,7 @@ export function isGoogleReportKey(
     'data-view:website-tables',
     'data-view:website-row',
     'data-view:website-channel',
+    'data-view:ai-traffic',
     'today',
     'live',
     'data-view:search',

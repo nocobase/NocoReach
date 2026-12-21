@@ -236,7 +236,7 @@ function BoardBody({ board }: { board: ResultBoard }) {
   return (
     <>
       <section
-        className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'
+        className='grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4'
         aria-label={$t('results.board.metrics')}
       >
         <Metric
@@ -266,6 +266,7 @@ function BoardBody({ board }: { board: ResultBoard }) {
 }
 
 // The data pages' tile (UI review 2026-10-22): the number at their size and without a unit, the detail below it.
+// Phones show the tiles two to a row (T5.5), so the number steps down a size there to fit half the width.
 function Metric({
   label,
   value,
@@ -279,7 +280,13 @@ function Metric({
 }) {
   return (
     <Card className='gap-0 p-4'>
-      <StatTile label={label} value={value} hint={detail} help={help} />
+      <StatTile
+        label={label}
+        value={value}
+        hint={detail}
+        help={help}
+        valueClassName='text-xl break-words sm:text-2xl'
+      />
     </Card>
   );
 }
@@ -556,7 +563,7 @@ function BoardSkeleton() {
       aria-label={$t('common.loading')}
       className='flex flex-col gap-6'
     >
-      <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
+      <div className='grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4'>
         {Array.from({ length: 4 }, (_, index) => (
           <Card key={index}>
             <CardHeader>

@@ -18,7 +18,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { systemMessageText } from '../../shared/i18n/messages.js';
 import { businessNow } from './business-clock.js';
 import { GOOGLE_ENDPOINTS, googleJson, jsonRequest } from './google-client.js';
-import { aiProviders, calendarDateInTimeZone, resolveGa4SyncRange } from './google-sync.js';
+import { calendarDateInTimeZone, resolveGa4SyncRange } from './google-sync.js';
+import { providerOf } from './ai-providers.js';
+import { aiTrafficRequests, aiTrafficOf } from './ai-traffic.js';
 import { Ga4Requests } from './ga4-requests.js';
 import { Ga4ReportCache } from './ga4-report-cache.js';
 import { GA4_HISTORY_CACHE_MS, GA4_PARTIAL_CACHE_MS, GA4_TODAY_CACHE_MS, GA4_REALTIME_CACHE_MS } from '../../shared/ga4-cache.js';
@@ -132,7 +134,7 @@ function rowsOf(report){const dims=(report?.dimensionHeaders||[]).map(h=>h.name)
  return (report?.rows||[]).map(r=>{const o={};dims.forEach((d,i)=>{o[d]=r.dimensionValues?.[i]?.value??'';});mets.forEach((m,i)=>{o[m]=num(r.metricValues?.[i]?.value);});return o;});}
 // GA4 names → the page's names. Users of a row are GA4's own count for that row; rows of one table do not add up to the total.
 function values(r){const o={};for(const [to,from] of [['users','activeUsers'],['newUsers','newUsers'],['sessions','sessions'],['engaged','engagedSessions'],['duration','userEngagementDuration'],['views','screenPageViews'],['events','eventCount'],['keyEvents','keyEvents'],['keyEventRate','sessionKeyEventRate']])if(from in r)o[to]=r[from];return o;}
-const aiOf=text=>aiProviders.find(([,p])=>p.test(text))?.[0]||null;
+const aiOf=(source,medium)=>providerOf(String(source||''),String(medium||''));
 const request=(dims,metrics,dateRanges,order,limit,filter)=>({dateRanges,dimensions:dims.map(name=>({name})),metrics:metrics.map(name=>({name})),...(order?{orderBys:[{metric:{metricName:order},desc:true}]}:{}),...(limit?{limit:String(limit)}:{}),...(filter?{dimensionFilter:filter}:{}),keepEmptyRows:false});
 const exact=pairs=>({andGroup:{expressions:pairs.map(([fieldName,value])=>({filter:{fieldName,stringFilter:{matchType:'EXACT',value,caseSensitive:true}}}))}});
 // A row's identity: its key dimensions joined, so the page can ask for that row's days.
@@ -141,7 +143,7 @@ function tableRows(name,report,keep=KEEP[name]||TABLES[name].limit){const t=TABL
    for(const [f,v] of Object.entries(values(r)))o[f]=(o[f]||0)+v;if(r.screenPageViews>o.top){o.top=r.screenPageViews;o.title=r.pageTitle;}}
   return [...by.values()].map(({top,...o})=>o).sort((a,b)=>b.views-a.views).slice(0,KEEP.page);}
  return rows.map(r=>{const dims=Object.fromEntries(t.dims.map(d=>[d,r[d]]));const o={key:t.dims.map(d=>r[d]).join('\u0001'),dims,...values(r)};
-  if(name==='sourceMedium'){const ai=aiOf(`${r.sessionSource} ${r.sessionMedium}`);if(ai)o.ai=ai;}return o;}).slice(0,keep);}
+  if(name==='sourceMedium'){const ai=aiOf(r.sessionSource,r.sessionMedium);if(ai)o.ai=ai;}return o;}).slice(0,keep);}
 // A channel's sources as Source / medium rows naming the channel, so a row's own detail reads it within that channel.
 function channelSourceRows(report,channel){return tableRows('sourceMedium',{...report,rows:(report?.rows||[]).slice(0,CHANNEL_SOURCES)},CHANNEL_SOURCES).map(o=>({...o,key:`${o.key}\u0001${channel}`,dims:{...o.dims,sessionDefaultChannelGroup:channel}}));}
 
@@ -223,6 +225,10 @@ class WebsiteReport{
  // The other report tables of the same window, with the same lifetime; their own family, so neither part's copy retires
  // the other's.
  periodTables(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[]}={}){return this.periodPart('period-tables',id,property,w,options,()=>this.readTables(id,property,w));}
+ // AI Search › AI traffic over the same window, with the same lifetime and its own family (ai-traffic.ts).
+ aiTraffic(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[]}={}){return this.periodPart('ai-traffic',id,property,w,options,()=>this.readAiTraffic(id,property,w));}
+ async readAiTraffic(id,property,w){const reports=await this.batch(id,property,aiTrafficRequests(w));if(!reports[1])fail(systemMessageText('dataViews.ga4ReadFailed'),502);
+  return aiTrafficOf(w,reports.map(r=>r?rowsOf(r):null));}
  periodPart(part:string,id:string|number,property:string,w:unknown,{cutoff,settledThrough,view}:{cutoff?:string;settledThrough?:string;view?:unknown[]},read:()=>Promise<unknown>){const now=businessNow(this.p,id,'google'),guessed=this.zones.get(property)?.confirmed===false;
   return this.history.load(String(id),[part,...this.scope(id,property),w],async()=>({...await read(),window:w,...(cutoff?{cutoff}:{}),...(settledThrough?{settledThrough}:{})}),value=>{const left=untilMidnight(this.endZone(property),now),since=24*HOUR-left;return value.complete===false||value.missing.length?Math.min(GA4_PARTIAL_CACHE_MS,left):this.nightRead(property,now)?MORNING_READ_HOUR*HOUR-since:left;},
    (value,cacheExpiresAt,saved)=>({...value,cacheExpiresAt:Math.min(cacheExpiresAt,Date.now()+(guessed?GA4_PARTIAL_CACHE_MS:untilMidnight(this.endZone(property),now))),...saved}),view?{family:[part,...this.scope(id,property),...view]}:{});}
@@ -312,7 +318,7 @@ class WebsiteReport{
   const lastWeekDate=new Date(Date.parse(date+'T00:00:00Z')-7*86400000).toISOString().slice(0,10);
   const value={timeZone:zone,timeZoneConfirmed:confirmed,date,lastWeekDate,time:`${clock.hour}:${clock.minute}`,through,reached,hours,totals,
    fullDay:{yesterday:sum('yesterday',24),lastWeek:sum('lastWeek',24)},
-   sources:sources.map(r=>({source:r.sessionSource||'(direct)',medium:r.sessionMedium||'',sessions:r.sessions,users:r.activeUsers,ai:aiOf(`${r.sessionSource} ${r.sessionMedium}`)})),fetchedAt:now.toISOString()};
+   sources:sources.map(r=>({source:r.sessionSource||'(direct)',medium:r.sessionMedium||'',sessions:r.sessions,users:r.activeUsers,ai:aiOf(r.sessionSource,r.sessionMedium)})),fetchedAt:now.toISOString()};
   return value;}
 
  // 实时: GA4's last 30 minutes. The Realtime API has no source dimension, so where these visitors came from is not here.

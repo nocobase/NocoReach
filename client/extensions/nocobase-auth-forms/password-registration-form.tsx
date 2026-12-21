@@ -111,7 +111,12 @@ export function PasswordRegistrationForm({
   return (
     <form className={className} onSubmit={handleSubmit}>
       <FieldGroup>
-        <AuthField error={fieldErrors?.name} id={ids.name} label={labels.name}>
+        <AuthField
+          error={fieldErrors?.name}
+          id={ids.name}
+          label={labels.name}
+          required
+        >
           <Input
             autoComplete='name'
             autoFocus
@@ -126,6 +131,7 @@ export function PasswordRegistrationForm({
           error={fieldErrors?.username}
           id={ids.username}
           label={labels.username}
+          required
         >
           <Input
             autoComplete='username'
@@ -140,6 +146,7 @@ export function PasswordRegistrationForm({
           error={fieldErrors?.email}
           id={ids.email}
           label={labels.email}
+          required
         >
           <Input
             autoComplete='email'
@@ -155,6 +162,7 @@ export function PasswordRegistrationForm({
           error={fieldErrors?.password}
           id={ids.password}
           label={labels.password}
+          required
         >
           <Input
             autoComplete='new-password'
@@ -170,6 +178,7 @@ export function PasswordRegistrationForm({
           error={confirmationError}
           id={ids.confirmation}
           label={labels.confirmPassword}
+          required
         >
           <Input
             autoComplete='new-password'

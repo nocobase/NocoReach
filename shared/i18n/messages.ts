@@ -17,6 +17,7 @@ const currentSystemText = new Map<string, MessageKey>(
   [
     ...youtubeSystemErrors,
     // These server-owned strings changed while their historical aliases stayed fixed.
+    'messages.onlineAiNotConnectedYet',
     'playbooks.communityReplyInstruction',
     'publicSources.issuesIncludeNonPrItems',
     // Playbook step names and kinds in formal wording (2026-10-22); the old wording stays as their aliases.

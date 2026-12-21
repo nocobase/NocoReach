@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Ported from the classic NocoReach plugin (plugins/connections/server) with its logic unchanged; see docs/PORT-PLAN.md.
 import { searchConsoleRows } from './gsc-response.js';
+import { aiProviderOf } from './ai-providers.js';
 import * as import_google_client from './google-client.js';
 const GSC_REPORTING_TIME_ZONE = "America/Los_Angeles";
 const WRITE_BATCH = 1e3;
@@ -15,22 +16,6 @@ const commonMetrics = [
   "averageSessionDuration",
   "userEngagementDuration",
   "screenPageViews"
-];
-const aiProviders = [
-  ["ChatGPT", /chatgpt|openai/i],
-  ["Perplexity", /perplexity/i],
-  ["Claude", /claude|anthropic/i],
-  ["Gemini", /gemini|bard\.google/i],
-  ["Microsoft Copilot", /copilot|bing\.com\/chat/i],
-  ["DeepSeek", /deepseek/i],
-  ["Kimi", /kimi|moonshot/i],
-  ["Qwen", /qwen|tongyi/i],
-  ["Doubao", /doubao/i],
-  ["Grok", /grok|x\.ai/i],
-  ["Mistral", /mistral/i],
-  ["Poe", /poe\.com/i],
-  ["You.com", /you\.com/i],
-  ["Phind", /phind/i]
 ];
 function dateOnly(value) {
   return new Date(value).toISOString().slice(0, 10);
@@ -113,8 +98,8 @@ function referrerDomain(value) {
 }
 function classifySource(source, medium, channel, referrer) {
   const text = [source, medium, channel, referrer].filter(Boolean).join(" ");
-  const ai = aiProviders.find(([, pattern]) => pattern.test(text));
-  if (ai) return { sourceCategory: "ai", aiProvider: ai[0] };
+  const ai = aiProviderOf(text) ?? (medium === "ai-assistant" && source ? source : null);
+  if (ai) return { sourceCategory: "ai", aiProvider: ai };
   const normalized = channel.toLowerCase();
   if (normalized.includes("organic search")) return { sourceCategory: "organic_search" };
   if (normalized.includes("paid search")) return { sourceCategory: "paid_search" };
@@ -537,4 +522,4 @@ class GoogleDailySync {
     }
   }
 }
-export { GSC_REPORTING_TIME_ZONE, GoogleDailySync, aiProviders, calendarDateInTimeZone, dailySyncWindows, resolveGa4SyncRange, resolveGscSyncRange };
+export { GSC_REPORTING_TIME_ZONE, GoogleDailySync, calendarDateInTimeZone, dailySyncWindows, resolveGa4SyncRange, resolveGscSyncRange };
