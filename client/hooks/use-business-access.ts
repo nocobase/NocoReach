@@ -5,6 +5,9 @@ import {
   type UseCanResult,
 } from '@nocobase/app-plugin-authorization/client';
 
+const APP = '$app';
+const MEMBER_PROJECTS = '$member';
+
 /** Checks one business action, or any action needed to open a shared management panel. */
 export function useBusinessAccess(
   actions: string | readonly string[],
@@ -30,12 +33,15 @@ export function useBusinessAccess(
       if (current) setResult({ request, can, error });
     };
     const list = typeof actions === 'string' ? [actions] : actions;
+    // A role scoped to its holder's projects is granted on `$member` (server/access/roles.ts), not on each project id;
+    // the server applies it to the projects the holder belongs to, which are the projects such a role opens.
+    const ids =
+      String(projectId) === APP ? [APP] : [String(projectId), MEMBER_PROJECTS];
     void Promise.all(
-      list.map((action) =>
-        client.can({
-          resource: { type: 'nocoreach', id: String(projectId) },
-          action,
-        }),
+      list.flatMap((action) =>
+        ids.map((id) =>
+          client.can({ resource: { type: 'nocoreach', id }, action }),
+        ),
       ),
     ).then(
       (checks) => finish(checks.some(Boolean)),
