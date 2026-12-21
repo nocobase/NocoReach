@@ -4,8 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigationGuard } from '@nocobase/app-client';
 import { useNocoReachLocale, $t } from '#i18n';
 import { toast } from '#lib/toast';
-import { RouteDialog } from '#components/route-dialog';
 import { confirmUnsavedLeave } from '#components/reach/confirm';
+import { RouteDialog } from '#components/route-dialog';
 import { Button } from '#components/ui/button';
 import { Input } from '#components/ui/input';
 import { Checkbox } from '#components/ui/checkbox';
@@ -106,22 +106,20 @@ function ProfileForm({ profile }: { profile?: Profile }) {
     password: '',
     clearAuth: false,
   }));
-  const [revision] = useState(profile?.revision);
+  // Cancel, Close, Escape and in-app back all leave through navigation, so one guard asks before
+  // dropping edits; typing a value back to what the dialog opened with counts as unchanged.
+  // While a save runs the guard refuses, so no Discard question outlives a save that closes the form.
   const [initial] = useState(() => JSON.stringify(form));
+  const savedRef = useRef(false),
+    savingRef = useRef(false);
   const dirty = JSON.stringify(form) !== initial;
-  const savedRef = useRef(false);
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState<unknown>(null),
-    [errors, setErrors] = useState<Record<string, string>>({});
-  const formRef = useRef<HTMLFormElement>(null);
-  const close = () => void navigate(`/proxy-profiles${location.search}`);
-  // Cancel, the dialog's close, Esc and browser back all leave through navigation, so one guard asks for all of them;
-  // reloading or closing the tab gets the browser's own question.
-  // Typing a field back to its original value counts as unchanged; a successful save leaves without asking.
-  useNavigationGuard(
-    async () =>
-      savedRef.current || (!busy && (!dirty || (await confirmUnsavedLeave()))),
-  );
+  useNavigationGuard(async () => {
+    if (savedRef.current) return true;
+    if (savingRef.current) return false;
+    return !dirty || (await confirmUnsavedLeave());
+  });
+  // Back to another document (the form opened by its address) or a reload leaves the application,
+  // which only the browser's own question can stop.
   useEffect(() => {
     if (!dirty) return;
     const beforeUnload = (event: BeforeUnloadEvent) => {
@@ -132,6 +130,12 @@ function ProfileForm({ profile }: { profile?: Profile }) {
     window.addEventListener('beforeunload', beforeUnload);
     return () => window.removeEventListener('beforeunload', beforeUnload);
   }, [dirty]);
+  const [revision] = useState(profile?.revision);
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState<unknown>(null),
+    [errors, setErrors] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  const close = () => void navigate(`/proxy-profiles${location.search}`);
   function validate(value: typeof form) {
     const issues: Record<string, string> = {};
     if (!value.name.trim()) issues.name = 'proxyProfiles.enterName';
@@ -176,6 +180,7 @@ function ProfileForm({ profile }: { profile?: Profile }) {
       return;
     }
     setBusy(true);
+    savingRef.current = true;
     setError(null);
     try {
       await proxyRequest('save', {
@@ -191,13 +196,14 @@ function ProfileForm({ profile }: { profile?: Profile }) {
             }),
         ...(profileId ? { id: profileId, revision } : {}),
       });
+      savedRef.current = true;
       await client.invalidateQueries({ queryKey: proxyKey });
       toast.success(() => $t('proxyProfiles.proxyProfileSaved'));
-      savedRef.current = true;
       close();
     } catch (e) {
       setError(e);
     } finally {
+      savingRef.current = false;
       setBusy(false);
     }
   }

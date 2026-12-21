@@ -21,9 +21,9 @@ function: Network
     "expected": "Leaving the proxy form with unsaved changes asks first; Cancel keeps the typed address in the form, and Discard closes it with the saved proxy unchanged."
   },
   {
-    "key": "network.profile-discard",
-    "title": "Leave a proxy profile with unsaved edits",
-    "expected": "Cancel, the close button or browser back asks whether to discard the changes; Cancel keeps the form with what was typed, and Discard returns to Network with the profile unchanged."
+    "key": "network.profileDiscard",
+    "title": "Back out of a half-filled proxy profile",
+    "expected": "Cancel, Close or browser back with unsaved input first asks to discard it; Cancel in that question returns to the form with the input kept, and Discard closes it without saving a profile."
   },
   {
     "key": "network.test",

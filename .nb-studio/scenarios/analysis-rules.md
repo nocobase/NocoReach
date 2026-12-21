@@ -16,6 +16,16 @@ function: Analysis rules
     "expected": "The new set appears among available rule sets."
   },
   {
+    "key": "analysisRules.createReload",
+    "title": "Reload the page while creating a rule set",
+    "expected": "The New scheme dialog is open again over the same rules page."
+  },
+  {
+    "key": "analysisRules.createDiscard",
+    "title": "Back out of a new rule set after typing a name",
+    "expected": "Before closing, the page asks to discard the name; Cancel returns to the dialog with the name as typed."
+  },
+  {
     "key": "analysisRules.rename",
     "title": "Rename a rule set",
     "expected": "The set selector displays the updated name."
