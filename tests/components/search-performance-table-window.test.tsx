@@ -8,15 +8,19 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import SearchPerformancePage from '#pages/search-performance/index';
 import { WorkspaceCacheProvider } from '#pages/workspace-cache';
 
-const { action, project, csv } = vi.hoisted(() => ({
-  action: vi.fn(),
-  csv: vi.fn((..._args: unknown[]) => true),
-  project: {
-    id: 1,
-    domains: ['example.com'],
-    searchConsoleProperty: 'sc-domain:example.com',
-  },
-}));
+const { action, project, csv, currentProject, readDetails } = vi.hoisted(
+  () => ({
+    action: vi.fn(),
+    currentProject: vi.fn(),
+    readDetails: vi.fn(),
+    csv: vi.fn((..._args: unknown[]) => true),
+    project: {
+      id: 1,
+      domains: ['example.com'],
+      searchConsoleProperty: 'sc-domain:example.com',
+    },
+  }),
+);
 vi.mock('#components/seo/csv', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   downloadCsv: csv,
@@ -33,7 +37,9 @@ vi.mock('@nocobase/app-plugin-authorization/client', () => ({
   useAuthorizationRevision: () => 0,
 }));
 vi.mock('#pages/reach-data', () => ({
-  useProject: () => ({ project }),
+  useProject: () => ({
+    project: currentProject() as typeof project | undefined,
+  }),
   taskRecords: async () => [],
 }));
 
@@ -122,13 +128,18 @@ beforeEach(() => {
   sessionStorage.clear();
   csv.mockClear();
   action.mockReset();
+  currentProject.mockReturnValue(project);
+  readDetails.mockResolvedValue(tables);
   action.mockImplementation(
     async (
       _resource: string,
       name: string,
       options: { body: Record<string, unknown> },
     ) => {
-      if (name === 'search') return options.body.details ? tables : summary;
+      if (name === 'search')
+        return options.body.details
+          ? (readDetails() as Promise<typeof tables>)
+          : summary;
       if (name === 'searchBreakdown')
         return { connected: true, countries: [], devices: [], appearances: [] };
       if (name === 'searchRow')
@@ -180,4 +191,57 @@ it("opens a row on the table's period, comparing by what that period holds", asy
 it('lists the movers of a period that can compare, though the summary cannot yet', async () => {
   renderPage('/search?tab=rising');
   expect(await screen.findByText('a rising query')).toBeTruthy();
+});
+
+it('starts details with the summary and shows figures while the table is pending', async () => {
+  const pending = Promise.withResolvers<typeof tables>();
+  readDetails.mockReturnValue(pending.promise);
+  renderPage('/search?tab=queries&days=7&q=docs&country=usa');
+  expect(await screen.findByText('700')).toBeTruthy();
+  expect(screen.getByRole('status', { name: '正在加载' })).toBeTruthy();
+  expect(action).toHaveBeenCalledWith(
+    'nrDataViews',
+    'search',
+    expect.objectContaining({
+      body: expect.objectContaining({
+        projectId: 1,
+        range: '7',
+        queryFilter: { operator: 'contains', expression: 'docs' },
+        country: 'usa',
+        details: true,
+      }),
+    }),
+  );
+  pending.resolve(tables);
+  expect(await screen.findByText('a query')).toBeTruthy();
+  expect(screen.queryByRole('status', { name: '正在加载' })).toBeNull();
+});
+
+it('keeps the summary visible when the detail request fails', async () => {
+  readDetails.mockRejectedValue(new Error('failed'));
+  renderPage('/search');
+  expect(
+    (await screen.findAllByText('明细加载失败，汇总数据仍可查看。')).length,
+  ).toBeGreaterThan(0);
+  expect(screen.getByText('700')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '导出 CSV' })).toBeNull();
+});
+
+it('shows the empty table when details have no pages', async () => {
+  renderPage('/search?tab=pages');
+  expect(
+    await screen.findByText('所选时间里还没有 Search Console 数据'),
+  ).toBeTruthy();
+  expect(screen.getByText('700')).toBeTruthy();
+});
+
+it('skips both reports for an incomplete custom range', () => {
+  renderPage('/search?days=custom&from=2026-10-01');
+  expect(action.mock.calls.map(([, name]) => name)).not.toContain('search');
+});
+
+it('skips both reports without a project', () => {
+  currentProject.mockReturnValue(undefined);
+  renderPage('/search');
+  expect(action.mock.calls.map(([, name]) => name)).not.toContain('search');
 });
