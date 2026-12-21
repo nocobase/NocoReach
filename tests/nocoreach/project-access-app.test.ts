@@ -142,6 +142,52 @@ test('a project-member role reaches only the projects its holder belongs to', as
   const own = await period(first);
   expect(own.status, await own.clone().text()).toBe(409);
   expect((await period(second)).status).toBe(403);
+  // The list is for the browser: nrMembers.me skips the project scope check, so a personal key limited to the first
+  // project learns nothing about the second one its holder also belongs to.
+  expect(
+    (
+      await f.request(`/members/${user.id}/roles`, {
+        roles: ['nr.member'],
+        expectedRoles: ['nr.member'],
+        projectIds: [first, second],
+        expectedProjects: [first],
+      })
+    ).status,
+  ).toBe(200);
+  const issued = await client.fetch('/nocoreachKeys', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'http://localhost' },
+    body: JSON.stringify({
+      name: 'First project reader',
+      type: 'personal',
+      scope: {
+        groups: { 'nocoreach.business': { level: 'read', objects: [first] } },
+      },
+    }),
+  });
+  expect(issued.status, await issued.clone().text()).toBe(200);
+  const { secret } = (await issued.json()).data as { secret: string };
+  const keyed = await testApp.fetch(
+    new Request(
+      `http://localhost${testApp.publicBasePath}/api/nocoreach/nrMembers/me`,
+      {
+        method: 'POST',
+        headers: { 'x-api-key': secret, 'content-type': 'application/json' },
+        body: '{}',
+      },
+    ),
+  );
+  expect(keyed.status).toBe(200);
+  const seen = JSON.stringify((await keyed.json()).data);
+  expect(seen).not.toContain(`"${second}"`);
+  const both = await client.fetch('/nocoreach/nrMembers/me', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'http://localhost' },
+    body: '{}',
+  });
+  expect(
+    ((await both.json()).data as { projects: string[] }).projects.sort(),
+  ).toEqual([first, second].sort());
   const stale = await f.request(`/members/${user.id}/roles`, {
     roles: ['nr.member'],
     expectedRoles: ['nr.member'],

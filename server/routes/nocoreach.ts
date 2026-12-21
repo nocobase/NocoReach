@@ -111,6 +111,8 @@ export const nocoReachRoutes: AppApiRouteContribution<Application> =
         logger: runtime.logger,
         locale: getRequestLocale(context),
       });
+      // Actions that skip the project scope check (nrMembers.me) must not hand a scoped key data beyond its projects.
+      if (session && isApiKeySession(session, context.req.raw.headers)) ctx.state.apiKey = true;
       try {
         const invoke = async () => {
         // Project metadata must not be read before the business membership/role check.

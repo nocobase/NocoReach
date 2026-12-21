@@ -89,10 +89,12 @@ class Members {
         name: nameOf(user),
         role: await roleOf(db, user.id, ctx.state?.currentRoles || []),
         // The projects a role scoped to its holder's projects (`$member`) reaches, as the server's check reads them;
-        // the client offers such a role's actions only there.
-        projects: db?.access
-          ? [...(await db.access.projectsOf(String(user.id)))]
-          : [],
+        // the client offers such a role's actions only there. Only a browser session gets it: this action skips the
+        // project scope check, so a key limited to some projects must not learn the others.
+        projects:
+          db?.access && !ctx.state?.apiKey
+            ? [...(await db.access.projectsOf(String(user.id)))]
+            : [],
       };
       await next();
     };
