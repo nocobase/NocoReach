@@ -669,6 +669,7 @@ function Insights({
         />
       )}
       <AnalysisAlert
+        projectId={projectId}
         status={analysis}
         busy={busy || generating}
         onRun={() => void generate()}

@@ -16,6 +16,10 @@ const access = vi.hoisted(() => ({
   manage: true,
   pending: false,
   error: null as Error | null,
+  run: true,
+  runPending: false,
+  runError: null as Error | null,
+  runCalls: [] as [string, unknown][],
 }));
 vi.mock('@nocobase/app-plugin-authorization/client', () => ({
   useCan: ({ action }: { action: 'read' | 'manage' }) => ({
@@ -23,6 +27,16 @@ vi.mock('@nocobase/app-plugin-authorization/client', () => ({
     isPending: access.pending,
     error: access.error,
   }),
+}));
+vi.mock('../../client/hooks/use-business-access', () => ({
+  useBusinessAccess: (action: string, projectId: unknown) => {
+    access.runCalls.push([action, projectId]);
+    return {
+      can: access.run,
+      isPending: access.runPending,
+      error: access.runError ?? undefined,
+    };
+  },
 }));
 let disconnect: (() => void) | undefined;
 afterEach(() => {
@@ -35,11 +49,22 @@ afterEach(() => {
     manage: true,
     pending: false,
     error: null,
+    run: true,
+    runPending: false,
+    runError: null,
+    runCalls: [],
   });
 });
 function View({ status }: { status: AnalysisStatus }) {
   useNocoReachLocale();
-  return <AnalysisAlert status={status} busy={false} onRun={() => {}} />;
+  return (
+    <AnalysisAlert
+      projectId={7}
+      status={status}
+      busy={false}
+      onRun={() => {}}
+    />
+  );
 }
 async function setup(
   kind: AnalysisStatus['runs'][number]['failureKind'],
@@ -132,6 +157,21 @@ test.each([
     await setup(kind);
     expect(screen.getByRole('alert')).toHaveTextContent(text);
     expect(screen.getByRole('button')).toHaveTextContent('Run analysis again');
+  },
+);
+test.each(['denied', 'pending', 'error'])(
+  'a failure keeps its explanation but offers no retry when running analysis is %s',
+  async (condition) => {
+    if (condition === 'denied') access.run = false;
+    if (condition === 'pending') access.runPending = true;
+    if (condition === 'error')
+      access.runError = new Error('permission unavailable');
+    await setup('provider_unavailable');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'provider rejected the request',
+    );
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(access.runCalls).toContainEqual(['nrAnalysis.run', 7]);
   },
 );
 test('success and running states hide stale failures', async () => {
