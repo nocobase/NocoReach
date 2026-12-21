@@ -20,6 +20,12 @@ function normalize(kind,input){let u;try{u=new URL(String(input));}catch{fail(sy
 // NOREACH_PUBLIC_DNS on NocoBase 3 comes from configuration (server/config/nocoreach.ts), set by the NocoReach provider.
 let publicDns='';
 function setPublicDns(value){publicDns=String(value||'').trim();}
+export function publicResolver() {
+  if (!publicDns) return undefined;
+  const resolver = new dns.Resolver({ timeout: 3000, tries: 2 });
+  resolver.setServers(publicDns.split(','));
+  return resolver;
+}
 interface PublicTransport {
   network: OutboundNetwork;
   connection: Connection;
@@ -85,7 +91,7 @@ async function downloadViaProxy(
 }
 // Optional caller deadline spans DNS, all redirect hops and body reads. Legacy
 // collectors without a signal retain their existing per-request timeout.
-function abortable<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+export function abortable<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return work;
   return new Promise((resolve, reject) => {
     const abort = () => reject(signal.reason instanceof Error ? signal.reason : new Error('请求已取消'));
@@ -119,9 +125,8 @@ async function download(
   }
   let addresses;
   try {
-    if (publicDns) {
-      const resolver = new dns.Resolver({ timeout: 3000, tries: 2 });
-      resolver.setServers(publicDns.split(','));
+    const resolver = publicResolver();
+    if (resolver) {
       addresses = (await abortable(resolver.resolve4(u.hostname), transport?.signal)).map((address) => ({
         address,
       }));

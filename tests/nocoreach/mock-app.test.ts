@@ -207,6 +207,26 @@ async function setup(testApp: any, target?: { name: string; domain: string }) {
   };
 }
 
+test('article target settings reject a local endpoint without changing the revision', async ({
+  testApp,
+}) => {
+  const { call } = await setup(testApp);
+  const before = await data(call('nrArticles', 'targets'));
+  const response = await call('nrArticles', 'saveTarget', {
+    revision: before.revision,
+    target: {
+      kind: 'http',
+      id: 'blog',
+      name: 'Blog',
+      locales: ['en'],
+      baseUrl: 'https://localhost',
+    },
+    secret: 'fixture',
+  });
+  expect(response.status).toBe(400);
+  expect(await data(call('nrArticles', 'targets'))).toEqual(before);
+});
+
 test('canonical repository status names remain failing HTTP responses through classic actions', async ({
   testApp,
 }) => {

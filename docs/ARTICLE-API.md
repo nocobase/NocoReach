@@ -1,6 +1,6 @@
 # NocoReach article API
 
-A small HTTP protocol a website or CMS implements so NocoReach can publish articles to it safely (target kind `http`, see [ARTICLE-PUBLISHING.md](ARTICLE-PUBLISHING.md)). The base URL is configured per target, for example `https://cms.example.com/nocoreach`; it must use HTTPS.
+A small HTTP protocol a website or CMS implements so NocoReach can publish articles to it safely (target kind `http`, see [ARTICLE-PUBLISHING.md](ARTICLE-PUBLISHING.md)). The base URL is configured per target, for example `https://cms.example.com/nocoreach`; it must use a public DNS name over HTTPS on port 443. Every resolved address must be public. Redirects must stay on the same origin.
 
 ## Authentication
 
