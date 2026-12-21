@@ -43,7 +43,8 @@ for (const source of ['github', 'downloads']) {
     await signIn(page);
     await setEnglishPreference(page, base);
     // Keep the real request and status. A disconnected demo source has no report window.
-    await page.route(`**/nrDataViews/${source}`, async (route) => {
+    const report = `**/nrDataViews/${source}`;
+    await page.route(report, async (route) => {
       const { range, from, to } = route.request().postDataJSON();
       if (range !== 'custom') return route.continue();
       const response = await route.fetch();
@@ -125,6 +126,7 @@ for (const source of ['github', 'downloads']) {
     await expect(page.locator('.nr-range-summary')).toContainText(
       /Sep 17(, 2026)? to Sep 21(, 2026)? ·/,
     );
+    await page.unroute(report);
     await page.reload();
     await expect(
       page.getByRole('button', { name: 'Sep 17, 2026 – Sep 21, 2026' }),
