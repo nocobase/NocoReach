@@ -340,6 +340,17 @@ export const special = (v: string) =>
   SPECIAL[v] ? $t(SPECIAL[v]) : v || $t('dataWebsite.notSet');
 export const channelName = (v: string) =>
   CHANNELS[v] ? $t(CHANNELS[v]) : special(v);
+// The AIs that go by another name in Chinese (server/nocoreach/ai-providers.ts names each AI in English); the others
+// are called the same everywhere.
+const AI_NAMES: Record<string, string> = {
+  Doubao: 'aiTraffic.nameDoubao',
+  Qwen: 'aiTraffic.nameQwen',
+  Yuanbao: 'aiTraffic.nameYuanbao',
+  ERNIE: 'aiTraffic.nameErnie',
+  Metaso: 'aiTraffic.nameMetaso',
+  'Zhipu Qingyan': 'aiTraffic.nameZhipuQingyan',
+};
+export const aiName = (v: string) => (AI_NAMES[v] ? $t(AI_NAMES[v]) : v);
 export const deviceName = (v: string) =>
   DEVICES[v] ? $t(DEVICES[v]) : special(v);
 export const visitorName = (v: string) =>

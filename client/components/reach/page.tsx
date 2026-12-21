@@ -19,10 +19,12 @@ export function HeaderActions({children}:{children:ReactNode}):ReactNode{
  const slot=useContext(ActionSlot);
  return slot?.el?createPortal(children,slot.el):children;
 }
-// `info` sits beside the title: the page's data notes in an ⓘ (NotesTip).
-export function PageHeader({title,description,actions,info}:{title:ReactNode;description?:ReactNode;actions?:ReactNode;info?:ReactNode}):ReactElement{
- return <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-  <div className="min-w-0"><div className="flex items-center gap-2"><h1 className="font-heading text-2xl font-semibold tracking-tight">{title}</h1>{info}</div>{description?<p className="mt-1.5 max-w-3xl text-sm text-muted-foreground">{description}</p>:null}</div>
+// `info` sits beside the title: the page's data notes in an ⓘ (NotesTip). `compact` is for a list page whose first
+// record must show early on a phone: there the actions stay on the title row and the description is left to wider
+// screens (the page repeats it in its ⓘ).
+export function PageHeader({title,description,actions,info,compact}:{title:ReactNode;description?:ReactNode;actions?:ReactNode;info?:ReactNode;compact?:boolean}):ReactElement{
+ return <header className={compact?'flex items-center justify-between gap-3':'flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'}>
+  <div className="min-w-0"><div className="flex items-center gap-2"><h1 className="font-heading text-2xl font-semibold tracking-tight">{title}</h1>{info}</div>{description?<p className={cn('mt-1.5 max-w-3xl text-sm text-muted-foreground',compact&&'max-sm:hidden')}>{description}</p>:null}</div>
   <HeaderActionRow actions={actions}/>
  </header>;
 }

@@ -358,6 +358,12 @@ label:has(> .sr-only:focus-visible),
   background: var(--status-warning-background);
   color: var(--status-warning);
 }
+/* A destructive button outside a confirmation (the confirmation's own action has the rule above) shows the same
+   plain red on its red tint, about 4:1 at rest and lower hovered; the red pulled a fifth toward the foreground keeps
+   its label at 4.5:1 or more in both color modes. */
+[data-slot='button'].text-destructive {
+  color: color-mix(in oklch, var(--destructive) 80%, var(--foreground));
+}
 /* A destructive alert's tinted background takes contrast from the red, so
    its text and description use the red pulled a fifth toward the foreground,
    at full opacity: darker in light mode and lighter in dark mode, which keeps
@@ -375,12 +381,6 @@ label:has(> .sr-only:focus-visible),
 }
 [data-slot='alert'].text-destructive > [data-slot='alert-description'] {
   color: var(--alert-destructive-text);
-}
-/* A destructive button, such as a confirmation's Discard, sets the same red
-   on its own red tint (3.97:1); the same mix keeps it above 4.5:1, hover
-   included. */
-:is([data-slot='button'], [data-slot='alert-dialog-action']).text-destructive {
-  color: color-mix(in oklch, var(--destructive) 80%, var(--foreground));
 }
 [data-slot='alert-dialog-header']:has([data-slot='alert-dialog-media']) {
   grid-template-columns: max-content minmax(0, 1fr);

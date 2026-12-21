@@ -28,7 +28,8 @@ export const PAGE_SOURCES: Readonly<Record<string, readonly string[]>> = {
   'data-trends': ['trends'],
   'domain-overview': ['competitors', 'dataforseo'],
   backlinks: ['dataforseo'],
-  'ai-search': ['dataforseo'],
+  // AI Search › AI traffic reads GA4; its other tabs read DataForSEO.
+  'ai-search': ['ga4', 'dataforseo'],
   'data-community': ['discourse'],
   'data-hackernews': ['hackernews'],
   'data-reddit': ['reddit'],

@@ -6,6 +6,15 @@ import { useId, useState, type ReactNode } from 'react';
 import { useDayPickerLocale } from './day-picker-locale';
 import { Button } from '#components/ui/button';
 import { Segmented } from '#components/reach/segmented';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '#components/ui/select';
+import { cn } from '#lib/utils';
 import { Calendar } from '#components/ui/calendar';
 import {
   Popover,
@@ -29,6 +38,9 @@ type Props = {
   onChange: (r: Range) => void;
   summary?: ReactNode;
   options?: string[];
+  /** A dropdown instead of the segmented buttons, without the block's margins, to share a row on a phone. */
+  compact?: boolean;
+  className?: string;
 };
 type Draft = { from?: string; to?: string };
 
@@ -46,7 +58,14 @@ const committedDraft = (value: Range, today: string): Draft =>
         to: today,
       };
 
-export function RangePicker({ value, onChange, summary, options }: Props) {
+export function RangePicker({
+  value,
+  onChange,
+  summary,
+  options,
+  compact,
+  className,
+}: Props) {
   const location = useLocation();
   const localeCode = useNocoReachLocale();
   const locale = useDayPickerLocale();
@@ -113,25 +132,55 @@ export function RangePicker({ value, onChange, summary, options }: Props) {
     day
       ? day.toLocaleDateString(localeCode, { dateStyle: 'medium' })
       : $t(missing);
+  const ranges = getRanges().filter(([k]) =>
+    (options || defaultRanges).includes(k),
+  );
+  const current = custom ? 'custom' : value.range;
+  const pick = (k: string) => {
+    if (k === 'custom') {
+      setCustom(true);
+      changeOpen(true);
+    } else {
+      setCustom(false);
+      changeOpen(false);
+      onChange({ range: k });
+    }
+  };
   return (
-    <div className='nr-range'>
-      <Segmented
-        label={$t('rangePicker.dateRange')}
-        options={getRanges()
-          .filter(([k]) => (options || defaultRanges).includes(k))
-          .map(([k, label]) => ({ id: k, label }))}
-        value={custom ? 'custom' : value.range}
-        onChange={(k) => {
-          if (k === 'custom') {
-            setCustom(true);
-            changeOpen(true);
-          } else {
-            setCustom(false);
-            changeOpen(false);
-            onChange({ range: k });
-          }
-        }}
-      />
+    <div
+      className={cn(
+        compact ? 'flex min-w-0 flex-wrap items-center gap-2' : 'nr-range',
+        className,
+      )}
+    >
+      {compact ? (
+        <Select value={current} onValueChange={(k) => pick(String(k))}>
+          <SelectTrigger
+            className='w-full min-w-0'
+            aria-label={$t('rangePicker.dateRange')}
+          >
+            <SelectValue>
+              {(k: string) => ranges.find(([id]) => id === k)?.[1] ?? k}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {ranges.map(([k, label]) => (
+                <SelectItem key={k} value={k}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      ) : (
+        <Segmented
+          label={$t('rangePicker.dateRange')}
+          options={ranges.map(([k, label]) => ({ id: k, label }))}
+          value={current}
+          onChange={pick}
+        />
+      )}
       {custom && (
         <Popover open={open} onOpenChange={changeOpen}>
           <PopoverTrigger

@@ -988,7 +988,7 @@ const SOURCES: Record<string, Source> = {
   },
   ai_search: {
     page: 'Search & market › AI search',
-    path: '/ai-search',
+    path: '/ai-search?tab=questions',
     access: ['nrAiSearch', 'list'],
     async read(s, q) {
       // Saved lookups only; asking again is a paid action on the page.

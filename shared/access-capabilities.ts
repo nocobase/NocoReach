@@ -124,6 +124,7 @@ const SITE_ACTIONS: Record<Site, { use: string[]; configure: string[] }> = {
         'website',
         'websiteTables',
         'websiteRow',
+        'aiTraffic',
         'websiteToday',
         'websiteRealtime',
         'page',
