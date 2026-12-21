@@ -115,6 +115,15 @@ test('a project-member role reaches only the projects its holder belongs to', as
       String(project.id),
     ),
   ).toEqual([first]);
+  // The browser offers a project-member role's actions only in the projects nrMembers.me names.
+  const me = await client.fetch('/nocoreach/nrMembers/me', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'http://localhost' },
+    body: '{}',
+  });
+  expect(((await me.json()).data as { projects: string[] }).projects).toEqual([
+    first,
+  ]);
   // Trends' 30- and 90-day range belongs to the Trends use capability: a member asks it in their project only.
   const period = (project: string) =>
     client.fetch('/nocoreach/nrTrends/period', {

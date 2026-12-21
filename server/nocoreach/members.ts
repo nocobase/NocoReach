@@ -83,14 +83,16 @@ class Members {
       if (!ctx.auth?.user?.id)
         ctx.throw(401, systemMessageText('classicImport.signFirst'));
       const user = ctx.auth.user;
+      const db = ctx.db || ctx.app?.db;
       ctx.body = {
         id: String(user.id),
         name: nameOf(user),
-        role: await roleOf(
-          ctx.db || ctx.app?.db,
-          user.id,
-          ctx.state?.currentRoles || [],
-        ),
+        role: await roleOf(db, user.id, ctx.state?.currentRoles || []),
+        // The projects a role scoped to its holder's projects (`$member`) reaches, as the server's check reads them;
+        // the client offers such a role's actions only there.
+        projects: db?.access
+          ? [...(await db.access.projectsOf(String(user.id)))]
+          : [],
       };
       await next();
     };

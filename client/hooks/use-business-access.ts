@@ -4,6 +4,7 @@ import {
   useAuthorizationRevision,
   type UseCanResult,
 } from '@nocobase/app-plugin-authorization/client';
+import { useMemberProjects } from '#pages/me';
 
 const APP = '$app';
 const MEMBER_PROJECTS = '$member';
@@ -15,9 +16,10 @@ export function useBusinessAccess(
 ): UseCanResult {
   const client = useAuthorizationClient();
   const revision = useAuthorizationRevision();
+  const member = useMemberProjects().includes(String(projectId));
   const request = useMemo(
-    () => ({ client, revision, actions, projectId }),
-    [client, revision, actions, projectId],
+    () => ({ client, revision, actions, projectId, member }),
+    [client, revision, actions, projectId, member],
   );
   const [result, setResult] = useState<{
     request: typeof request;
@@ -27,16 +29,21 @@ export function useBusinessAccess(
   const active = projectId !== null && actions.length > 0;
   useEffect(() => {
     if (!active) return;
-    const { actions, client, projectId } = request;
+    const { actions, client, projectId, member } = request;
     let current = true;
     const finish = (can: boolean, error?: unknown) => {
       if (current) setResult({ request, can, error });
     };
     const list = typeof actions === 'string' ? [actions] : actions;
     // A role scoped to its holder's projects is granted on `$member` (server/access/roles.ts), not on each project id;
-    // the server applies it to the projects the holder belongs to, which are the projects such a role opens.
+    // like the server (server/access/service.ts), it counts only in a project the person belongs to. Another role may
+    // open other projects, where this one grants nothing.
     const ids =
-      String(projectId) === APP ? [APP] : [String(projectId), MEMBER_PROJECTS];
+      String(projectId) === APP
+        ? [APP]
+        : member
+          ? [String(projectId), MEMBER_PROJECTS]
+          : [String(projectId)];
     void Promise.all(
       list.flatMap((action) =>
         ids.map((id) =>

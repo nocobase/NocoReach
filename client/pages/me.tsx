@@ -20,7 +20,13 @@ import { usePendingInvitationCount } from './access/api';
 
 // NocoReach membership remains an application policy; the official provider owns session invalidation.
 export type Role = 'admin' | 'member';
-export type Me = { id: string; name: string; role: Role | null };
+// `projects`: the projects the person belongs to, where a role scoped to its holder's projects (`$member`) applies.
+export type Me = {
+  id: string;
+  name: string;
+  role: Role | null;
+  projects: string[];
+};
 type MeState = { me?: Me; error?: string; reload: () => void };
 const Context = createContext<MeState | null>(null);
 
@@ -74,6 +80,9 @@ function MemberProvider({
               id: userId,
               name: String(value.name ?? ''),
               role: value.role ?? null,
+              projects: Array.isArray(value.projects)
+                ? value.projects.map(String)
+                : [],
             },
           });
       })
@@ -105,6 +114,11 @@ function MemberProvider({
 
 // A task's owner is its assigned human, or its creator before anything happened on it.
 export { taskOwner } from '../../shared/task-pending.js';
+/** The projects the signed-in person belongs to; empty outside the member provider or before it has loaded. */
+export function useMemberProjects(): readonly string[] {
+  return useContext(Context)?.me?.projects ?? NO_PROJECTS;
+}
+const NO_PROJECTS: readonly string[] = [];
 export function useMe() {
   const value = useContext(Context);
   if (!value) throw new Error('NocoReach member provider is not mounted.');
