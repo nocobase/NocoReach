@@ -110,6 +110,7 @@ export const nocoReachRoutes: AppApiRouteContribution<Application> =
         cache: runtime.cache,
         logger: runtime.logger,
         locale: getRequestLocale(context),
+        interactive: !!session && !context.req.header('x-api-key') && !isApiKeySession(session, context.req.raw.headers),
       });
       try {
         const invoke = async () => {

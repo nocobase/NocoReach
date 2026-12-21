@@ -91,11 +91,17 @@ class Members {
           user.id,
           ctx.state?.currentRoles || [],
         ),
-        // The projects this person belongs to: the browser counts a role's `$member` grants only for these, as the
-        // server's authorization does (server/access/service.ts).
-        projects: [
-          ...((await this.p.db.access?.projectsOf(String(user.id))) ?? []),
-        ].sort(),
+        // The projects this person belongs to, for the browser only: it counts a role's `$member` grants only for these,
+        // as the server's authorization does (server/access/service.ts). An API key, which may be limited to some
+        // projects, never receives the list, so it learns no project outside its scope.
+        ...(ctx.state?.interactive
+          ? {
+              projects: [
+                ...((await this.p.db.access?.projectsOf(String(user.id))) ??
+                  []),
+              ].sort(),
+            }
+          : {}),
       };
       await next();
     };

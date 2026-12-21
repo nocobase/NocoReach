@@ -287,3 +287,53 @@ test('me names the projects a person belongs to, which decide their project-memb
   expect(await create(first)).toBe(true);
   expect(await create(second)).toBe(false);
 });
+
+test('an API key never receives the projects its holder belongs to', async ({
+  testApp,
+}) => {
+  const f = await fixture(testApp);
+  const [first, second] = f.projects;
+  const { user, client } = await f.person('key-holder');
+  const saved = await f.request(`/members/${user.id}/roles`, {
+    roles: ['nr.member'],
+    expectedRoles: ['nr.member'],
+    projectIds: [first, second],
+    expectedProjects: [],
+  });
+  expect(saved.status).toBe(200);
+  const me = async (headers: Record<string, string>, via = client.fetch) =>
+    (
+      await (
+        await via('/nocoreach/nrMembers/me', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...headers },
+          body: '{}',
+        })
+      ).json()
+    ).data;
+  // The browser sign-in still reads both projects.
+  const session = await me({ origin: 'http://localhost' });
+  expect(session.projects).toEqual([first, second].sort());
+  // A personal key limited to the first project keeps the earlier answer, without any project.
+  const issued = await client.fetch('/nocoreachKeys', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'http://localhost' },
+    body: JSON.stringify({
+      name: 'First project only',
+      type: 'personal',
+      scope: {
+        groups: { 'nocoreach.business': { level: 'read', objects: [first] } },
+      },
+    }),
+  });
+  expect(issued.status).toBe(200);
+  const { secret } = (await issued.json()).data;
+  const keyed = await me({ 'x-api-key': secret }, (path, init) =>
+    testApp.fetch(
+      new Request(`http://localhost${testApp.publicBasePath}/api${path}`, init),
+    ),
+  );
+  expect(keyed).toMatchObject({ id: String(user.id), role: 'member' });
+  expect(keyed).not.toHaveProperty('projects');
+  expect(JSON.stringify(keyed)).not.toContain(`"${second}"`);
+});
