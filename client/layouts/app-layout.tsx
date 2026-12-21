@@ -1,6 +1,6 @@
 import { OnlineChatProvider } from '../online-agent/context.js';
 import { ChatProvider } from '@nocobase/app-plugin-agents/client/chat';
-import { ChatPanel } from '#extensions/nocobase-agent-chat/chat-panel';
+import { LazyChatPanel } from '#extensions/nocobase-agent-chat/lazy-chat-panel';
 import { ChatHeaderButton } from '#extensions/nocobase-agent-chat/launchers';
 import { HeaderDemoModeMenu } from './components/demo-mode-menu.js';
 import { useSyncServerLocale } from '@nocobase/app-plugin-i18n/client';
@@ -120,7 +120,7 @@ export function AppLayout({ routes }: AppLayoutProps): ReactElement {
                         <Outlet />
                       </div>
                     </main>
-                    <ChatPanel />
+                    <LazyChatPanel />
                   </div>
                 </div>
               </AppSidebarProvider>
