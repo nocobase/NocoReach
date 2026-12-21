@@ -12,10 +12,10 @@ const numberFromEnv = (value: string | undefined): number | undefined => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 };
 
-// The business dictionaries are read as files of their own after the application's script (1.8 MB of its 3.3 MB):
+// The business dictionaries are read as files of their own beside the application's script (1.8 MB of its 3.3 MB):
 // every import of shared/i18n/en.json, zh.json or legacy-keys.json resolves to the module of the same name in
-// client/i18n/dictionaries/, which reads the file with a `?dictionary` import and fills the object its importers hold
-// before the application starts (client/i18n/dictionaries/fill.ts). The server and the tests import the files.
+// client/i18n/dictionaries/, which awaits a `?dictionary` import of the file at its top level, so the modules importing
+// it start once it is read (hence the build target with top-level await). The server and the tests import the files.
 function lazyDictionaries(): Plugin {
   const stubs = new Map(
     ['en', 'zh', 'legacy-keys'].map((name) => [
@@ -93,6 +93,10 @@ export default createAppViteConfig(async (environment) => {
     },
     resolve: {
       dedupe: ['react', 'react-dom', 'react-router'],
+    },
+    // Vite's default browsers less the ones without top-level await (lazyDictionaries).
+    build: {
+      target: ['es2022', 'chrome89', 'edge89', 'firefox89', 'safari15'],
     },
   };
 });

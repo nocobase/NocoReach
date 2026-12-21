@@ -7,7 +7,6 @@ import {
 import { resolveAppRuntime } from '@nocobase/app-client/runtime';
 import { createRoot } from 'react-dom/client';
 
-import { dictionariesReady } from './i18n/dictionaries/index.js';
 import { revealScrollbarsWhileScrolling } from './lib/scrollbar';
 import appRuntime from './runtime';
 import { AppStartupError } from './startup';
@@ -36,9 +35,6 @@ async function start(): Promise<void> {
       themePresets.map((preset) => preset.id),
     );
 
-    // The business dictionaries are read beside the application's script (client/i18n/dictionaries/fill.ts); the
-    // languages the runtime loads copy them, so they come first.
-    await dictionariesReady;
     const runtime = await resolveAppRuntime(appRuntime);
 
     app = createApp(runtime);

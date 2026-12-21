@@ -1,9 +1,7 @@
-import { fill } from './fill.js';
+// The browser build's shared/i18n/zh.json (vite.config.ts `lazyDictionaries`): read as a file of its own beside the
+// main script, and awaited here, so every module importing it starts once it is read and can read it while it loads.
 
-/** Chinese, which the application started in, and every key there is (shared/i18n/zh.json), filled when the file has been read (fill.ts). */
-const chinese: Record<string, string> = {};
+/** Chinese, which the application started in, with every key there is. */
+const { default: chinese } =
+  await import('../../../shared/i18n/zh.json?dictionary');
 export default chinese;
-export const chineseReady: Promise<void> =
-  import('../../../shared/i18n/zh.json?dictionary').then(
-    (m: { default: Record<string, string> }) => fill(chinese, m.default),
-  );
