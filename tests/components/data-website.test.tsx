@@ -1289,7 +1289,7 @@ describe('访问', () => {
         expect(figures()).not.toContain('12—');
         expect(drawer.querySelector('.nr-chart-box')).toBeNull();
         expect(drawer.textContent).toContain(
-          '没能读取 10-03 至 10-09 的每日趋势，上方数字来自列表，稍后刷新再看。',
+          '没能读取 10-03 至 10-09 的每日趋势，表中数字来自列表，稍后刷新再看。',
         );
       }
     },
