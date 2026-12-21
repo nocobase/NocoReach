@@ -10,7 +10,7 @@ const { grants, projects } = vi.hoisted(() => ({
   projects: [] as string[],
 }));
 // The projects the person belongs to, as nrMembers.me reports them.
-vi.mock('../../client/pages/me', () => ({
+vi.mock('../../client/hooks/member-projects', () => ({
   useMemberProjects: () => projects,
 }));
 vi.mock('@nocobase/app-plugin-authorization/client', () => {

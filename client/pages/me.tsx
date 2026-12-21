@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
 import { usePermissionGeneration } from '#hooks/use-permission-generation';
+import { MemberProjectsContext } from '#hooks/member-projects';
 import { UserRoundX } from 'lucide-react';
 import { nocobaseClient as api } from '#lib/nocoreach-api';
 import { Button } from '#components/ui/button';
@@ -107,18 +108,16 @@ function MemberProvider({
         reload: () => setAttempt((value) => value + 1),
       }}
     >
-      {children}
+      <MemberProjectsContext.Provider value={current?.me?.projects ?? NONE}>
+        {children}
+      </MemberProjectsContext.Provider>
     </Context.Provider>
   );
 }
+const NONE: readonly string[] = [];
 
 // A task's owner is its assigned human, or its creator before anything happened on it.
 export { taskOwner } from '../../shared/task-pending.js';
-/** The projects the signed-in person belongs to; empty outside the member provider or before it has loaded. */
-export function useMemberProjects(): readonly string[] {
-  return useContext(Context)?.me?.projects ?? NO_PROJECTS;
-}
-const NO_PROJECTS: readonly string[] = [];
 export function useMe() {
   const value = useContext(Context);
   if (!value) throw new Error('NocoReach member provider is not mounted.');

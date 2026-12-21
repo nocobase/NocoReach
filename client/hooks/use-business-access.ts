@@ -4,7 +4,7 @@ import {
   useAuthorizationRevision,
   type UseCanResult,
 } from '@nocobase/app-plugin-authorization/client';
-import { useMemberProjects } from '#pages/me';
+import { useMemberProjects } from '#hooks/member-projects';
 
 const APP = '$app';
 const MEMBER_PROJECTS = '$member';
