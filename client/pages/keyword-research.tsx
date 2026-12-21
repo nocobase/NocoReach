@@ -8,7 +8,7 @@ import { useMessageState, getCurrentLocale, $t, $tj, $legacyText } from "#i18n";
 // one list whose rows say which ways found them, in any market DataForSEO has keyword data for.
 import { HandOffBar } from "./hand-off-bar";
 import { useHandOffSource } from "#components/reach/hand-off-slot";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { createColumnHelper, type ColumnDef, type SortingState } from "@tanstack/react-table";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -126,16 +126,27 @@ export default function KeywordResearch({ embedded = false }: { embedded?: boole
     void keywordRequest<KeywordConnectionState>("status").then(setConnection).catch(() => setConnection({ configured: false, verifiedAt: null, monthlyBudgetUsd: 5 }));
     void loadRecent();
   }, []);
-  // The open runs live in the URL (one id per way), so a reload or a link reopens them without a new query.
+  // The run the URL names now, for answers that arrive after the user has moved on.
+  const shownRun = useRef(runId);
+  useEffect(() => { shownRun.current = runId; }, [runId]);
+  // The open runs live in the URL (one id per way), so a reload or a link reopens them without a new query. Only the
+  // answer for the run the URL still names is shown: opening another record drops a slower answer, result or error.
   useEffect(() => {
     if (!runId) { setRuns(undefined); return; }
     if (openIds === runId) return;
-    void Promise.all(runId.split(",").map((id) => keywordRequest<ResearchRun>("getRun", { runId: id }))).then((list) => { setRuns(list); setReused(false); }).catch((e) => setError(() => (e instanceof Error ? $legacyText(e.message) : $t('keywordResearch.notLoadResearchHistory'))));
+    let current = true;
+    void Promise.all(runId.split(",").map((id) => keywordRequest<ResearchRun>("getRun", { runId: id })))
+      .then((list) => { if (current) { setRuns(list); setReused(false); } })
+      .catch((e) => { if (current) setError(() => (e instanceof Error ? $legacyText(e.message) : $t('keywordResearch.notLoadResearchHistory'))); });
+    return () => { current = false; };
   }, [runId]);
+  // Site positions belong to the runs and project shown; a slower answer for earlier ones is dropped.
   useEffect(() => {
     setRanks(undefined);
     const keywords = runs ? mergeRuns(runs).map((i) => i.keyword) : [];
-    if (project && keywords.length) void rankRequest(project.id, keywords).then(setRanks).catch(() => undefined);
+    let current = true;
+    if (project && keywords.length) void rankRequest(project.id, keywords).then((r) => { if (current) setRanks(r); }).catch(() => undefined);
+    return () => { current = false; };
   }, [openIds, project?.id]);
 
   const open = (list: ResearchRun[]) => {
@@ -151,14 +162,17 @@ export default function KeywordResearch({ embedded = false }: { embedded?: boole
     const target = plan.target.trim(), { market: m, views } = plan;
     if (target.length < 2) { setError(() => ($t('keywordResearch.enterKeywordLeast2Characters'))); return; }
     setBusy(true); setError("");
+    const from = shownRun.current;
     try {
       const settled = await Promise.allSettled(views.map((view) => keywordRequest<ResearchRun>("run", { target, view, locationCode: m.locationCode, language: m.language, limit: RESEARCH_LIMIT, requestKey: requestKey(), ...(forceRefresh ? { forceRefresh: true } : {}) })));
       const done = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
       const failed = settled.flatMap((r, i) => (r.status === "rejected" ? [{ view: views[i], reason: r.reason as unknown }] : []));
       const message = (e: unknown) => (e instanceof Error ? $legacyText(e.message) : $t('common.lookupNotCompleteTryAgain'));
+      void loadRecent();
+      // Another record was opened (or Recent research shown) while the query ran: it stays; the new run is in the list.
+      if (shownRun.current !== from) return;
       if (done.length) open(done);
       if (failed.length) setError(() => (done.length ? $t('keywordResearch.methodNotComplete', { 0: joinList(failed.map((f) => viewName(f.view))), 1: message(failed[0].reason) }) : message(failed[0].reason)));
-      void loadRecent();
     } finally { setBusy(false); }
   };
   const showRecent = () => { const p = new URLSearchParams(params); p.delete("run"); setParams(p, { replace: true }); };

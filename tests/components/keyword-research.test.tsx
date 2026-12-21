@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { $t, setDictionary } from '../../client/i18n';
 import KeywordResearch from '../../client/pages/keyword-research';
@@ -320,4 +320,204 @@ test('switching country resets the language to the new country’s default, also
     2458,
     'ms',
   ]);
+});
+
+// Two records opened one after another: the answers are held and released in the order a test chooses.
+const deferred = <T,>() => {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+const storedRun = (id: string, target: string, keywords: string[]) => ({
+  id,
+  status: 'completed',
+  spec: {
+    view: 'suggestions',
+    target,
+    locationCode: 2840,
+    language: 'en',
+    limit: 100,
+    estimatedUsd: 0.024,
+    reservationUsd: 0.05,
+  },
+  result: {
+    items: keywords.map((k, i) => item(String(i), k, 100 * (i + 1))),
+    totalCount: null,
+  },
+  costUsd: 0.024,
+  createdAt: '2026-11-25T08:00:00Z',
+  completedAt: '2026-11-25T08:00:01Z',
+});
+const RUN_A = storedRun('11', 'alpha', ['alpha crm', 'shared term']);
+const RUN_B = storedRun('22', 'beta', ['beta crm', 'shared term']);
+const recentRows = [RUN_A, RUN_B].map((r) => ({
+  id: r.id,
+  status: r.status,
+  spec: r.spec,
+  count: 2,
+  createdAt: r.createdAt,
+  completedAt: r.completedAt,
+}));
+type Held = ReturnType<typeof deferred<unknown>>;
+// getRun and ranks answers waiting to be released, by run id and by the keywords asked about.
+let held: {
+  getRun: Record<string, Held>;
+  ranks: Record<string, Held>;
+  run: Held[];
+};
+const holdRequests = () => {
+  held = { getRun: {}, ranks: {}, run: [] };
+  const base = action.getMockImplementation()!;
+  action.mockImplementation(
+    async (
+      resource: string,
+      name: string,
+      options: { body: Record<string, unknown> },
+    ) => {
+      const body = options.body;
+      if (name === 'list') return recentRows;
+      if (name === 'getRun')
+        return (held.getRun[String(body.runId)] ??= deferred()).promise;
+      if (name === 'ranks')
+        return (held.ranks[
+          [...(body.keywords as string[])].sort().join('|')
+        ] ??= deferred()).promise;
+      if (name === 'run') {
+        const d = deferred();
+        held.run.push(d);
+        return d.promise;
+      }
+      return base(resource, name, options);
+    },
+  );
+};
+// The address the page writes, read from the rendered probe.
+const LocationProbe = () => <output data-location={useLocation().search} />;
+const shownRunId = () =>
+  new URLSearchParams(
+    document.querySelector('[data-location]')?.getAttribute('data-location') ??
+      '',
+  ).get('run');
+const mountProbed = () =>
+  render(
+    <MemoryRouter initialEntries={['/keywords?tab=research']}>
+      <KeywordResearch embedded />
+      <LocationProbe />
+    </MemoryRouter>,
+  );
+const openRecent = async (
+  user: ReturnType<typeof userEvent.setup>,
+  target: string,
+) => user.click((await screen.findByText(target)).closest('button')!);
+const shownKeywords = () =>
+  [...document.querySelectorAll('tbody tr')].map(
+    (tr) => tr.querySelectorAll('td')[1]?.textContent,
+  );
+const rankCell = (keyword: string) => {
+  const tr = screen.getByText(keyword).closest('tr') as HTMLElement;
+  return tr.querySelectorAll('td')[7]?.textContent;
+};
+
+test('opening A then B, with B answering first: A’s late result never replaces B in the address, the table or the export', async () => {
+  const user = userEvent.setup();
+  holdRequests();
+  mountProbed();
+  await openRecent(user, 'alpha');
+  await openRecent(user, 'beta');
+  expect(shownRunId()).toBe('22');
+
+  held.getRun['22'].resolve(RUN_B);
+  await waitFor(() =>
+    expect(shownKeywords()).toEqual(['shared term', 'beta crm']),
+  );
+  held.getRun['11'].resolve(RUN_A);
+  // Give A's answer every chance to land before checking that it did not.
+  await new Promise((r) => setTimeout(r, 0));
+  await waitFor(() => expect(screen.queryByText('alpha crm')).toBeNull());
+  expect(shownKeywords()).toEqual(['shared term', 'beta crm']);
+  expect(shownRunId()).toBe('22');
+  // Later actions act on B: the export is named after it and holds its rows.
+  await user.click(
+    screen.getByRole('button', { name: $t('common.exportCsv') }),
+  );
+  const [name, , rows] = csv.mock.calls.at(-1) as unknown as [
+    string,
+    string[],
+    unknown[][],
+  ];
+  expect(name).toContain('beta');
+  expect(rows.map((r) => r[0]).sort()).toEqual(['beta crm', 'shared term']);
+});
+
+test('opening A then B: A’s late error does not show over B', async () => {
+  const user = userEvent.setup();
+  holdRequests();
+  mountProbed();
+  await openRecent(user, 'alpha');
+  await openRecent(user, 'beta');
+  held.getRun['22'].resolve(RUN_B);
+  await screen.findByText('beta crm');
+  held.getRun['11'].reject(new Error('Run A could not be read'));
+  await new Promise((r) => setTimeout(r, 0));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByText('Run A could not be read')).toBeNull();
+  expect(shownKeywords()).toEqual(['shared term', 'beta crm']);
+});
+
+test('A’s site positions arriving after B is open do not fill B’s position column', async () => {
+  const user = userEvent.setup();
+  holdRequests();
+  mountProbed();
+  await openRecent(user, 'alpha');
+  held.getRun['11'].resolve(RUN_A);
+  await screen.findByText('alpha crm');
+  // A's positions are still on their way when the user goes back and opens B.
+  await user.click(
+    screen.getByRole('button', { name: $t('keywordResearch.recentResearch') }),
+  );
+  await openRecent(user, 'beta');
+  held.getRun['22'].resolve(RUN_B);
+  await screen.findByText('beta crm');
+  await waitFor(() => expect(held.ranks['beta crm|shared term']).toBeTruthy());
+  held.ranks['beta crm|shared term'].resolve({
+    connected: true,
+    ranks: { 'shared term': { position: 3, page: '/b' } },
+  });
+  await waitFor(() => expect(rankCell('shared term')).toBe('3.0'));
+  held.ranks['alpha crm|shared term'].resolve({
+    connected: true,
+    ranks: {
+      'alpha crm': { position: 9, page: '/a' },
+      'shared term': { position: 9, page: '/a' },
+    },
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  expect(rankCell('shared term')).toBe('3.0');
+  expect(rankCell('beta crm')).toBe('—');
+});
+
+test('a query that finishes after another record was opened leaves that record on screen', async () => {
+  const user = userEvent.setup();
+  holdRequests();
+  mountProbed();
+  await user.type(
+    await screen.findByRole('textbox', { name: $t('common.keywords') }),
+    'gamma',
+  );
+  await user.click(screen.getByRole('button', { name: $t('common.query') }));
+  await openRecent(user, 'beta');
+  held.getRun['22'].resolve(RUN_B);
+  await screen.findByText('beta crm');
+  held.run[0].resolve(storedRun('33', 'gamma', ['gamma crm']));
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: $t('common.query') }),
+    ).not.toBeDisabled(),
+  );
+  expect(screen.queryByText('gamma crm')).toBeNull();
+  expect(shownRunId()).toBe('22');
 });
