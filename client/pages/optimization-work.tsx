@@ -6,7 +6,7 @@ import { renderMessage, type Message, useMessageState, $t, $legacyText } from "#
 import {useEffect,useRef,useState} from 'react';
 import {Outlet,useLocation,useNavigate} from 'react-router';
 import {useUrlSearch} from '#hooks/use-url-search';
-import {useBusinessAccess} from '#hooks/use-business-access';
+import { useBusinessAccess } from '#hooks/use-business-access';
 import {BotIcon,KanbanIcon,ListIcon,SearchIcon} from 'lucide-react';
 import {Segmented} from '#components/reach/segmented';
 import {ListSkeleton} from '#components/reach/states';
@@ -121,8 +121,11 @@ export default function OptimizationWork(){
  const uniq=(xs:string[])=>[...new Set(xs.filter(Boolean))].sort();
  const location=useLocation();
  const newTask=()=>navigate({pathname:'/actions/new',search:location.search});
- // New task shows only to members who may create tasks in this project (the tasks capability); the server refuses the rest.
- const {can:canCreate}=useBusinessAccess('nrTasks.createManual',project?.id??null);
+  // New task shows only to members who may create tasks in this project (the tasks capability); the server refuses the rest.
+  const { can: canCreate } = useBusinessAccess(
+    'nrTasks.createManual',
+    project?.id ?? null,
+  );
  return <PageContainer className="nr-page"><PageHeader title={$t('common.tasks')} description={$t('optimizationWork.workAgentOnlineAiPlaybook')} actions={canCreate&&(tasks.length||loading)?<Button onClick={()=>void newTask()}>{$t('manualTask.newTask')}</Button>:undefined}/>
   {(error||projectError)&&<p role="alert" className="nr-error">{error||projectError}<Button disabled={busy} variant="outline" size="sm" onClick={()=>void load()}>{$t('common.reload')}</Button></p>}{notice&&<p role="status" className="nr-success">{renderMessage(notice.text)}{notice.undo&&<button type="button" disabled={busy} className="ml-auto underline-offset-4 hover:underline" onClick={()=>void undo(notice.undo!)}>{$t('optimizationWork.undo')}</button>}</p>}
   <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label={$t('common.filter')}>

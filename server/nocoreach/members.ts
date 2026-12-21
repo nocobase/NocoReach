@@ -5,6 +5,28 @@ import { requireAccess, roleOf, NOCOBASE_ADMIN } from './policy.js';
 const nameOf = (user) =>
   String(user.nickname || user.username || user.email || user.id);
 
+interface MeRequest {
+  readonly state?: { readonly interactive?: boolean };
+  readonly auth: { readonly user: { readonly id: string | number } };
+}
+interface MemberDirectory {
+  readonly db: {
+    readonly access?: { projectsOf(userId: string): Promise<Set<string>> };
+  };
+}
+
+// The projects this person belongs to, for the browser only: it counts a role's `$member` grants only for these,
+// as the server's authorization does (server/access/service.ts). An API key, which may be limited to some
+// projects, never receives the list, so it learns no project outside its scope.
+const browserProjects = async (request: unknown, plugin: unknown) => {
+  const { state, auth } = request as MeRequest;
+  if (!state?.interactive) return {};
+  const projects = await (plugin as MemberDirectory).db.access?.projectsOf(
+    String(auth.user.id),
+  );
+  return { projects: [...(projects ?? [])].sort() };
+};
+
 class Members {
   constructor(plugin) {
     this.p = plugin;
@@ -91,17 +113,7 @@ class Members {
           user.id,
           ctx.state?.currentRoles || [],
         ),
-        // The projects this person belongs to, for the browser only: it counts a role's `$member` grants only for these,
-        // as the server's authorization does (server/access/service.ts). An API key, which may be limited to some
-        // projects, never receives the list, so it learns no project outside its scope.
-        ...(ctx.state?.interactive
-          ? {
-              projects: [
-                ...((await this.p.db.access?.projectsOf(String(user.id))) ??
-                  []),
-              ].sort(),
-            }
-          : {}),
+        ...(await browserProjects(ctx, this.p)),
       };
       await next();
     };
