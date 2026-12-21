@@ -30,9 +30,13 @@ vi.mock('../../client/pages/me', async (original) => ({
     mine: (owner?: string | null) => (owner ? owner === 'me' : fixture.admin),
   }),
 }));
-vi.mock('../../client/pages/reach-data', () => ({
+vi.mock('../../client/pages/reach-data', async () => ({
   useProject: () => ({ project: { id: fixture.projectId, name: 'Fixture' } }),
   taskRecords: fixture.records,
+  taskPage: (await import('../fixtures/task-page')).pageOf(
+    (id) => fixture.records(id),
+    { mine: (owner) => (owner ? owner === 'me' : fixture.admin) },
+  ),
 }));
 vi.mock('../../client/lib/nocoreach-api', () => ({
   nocobaseClient: { wrapRequests: () => {}, action: vi.fn() },

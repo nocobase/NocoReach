@@ -1,0 +1,185 @@
+// @vitest-environment node
+// Tasks › List a page at a time (`nrTaskWork:list` with `paged`, shared/task-list.ts): the server filters and sorts
+// every task of the project and sends only the page's rows, with each scope's count and the filters' choices.
+import { randomBytes } from 'node:crypto';
+import { createAppTest } from '@nocobase/app-testing/server';
+import {
+  DEFAULT_ADMIN_CREDENTIALS,
+  signIn,
+} from '@nocobase/app-plugin-authentication/testing';
+import { expect, vi } from 'vitest';
+import { createStandaloneServer } from '../../server/standalone';
+import { nocoReachToken } from '../../server/providers/nocoreach';
+import { stepRank, taskListPage } from '../../shared/task-list';
+
+vi.setConfig({ hookTimeout: 120000, testTimeout: 60000 });
+const test = createAppTest({
+  createServer: createStandaloneServer,
+  config: {
+    app: { publicOrigin: 'http://localhost' },
+    secrets: { keys: [{ version: 1, key: randomBytes(32).toString('hex') }] },
+  },
+});
+
+type Page = {
+  rows: { id: string; title: string; evidence: { no: number } }[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<string, number>;
+  all: number;
+  owners: string[];
+  playbooks: { playbook?: { name?: string } }[];
+};
+
+// 120 tasks: every fourth closed, every fifth of the rest done, two snoozed, half owned by someone else.
+const work = (n: number) => ({
+  revision: 1,
+  stage: n % 5 === 1 ? 'done' : 'plan',
+  ...(n % 4 === 0 ? { archivedAt: '2026-10-02T00:00:00.000Z' } : {}),
+  ...(n === 3 || n === 7
+    ? {
+        snooze: {
+          until: `2026-12-0${n}T01:00:00.000Z`,
+          day: `2026-12-0${n}`,
+          reason: `Wait for launch ${n}`,
+          at: '2026-10-01T00:00:00.000Z',
+          by: '1',
+        },
+      }
+    : {}),
+  ...(n % 2 ? { humanOwnerId: 'other', humanOwnerName: 'Lin' } : {}),
+  ...(n % 3 === 0
+    ? { playbook: { id: 'p-1', name: 'Write a post', version: 1, next: [] } }
+    : {}),
+  history: [
+    {
+      at: new Date(Date.UTC(2026, 9, 1, 0, n)).toISOString(),
+      action: 'comment',
+    },
+  ],
+});
+
+test('the task list is read a page at a time, with counts and choices over every task', async ({
+  testApp,
+}) => {
+  const runtime = testApp.application.container.resolve(nocoReachToken);
+  const client = await signIn(testApp, DEFAULT_ADMIN_CREDENTIALS);
+  await runtime.legacy.db.getRepository('nrSnapshots').create({
+    values: {
+      key: 'project:1',
+      payload: { id: 1, name: 'Synthetic project', domain: 'example.test' },
+    },
+  });
+  const repo = runtime.legacy.db.getRepository('nrTasks');
+  for (let n = 1; n <= 120; n++)
+    await repo.create({
+      values: {
+        projectId: '1',
+        title: `Task ${String(n).padStart(3, '0')}${n === 42 ? ' pricing page' : ''}`,
+        status: 'open',
+        evidence: {
+          no: n,
+          createdBy: { id: 'creator', name: 'Ada' },
+          work: work(n),
+        },
+      },
+    });
+  const list = async (body: Record<string, unknown>) => {
+    const response = await client.fetch('/nocoreach/nrTaskWork/list', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        origin: 'http://localhost',
+      },
+      body: JSON.stringify({ projectId: '1', view: 'page', ...body }),
+    });
+    expect(response.status).toBe(200);
+    return ((await response.json()) as { data: unknown }).data;
+  };
+
+  // Without `paged` the list is every task, as other pages and API callers read it.
+  const whole = (await list({})) as { id: string }[];
+  expect(whole).toHaveLength(120);
+
+  const first = (await list({ paged: true })) as Page;
+  expect(first.rows).toHaveLength(50);
+  expect(first).toMatchObject({ page: 1, pageSize: 50, all: 120 });
+  // Closed: n % 4 == 0 (30). Snoozed: 3 and 7. Done: n % 5 == 1 and open (18 of 24). The rest is Current.
+  expect(first.counts).toMatchObject({ closed: 30, snoozed: 2, done: 18 });
+  expect(first.counts.current).toBe(120 - 30 - 2 - 18);
+  expect(first.total).toBe(first.counts.current);
+  expect(first.owners).toEqual(['Ada', 'Lin']);
+  expect(first.playbooks.map((p) => p.playbook?.name)).toEqual([
+    'Write a post',
+  ]);
+
+  // Every page in the number order, no task twice and none left out.
+  const seen: number[] = [];
+  for (let page = 1; page <= 2; page++) {
+    const next = (await list({
+      paged: true,
+      sort: 'no',
+      order: 'asc',
+      page,
+    })) as Page;
+    seen.push(...next.rows.map((r) => r.evidence.no));
+  }
+  expect(seen).toHaveLength(first.total);
+  expect(seen).toEqual([...seen].sort((a, b) => a - b));
+  expect(new Set(seen).size).toBe(seen.length);
+  // A page past the end is the last one.
+  expect(((await list({ paged: true, page: 9 })) as Page).page).toBe(2);
+
+  // Filters: search, owner, playbook and Waiting for me (unowned and the admin's, open and not started).
+  const found = (await list({ paged: true, q: 'pricing' })) as Page;
+  expect(found.rows.map((r) => r.evidence.no)).toEqual([42]);
+  const lin = (await list({
+    paged: true,
+    scope: 'closed',
+    owner: 'Lin',
+  })) as Page;
+  expect(lin.total).toBe(0);
+  const ada = (await list({
+    paged: true,
+    scope: 'closed',
+    owner: 'Ada',
+  })) as Page;
+  expect(ada.total).toBe(30);
+  const posts = (await list({ paged: true, playbook: 'Write a post' })) as Page;
+  expect(posts.rows.every((r) => r.evidence.no % 3 === 0)).toBe(true);
+  const waiting = (await list({ paged: true, scope: 'waiting' })) as Page;
+  expect(waiting.total).toBe(waiting.counts.waiting);
+  expect(waiting.rows.every((r) => r.evidence.no % 2 === 0)).toBe(true);
+  const snoozed = (await list({ paged: true, scope: 'snoozed' })) as Page;
+  expect(snoozed.rows.map((r) => r.evidence.no)).toEqual([3, 7]);
+});
+
+test('Current step sorts by who has to act, and the page size is bounded', () => {
+  const stages = [
+    { kind: 'agent', key: 'a' },
+    { kind: 'review', key: 'r' },
+  ];
+  expect(stepRank({ stage: 'flow', flow: { stages }, stageIndex: 1 })).toBe(0);
+  expect(
+    stepRank({
+      stage: 'flow',
+      flow: { stages },
+      latestRun: { status: 'failed' },
+    }),
+  ).toBe(1);
+  expect(
+    stepRank({
+      stage: 'flow',
+      flow: { stages },
+      latestRun: { status: 'running' },
+    }),
+  ).toBe(2);
+  expect(stepRank({ stage: 'plan' })).toBeNull();
+  const tasks = Array.from({ length: 250 }, (_, i) => ({ id: i + 1 }));
+  const page = taskListPage(tasks, { pageSize: 1000 }, { mine: () => false });
+  expect(page.pageSize).toBe(100);
+  expect(
+    taskListPage(tasks, { pageSize: 'x' }, { mine: () => false }).rows,
+  ).toHaveLength(50);
+});

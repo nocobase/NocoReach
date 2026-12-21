@@ -44,9 +44,10 @@ vi.mock('../../client/pages/me', async (importOriginal) => ({
     mine: () => true,
   }),
 }));
-vi.mock('../../client/pages/reach-data', () => ({
+vi.mock('../../client/pages/reach-data', async () => ({
   useProject: () => ({ project: { id: 1, name: 'Example' } }),
   taskRecords,
+  taskPage: (await import('../fixtures/task-page')).pageOf(() => taskRecords()),
 }));
 vi.mock('../../client/lib/nocoreach-api', () => ({
   nocobaseClient: { wrapRequests: () => {}, action },

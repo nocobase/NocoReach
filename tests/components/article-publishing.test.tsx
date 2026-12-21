@@ -535,8 +535,9 @@ it('edits an article without a page check phrase, and sends none', async () => {
     />,
   );
   expect(screen.queryByText('Page check phrase')).toBeNull();
+  // The body's editor loads on demand (article-edit.tsx).
   await setBody(
-    screen.getByRole('textbox', { name: 'Body' }),
+    await screen.findByRole('textbox', { name: 'Body' }),
     '人工改写的中文正文',
   );
   await user.click(screen.getByRole('button', { name: 'Save' }));

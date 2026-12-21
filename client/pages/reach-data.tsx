@@ -6,6 +6,7 @@ import {nocobaseClient as api} from "#lib/nocoreach-api";
 import {currentProjectId,rememberProject} from './current-project';
 import {confirmUnsavedLeave} from '#components/reach/confirm';
 import type {SupportedLocale} from '../../shared/i18n/locales';
+import type {TaskListPage,TaskListQuery} from '../../shared/task-list.js';
 export type Project={id:number;name:string;domains:string[];language?:SupportedLocale;end:string;importedAt:string;description:string;audience:string;market:string;analyticsPropertyId:string;searchConsoleProperty:string;positioning?:string;writingStyle?:string;terminology?:string;competitors?:string;keyPages?:string;contentLanguage?:string;doNotChange?:string;memory?:{[k:string]:string|string[]|undefined;topics?:string[]};demo?:{dataset:string;language?:string}};
 export type Snapshot={id:number;key:string;payload:Project};
 export async function records<T>(resource:string,filter?:object):Promise<T[]>{
@@ -20,6 +21,8 @@ export async function records<T>(resource:string,filter?:object):Promise<T[]>{
 // The project's tasks, newest first, through NocoReach so 成员 see them too (2026-10-08; the table itself is for NocoBase admins).
 // The list as the pages read it (server/nocoreach/page-views.ts); a task's page reads the whole task with `get`.
 export async function taskRecords<T>(projectId:number):Promise<T[]>{const r=await api.action<T[]>('nrTaskWork','list',{method:'POST',body:{projectId:String(projectId),view:'page'},unwrap:'data'});if(!Array.isArray(r))throw new Error($t('reachData.dataResponseMalformedTryAgain'));return r;}
+// One page of Tasks › List (`paged`, shared/task-list.ts): the server filters and sorts every task and sends the page.
+export async function taskPage<T>(projectId:number,query:TaskListQuery,signal?:AbortSignal):Promise<TaskListPage<T>>{const r=await api.action<TaskListPage<T>>('nrTaskWork','list',{method:'POST',body:{...query,projectId:String(projectId),view:'page',paged:true},unwrap:'data',signal});if(!r||!Array.isArray(r.rows))throw new Error($t('reachData.dataResponseMalformedTryAgain'));return r;}
 export async function persist(resource:string,body:unknown,id?:number){return api.action(resource,id?'update':'create',{method:'POST',body,query:id?{filterByTk:String(id)}:undefined});}
 export type ProjectList=Project[];
 // All projects (nrProjects:list). NocoBase 3 has no generic table API, so the classic fallback to the single project

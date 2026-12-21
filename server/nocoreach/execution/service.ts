@@ -39,6 +39,7 @@ import { linkedPagesOf, type LinkedPage } from '../../../shared/linked-pages.js'
 import { prRepo, routeRepo, startedRepo, taskRepo, type TaskRepo } from '../../../shared/repo-routing.js';
 import { TASK_FILES_PER_MESSAGE, TASK_IMAGES_PER_MESSAGE, type MessageDocument, type MessageImage } from '../../../shared/task-images.js';
 import { taskListRow, wantsPageView } from '../page-views.js';
+import { needsAgents, taskListPage, type AgentStatus, type TaskListQuery } from '../../../shared/task-list.js';
 import { taskContext } from '../analysis-evidence.js';
 // What a page search and Related page read of Website content's snapshot.
 type SiteState = { sites?: { origin?: unknown }[]; pages?: { url?: unknown; title?: unknown; type?: unknown }[] } | null | undefined;
@@ -1549,6 +1550,15 @@ export class TaskService {
   async tasks(project: string): Promise<any[]> {
     return tasksInOrder(this.repo('nrTasks'), project, { sort: ['-createdAt', '-id'] });
   }
+  // Tasks › List, a page at a time (`paged: true`, shared/task-list.ts): the scope, filters and sort over every task, and
+  // only the page's rows sent, as the page reads them. Waiting for me is the Tasks badge's rule (strategy-service.ts
+  // `badges`). The project's Agents are read only for the Agent filter or the Executor sort.
+  private async taskPage(project: string, rows: any[], v: TaskListQuery, c: any) {
+    const me = String(c.auth.user.id), admin = c.state?.nrRole === 'admin';
+    const agents: AgentStatus | undefined = needsAgents(v) ? await this.agents.status(project, undefined, me, { seesMachines: admin }).catch(() => undefined) : undefined;
+    const page = taskListPage(rows, v, { mine: owner => (owner ? String(owner) === me : admin), agents });
+    return { ...page, rows: page.rows.map(taskListRow) };
+  }
   // Pages of Website content matching a search, for linking a task to the page it changes: the page a link names first
   // (shared/page-search.ts), then the ones whose title or address holds the text. A link on the site's own hosts that
   // names no page Website content read comes last, marked `link`, for Use this link (2026-11-04).
@@ -1644,7 +1654,7 @@ export class TaskService {
     this.p.app.acl.allow('nrPlaybooks', ['list', 'save', 'copy', 'remove', 'restore', 'draft'], 'loggedIn');
     this.p.app.resourceManager.define({ name: 'nrAgent', actions: { status: wrap(async (p, v, c) => this.agents.status(p, undefined, String(c.auth.user.id), { seesMachines: await policy.roleOf(this.p.db, c.auth.user.id) === 'admin' })), saveDefault: wrap((p, v, c) => this.agents.saveDefault(p, v, String(c.auth.user.id))), repos: wrap(p => this.repoView(p)), saveRepo: wrap(async (p, v) => (await this.agents.saveRepo(p, v), this.repoView(p))), removeRepo: wrap(async (p, v) => (await this.agents.removeRepo(p, v), this.repoView(p))), checkRepo: wrap(async (p, v, c) => (await this.agents.checkRepo(p, v, String(c.auth.user.id)), this.repoView(p))) } });
     this.p.app.acl.allow('nrAgent', ['status', 'saveDefault', 'repos', 'saveRepo', 'removeRepo', 'checkRepo'], 'loggedIn');
-    this.p.app.resourceManager.define({ name: 'nrTaskWork', actions: { results: wrap((p,v)=>listResults(this,p,v)), result: wrap((p,v)=>readResult(this,p,v)), board: wrap((p,v)=>resultBoard(this,p,v)), get: wrap(async (p, v, c) => this.get(p, String(v.taskId), v.runId, { userId: String(c.auth.user.id), seesMachines: await policy.roleOf(this.p.db, c.auth.user.id) === 'admin' })), advance: wrap(update), numbers: wrap((p, v) => this.numbers(p, String(v.taskId))), members: wrap(() => this.members()), list: wrap(async (p, v) => { const rows = await this.tasks(p); return wantsPageView(v) ? rows.map(taskListRow) : rows; }), pages: wrap((p, v) => this.pages(p, v.q)), pagePlaces: wrap((p, v) => this.pagePlaces(p, String(v.taskId), v.match !== false)), articleEdit: wrap((p, v, c) => this.articleEditing.handle(p, v, String(c.auth.user.id), c.auth.user.nickname || c.auth.user.username || String(c.auth.user.id))) } });
+    this.p.app.resourceManager.define({ name: 'nrTaskWork', actions: { results: wrap((p,v)=>listResults(this,p,v)), result: wrap((p,v)=>readResult(this,p,v)), board: wrap((p,v)=>resultBoard(this,p,v)), get: wrap(async (p, v, c) => this.get(p, String(v.taskId), v.runId, { userId: String(c.auth.user.id), seesMachines: await policy.roleOf(this.p.db, c.auth.user.id) === 'admin' })), advance: wrap(update), numbers: wrap((p, v) => this.numbers(p, String(v.taskId))), members: wrap(() => this.members()), list: wrap(async (p, v, c) => { const rows = await this.tasks(p); return v.paged === true ? this.taskPage(p, rows, v, c) : wantsPageView(v) ? rows.map(taskListRow) : rows; }), pages: wrap((p, v) => this.pages(p, v.q)), pagePlaces: wrap((p, v) => this.pagePlaces(p, String(v.taskId), v.match !== false)), articleEdit: wrap((p, v, c) => this.articleEditing.handle(p, v, String(c.auth.user.id), c.auth.user.nickname || c.auth.user.username || String(c.auth.user.id))) } });
     this.p.app.acl.allow('nrTaskWork', ['results', 'result', 'board', 'get', 'numbers', 'advance', 'members', 'list', 'pages', 'pagePlaces', 'articleEdit'], 'loggedIn');
   }
 }
