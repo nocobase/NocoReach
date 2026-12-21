@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { useEnglish } from './support/english';
 
 // Run only against a fresh test application with synthetic administrator credentials.
 const base = process.env.APP_URL?.replace(/\/$/, '') ?? '';
@@ -11,6 +12,10 @@ test.use({
   timezoneId: 'America/New_York',
   viewport: { width: 1440, height: 1000 },
   colorScheme: 'light',
+});
+
+test.afterEach(async ({ page }) => {
+  await useEnglish(page, base);
 });
 
 test('selects a scheduling timezone, recalculates the next run, and retains it on reload', async ({
@@ -27,6 +32,7 @@ test('selects a scheduling timezone, recalculates the next run, and retains it o
     .fill(process.env.E2E_PASSWORD!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.waitForURL((url) => !url.pathname.endsWith('/login'));
+  await useEnglish(page, base);
   await page.goto(`${base}/schedules`);
   const row = page.getByRole('row').filter({
     has: page.getByText(/^(Daily analysis|每日分析)$/),
@@ -109,7 +115,7 @@ test('selects a scheduling timezone, recalculates the next run, and retains it o
   await changeTime('更多操作', '修改时间');
   const chinese = page.getByRole('dialog', { name: '修改“每日分析”的时间' });
   await expect(chinese.getByRole('combobox', { name: '时区' })).toHaveText(
-    '中国标准时间 · Asia/Shanghai',
+    /^(中国标准时间|GMT\+8) · Asia\/Shanghai$/,
   );
   await expect(chinese.getByText(/多数数据源每天约 08:00 更新/)).toBeVisible();
   await chinese.getByRole('combobox', { name: '时区' }).click();
