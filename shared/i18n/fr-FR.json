@@ -3352,6 +3352,7 @@
   "dataHealth.runNocobaseWorkflow": "Exécution par un workflow NocoBase selon cette planification : {0}",
   "strategy.checks": "Vérification par {0}",
   "taskDetail.reviewsLeaveCommentBelow": "{0} relit ceci. Vous pouvez laisser un commentaire dans Activité.",
+  "taskDetail.reviewsThis": "{0} relit ceci.",
   "playbook.handedOverTaskDocumentDelivered": "Transmise depuis la tâche \"{0}\" ; le document livré constitue les instructions de cette tâche",
   "taskExecutionPanels.iLlOwn": "Je m’en charge",
   "taskDetail.runAgent": "Exécution par l’agent, {0}.",

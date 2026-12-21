@@ -3352,6 +3352,7 @@
   "dataHealth.runNocobaseWorkflow": "NocoBase ワークフローが次のスケジュールで実行します：{0}",
   "strategy.checks": "{0} が確認",
   "taskDetail.reviewsLeaveCommentBelow": "{0} が確認します。アクティビティにコメントを残せます。",
+  "taskDetail.reviewsThis": "{0} が確認します。",
   "playbook.handedOverTaskDocumentDelivered": "タスク「{0}」から引き継がれました。その成果物のドキュメントが、このタスクの概要になります",
   "taskExecutionPanels.iLlOwn": "自分が担当",
   "taskDetail.runAgent": "エージェントが実行します。{0}。",

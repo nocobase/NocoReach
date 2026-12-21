@@ -3356,6 +3356,7 @@
   "dataHealth.runNocobaseWorkflow": "Запускается рабочим процессом NocoBase по следующему расписанию: {0}.",
   "strategy.checks": "{0} проверяет это",
   "taskDetail.reviewsLeaveCommentBelow": "{0} рассматривает это. Вы можете оставить комментарий в разделе «Активность».",
+  "taskDetail.reviewsThis": "{0} рассматривает это.",
   "playbook.handedOverTaskDocumentDelivered": "Передано из задачи «{0}». Подготовленный в ней документ служит заданием для этой задачи.",
   "taskExecutionPanels.iLlOwn": "Возьму на себя",
   "taskDetail.runAgent": "Выполняет агент {0}",

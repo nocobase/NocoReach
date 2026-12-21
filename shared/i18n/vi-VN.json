@@ -3415,6 +3415,7 @@
   "dataHealth.runNocobaseWorkflow": "Được quy trình NocoBase chạy theo lịch: {0}",
   "strategy.checks": "{0} kiểm tra",
   "taskDetail.reviewsLeaveCommentBelow": "{0} sẽ duyệt mục này. Bạn có thể để lại bình luận trong Hoạt động.",
+  "taskDetail.reviewsThis": "{0} sẽ duyệt mục này.",
   "playbook.handedOverTaskDocumentDelivered": "Được bàn giao từ tác vụ \"{0}\"; tài liệu được bàn giao là bản mô tả của tác vụ này",
   "taskExecutionPanels.iLlOwn": "Tôi sẽ phụ trách",
   "taskDetail.runAgent": "Do tác nhân AI thực hiện, {0}.",

@@ -3352,6 +3352,7 @@
   "dataHealth.runNocobaseWorkflow": "Ejecutado por un flujo de trabajo de NocoBase según esta programación: {0}",
   "strategy.checks": "{0} lo revisa",
   "taskDetail.reviewsLeaveCommentBelow": "{0} revisa esto. Puedes dejar un comentario en Actividad.",
+  "taskDetail.reviewsThis": "{0} revisa esto.",
   "playbook.handedOverTaskDocumentDelivered": "Transferido desde la tarea «{0}»; el documento que entregó sirve de descripción de esta tarea",
   "taskExecutionPanels.iLlOwn": "Asumir la responsabilidad",
   "taskDetail.runAgent": "Ejecutado por el agente, {0}.",

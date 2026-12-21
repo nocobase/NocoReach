@@ -65,6 +65,10 @@ vi.mock('@nocobase/app-plugin-authentication/client', () => ({
 vi.mock('@nocobase/app-plugin-authorization/client', () => ({
   useAuthorizationRevision: () => identity.revision,
 }));
+// The task page checks the comment permission before it opens the task (task-work.tsx); these members have it.
+vi.mock('../../client/hooks/use-business-access', () => ({
+  useBusinessAccess: () => ({ can: true, isPending: false, retry: vi.fn() }),
+}));
 vi.mock('../../client/pages/reach-data', () => ({
   useProject: () => ({ project: { id: 1 }, error: '' }),
 }));
