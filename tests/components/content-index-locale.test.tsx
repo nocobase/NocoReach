@@ -28,6 +28,7 @@ vi.mock('@nocobase/app-plugin-authorization/client', () => ({
 vi.mock('#pages/reach-data', () => ({
   useProject: () => ({ project: { id: 1, domains: ['x.com'] } }),
   taskRecords: async () => [],
+  taskBriefs: async () => [],
 }));
 
 afterEach(() => setDictionary(null));

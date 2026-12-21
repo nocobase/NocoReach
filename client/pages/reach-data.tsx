@@ -22,6 +22,9 @@ export async function records<T>(resource:string,filter?:object):Promise<T[]>{
 // The list as the pages read it (server/nocoreach/page-views.ts); a task's page reads the whole task with `get`.
 export async function taskRecords<T>(projectId:number):Promise<T[]>{const r=await api.action<T[]>('nrTaskWork','list',{method:'POST',body:{projectId:String(projectId),view:'page'},unwrap:'data'});if(!Array.isArray(r))throw new Error($t('reachData.dataResponseMalformedTryAgain'));return r;}
 // One page of Tasks › List (`paged`, shared/task-list.ts): the server filters and sorts every task and sends the page.
+// Insights, Opportunities and Pages read every task as they place and count it, and whole only the ones waiting for
+// you (server/nocoreach/page-views.ts taskBriefRow).
+export async function taskBriefs<T>(projectId:number):Promise<T[]>{const r=await api.action<T[]>('nrTaskWork','list',{method:'POST',body:{projectId:String(projectId),view:'brief'},unwrap:'data'});if(!Array.isArray(r))throw new Error($t('reachData.dataResponseMalformedTryAgain'));return r;}
 export async function taskPage<T>(projectId:number,query:TaskListQuery,signal?:AbortSignal):Promise<TaskListPage<T>>{const r=await api.action<TaskListPage<T>>('nrTaskWork','list',{method:'POST',body:{...query,projectId:String(projectId),view:'page',paged:true},unwrap:'data',signal});if(!r||!Array.isArray(r.rows))throw new Error($t('reachData.dataResponseMalformedTryAgain'));return r;}
 export async function persist(resource:string,body:unknown,id?:number){return api.action(resource,id?'update':'create',{method:'POST',body,query:id?{filterByTk:String(id)}:undefined});}
 export type ProjectList=Project[];

@@ -8,7 +8,16 @@
 // reaches them until it is left out here too. The strategy state keeps the current analysis whole and cuts the
 // earlier analyses down to what their cards show.
 
+import { RESTART_ACTION } from '../../shared/playbook-change.js';
+import { ACTIVITY_EVENTS } from '../../shared/task-activity.js';
+
 type Obj = Record<string, unknown>;
+const RESTART_EVENTS = new Set([
+  'unarchiveTask',
+  'runQueued',
+  'recordManual',
+  RESTART_ACTION,
+]);
 
 const obj = (v: unknown): Obj | undefined =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : undefined;
@@ -62,6 +71,123 @@ const pick = (o: Obj | undefined, keys: string[]): Obj | undefined =>
   o
     ? Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]))
     : undefined;
+
+/**
+ * A task as Insights, Opportunities and Pages read it (`view: 'brief'`): where it stands, whose it is, the pages it
+ * changes, the opportunity or workshop it came from and its measured effect, without its brief, its playbook's steps
+ * and instructions, its comments or its results. Those pages place and count every task of the project but show the
+ * step of only the tasks waiting for you, which keep the full list row (`waiting`). A field these pages start to read
+ * is added here (client/pages/strategy/index.tsx, client/pages/strategy/library.tsx, client/pages/content-index.tsx).
+ */
+export function taskBriefRow(task: Obj, waiting: boolean): Obj {
+  if (waiting) return taskListRow(task);
+  const evidence = obj(task.evidence);
+  const out = pick(task, [
+    'id',
+    'taskKey',
+    'title',
+    'status',
+    'projectId',
+    'createdAt',
+    'updatedAt',
+  ])!;
+  if (!evidence) return out;
+  const e: Obj = {
+    ...pick(evidence, [
+      'no',
+      'insight',
+      'createdBy',
+      'resultSource',
+      'signalKey',
+      'origin',
+      'source',
+      'entry',
+    ]),
+  };
+  // Only whether they are there is read (shared/task-source.ts).
+  if (evidence.goal) e.goal = true;
+  if (evidence.content) e.content = true;
+  const context = obj(evidence.context);
+  if (context && typeof context.capturedAt === 'string')
+    e.context = { capturedAt: context.capturedAt };
+  const work = obj(evidence.work);
+  if (work) {
+    const w: Obj = {
+      ...pick(work, [
+        'boardState',
+        'stage',
+        'stageIndex',
+        'step',
+        'cancelledAt',
+        'archivedAt',
+        'humanOwnerId',
+        'humanOwnerName',
+        'snooze',
+        'observeFrom',
+        'linkedPages',
+        'page',
+      ]),
+    };
+    // Where it stands reads each step's kind and key (shared/task-pending.ts taskState, awaitingRestart).
+    const flow = obj(work.flow);
+    if (flow)
+      w.flow = {
+        stages: (list(flow.stages) ?? []).map((st) =>
+          pick(obj(st), ['kind', 'key']),
+        ),
+      };
+    const run = obj(work.latestRun);
+    if (run) w.latestRun = pick(run, ['id', 'status', 'stopped']);
+    else if (work.latestRun !== undefined) w.latestRun = work.latestRun;
+    // The events that say when it was last active and whether a stopped step waits to be started again
+    // (shared/task-activity.ts, shared/task-pending.ts awaitingRestart), without their comments and attachments.
+    const history = list(work.history);
+    if (history)
+      w.history = history.flatMap((h) => {
+        const event = obj(h),
+          action = typeof event?.action === 'string' ? event.action : '';
+        if (
+          !event ||
+          !(ACTIVITY_EVENTS.has(action) || RESTART_EVENTS.has(action))
+        )
+          return [];
+        return [
+          pick(
+            event,
+            action === 'unarchiveTask'
+              ? ['at', 'action', 'stageKey', 'note']
+              : ['at', 'action', 'stageKey'],
+          ),
+        ];
+      });
+    const release = obj(work.release);
+    if (release) {
+      const article = obj(release.article);
+      w.release = {
+        ...pick(release, ['state', 'pages']),
+        ...(article ? { article: pick(article, ['draft']) } : {}),
+      };
+    }
+    const receipt = obj(work.receipt);
+    if (receipt) w.receipt = pick(receipt, ['note', 'url']);
+    const results = list(work.results);
+    if (results)
+      w.results = results.map((r) => {
+        const result = obj(r);
+        return result
+          ? result.rejectedAt
+            ? { rejectedAt: result.rejectedAt }
+            : {}
+          : r;
+      });
+    const observation = obj(work.observation);
+    if (observation) w.observation = pick(observation, ['results']);
+    const repurpose = obj(work.repurpose);
+    if (repurpose?.source) w.repurpose = { source: repurpose.source };
+    e.work = w;
+  }
+  return { ...out, evidence: e };
+}
 
 /** An earlier analysis as its cards read it (client/pages/strategy, shared/strategy-pending.ts). */
 function earlierAnalysis(batch: unknown): unknown {
@@ -139,6 +265,8 @@ export function strategyPageState(state: unknown): unknown {
 
 export const wantsPageView = (values: Obj | undefined) =>
   values?.view === 'page';
+export const wantsBriefView = (values: Obj | undefined) =>
+  values?.view === 'brief';
 
 // Pages (`nrSiteContent/list`) shows each page's title, type, address, date and figures, and its drawer the words read;
 // what a page's own read keeps for Site audit and the page identity (its description, canonical and markup counts) is

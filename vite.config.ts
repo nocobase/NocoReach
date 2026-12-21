@@ -1,6 +1,7 @@
 import { createAppViteConfig } from '@nocobase/dev-config/vite/app';
 import { loadAppVitePlugins } from '@nocobase/dev-config/vite/plugins';
 import path from 'path';
+import type { Plugin } from 'vite';
 import {
   createDevClientConfigPlugin,
   createDevProxy,
@@ -10,6 +11,32 @@ const numberFromEnv = (value: string | undefined): number | undefined => {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 };
+
+// The business dictionaries are read as files of their own after the application's script (1.8 MB of its 3.3 MB):
+// every import of shared/i18n/en.json, zh.json or legacy-keys.json resolves to the module of the same name in
+// client/i18n/dictionaries/, which reads the file with a `?dictionary` import and fills the object its importers hold
+// before the application starts (client/i18n/dictionaries/fill.ts). The server and the tests import the files.
+function lazyDictionaries(): Plugin {
+  const stubs = new Map(
+    ['en', 'zh', 'legacy-keys'].map((name) => [
+      path.resolve(__dirname, `shared/i18n/${name}.json`),
+      path.resolve(__dirname, `client/i18n/dictionaries/${name}.ts`),
+    ]),
+  );
+  return {
+    name: 'nocoreach:lazy-dictionaries',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      if (!importer || !/(?:en|zh|legacy-keys)\.json$/.test(source))
+        return null;
+      const resolved = await this.resolve(source, importer, {
+        ...options,
+        skipSelf: true,
+      });
+      return (resolved && stubs.get(resolved.id)) ?? null;
+    },
+  };
+}
 
 // https://vite.dev/config/
 export default createAppViteConfig(async (environment) => {
@@ -31,6 +58,7 @@ export default createAppViteConfig(async (environment) => {
     root: __dirname,
     ...(command === 'build' ? { base: env.CDN_BASE_URL?.trim() || './' } : {}),
     plugins: [
+      lazyDictionaries(),
       ...(await loadAppVitePlugins({ appRoot: __dirname, environment })),
       ...(devClientConfig ? [devClientConfig] : []),
     ],

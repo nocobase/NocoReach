@@ -47,6 +47,7 @@ vi.mock('@nocobase/app-plugin-authorization/client', () => ({
 vi.mock('#pages/reach-data', () => ({
   useProject: () => ({ project }),
   taskRecords: async () => [],
+  taskBriefs: async () => [],
 }));
 
 type Raw = Record<string, any>;

@@ -33,6 +33,7 @@ vi.mock('../../client/pages/me', async (original) => ({
 vi.mock('../../client/pages/reach-data', async () => ({
   useProject: () => ({ project: { id: fixture.projectId, name: 'Fixture' } }),
   taskRecords: fixture.records,
+  taskBriefs: fixture.records,
   taskPage: (await import('../fixtures/task-page')).pageOf(
     (id) => fixture.records(id),
     { mine: (owner) => (owner ? owner === 'me' : fixture.admin) },
