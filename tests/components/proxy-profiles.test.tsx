@@ -6,6 +6,7 @@ import {
   fireEvent,
   cleanup,
   act,
+  within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -13,7 +14,16 @@ import {
   QueryClient,
   QueryClientProvider,
 } from '@tanstack/react-query';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  Outlet,
+  Route,
+  RouterProvider,
+  Routes,
+  useLocation,
+} from 'react-router';
+import { NavigationGuardProvider } from '@nocobase/app-client';
 import {
   TestI18nProvider,
   createTestI18nRuntime,
@@ -117,15 +127,24 @@ function setup(path = '/proxy-profiles', network = false) {
   const router = createMemoryRouter(
     [
       {
-        path: '/proxy-profiles',
-        element: network ? (
-          <ConnectionNetwork projectId='1' source='ga4' />
-        ) : (
-          <ProfilePage />
+        element: (
+          <NavigationGuardProvider>
+            <Outlet />
+          </NavigationGuardProvider>
         ),
         children: [
-          { path: 'new', element: <EditProfile /> },
-          { path: ':profileId/edit', element: <EditProfile /> },
+          {
+            path: '/proxy-profiles',
+            element: network ? (
+              <ConnectionNetwork projectId='1' source='ga4' />
+            ) : (
+              <ProfilePage />
+            ),
+            children: [
+              { path: 'new', element: <EditProfile /> },
+              { path: ':profileId/edit', element: <EditProfile /> },
+            ],
+          },
         ],
       },
     ],
@@ -230,6 +249,58 @@ it('loads latest edit data without passwords and keeps URL search on close', asy
     expect(router.state.location.pathname).toBe('/proxy-profiles'),
   );
   expect(router.state.location.search).toBe('?q=香港');
+});
+it('asks before discarding edits, and leaves unchanged or reverted forms without asking', async () => {
+  vi.mocked(proxyRequest).mockImplementation(async (action) =>
+    action === 'list' ? [profile] : profile,
+  );
+  // The application's router, like this one, is not a data router; leaving goes through the navigation guard.
+  let path = '';
+  function Probe() {
+    path = useLocation().pathname;
+    return null;
+  }
+  const edit = `/proxy-profiles/${profile.id}/edit`;
+  render(
+    <TestI18nProvider runtime={runtime}>
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <MemoryRouter
+          initialEntries={['/proxy-profiles', edit]}
+          initialIndex={1}
+        >
+          <NavigationGuardProvider>
+            <Probe />
+            <Routes>
+              <Route path='/proxy-profiles' element={<ProfilePage />}>
+                <Route path=':profileId/edit' element={<EditProfile />} />
+              </Route>
+            </Routes>
+          </NavigationGuardProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </TestI18nProvider>,
+  );
+  const user = userEvent.setup();
+  const cancel = () =>
+    user.click(screen.getByRole('button', { name: '取消', exact: true }));
+  await user.type(await screen.findByLabelText('名称 *'), ' 2');
+  await cancel();
+  const ask = await screen.findByRole('alertdialog', {
+    name: '放弃未保存的修改？',
+  });
+  await user.click(within(ask).getByRole('button', { name: '取消' }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(path).toBe(edit);
+  expect(screen.getByLabelText('名称 *')).toHaveValue(`${profile.name} 2`);
+  await user.type(screen.getByLabelText('名称 *'), '{Backspace}{Backspace}');
+  await cancel();
+  await waitFor(() => expect(path).toBe('/proxy-profiles'));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(proxyRequest).not.toHaveBeenCalledWith('save', expect.anything());
 });
 it.each([false, true])(
   'preserves edit drafts and their revision when reconnect refresh fails=%s',
