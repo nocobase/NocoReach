@@ -65,6 +65,13 @@ test('the task list is read a page at a time, with counts and choices over every
 }) => {
   const runtime = testApp.application.container.resolve(nocoReachToken);
   const client = await signIn(testApp, DEFAULT_ADMIN_CREDENTIALS);
+  const actor = String(
+    (
+      (await (await client.fetch('/auth/get-session')).json()) as {
+        user: { id: string };
+      }
+    ).user.id,
+  );
   await runtime.legacy.db.getRepository('nrSnapshots').create({
     values: {
       key: 'project:1',
@@ -81,7 +88,11 @@ test('the task list is read a page at a time, with counts and choices over every
         evidence: {
           no: n,
           createdBy: { id: 'creator', name: 'Ada' },
-          work: work(n),
+          // Three open tasks the admin owns wait for them.
+          work: {
+            ...work(n),
+            ...([2, 10, 14].includes(n) ? { humanOwnerId: actor } : {}),
+          },
         },
       },
     });
@@ -101,6 +112,12 @@ test('the task list is read a page at a time, with counts and choices over every
   // Without `paged` the list is every task, as other pages and API callers read it.
   const whole = (await list({})) as { id: string }[];
   expect(whole).toHaveLength(120);
+  // Insights, Opportunities and Pages read every task's brief, and whole only the two waiting tasks Insights names.
+  const briefs = (await list({ view: 'brief' })) as {
+    evidence: { work: Record<string, unknown> };
+  }[];
+  expect(briefs).toHaveLength(120);
+  expect(briefs.filter((b) => 'revision' in b.evidence.work)).toHaveLength(2);
 
   const first = (await list({ paged: true })) as Page;
   expect(first.rows).toHaveLength(50);

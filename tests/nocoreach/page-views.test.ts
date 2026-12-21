@@ -171,7 +171,6 @@ describe('task briefs', () => {
     expect(w.flow).toEqual({ stages: [{ kind: 'agent', key: 'draft' }] });
     expect(w).not.toHaveProperty('playbook');
     expect(w.history).toEqual([
-      { at: '2026-11-02T00:00:00.000Z', action: 'comment' },
       {
         at: '2026-11-03T00:00:00.000Z',
         action: 'unarchiveTask',

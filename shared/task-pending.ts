@@ -133,6 +133,8 @@ export const taskWaiting = (
   !taskClosed(work) &&
   !taskSnoozed(work) &&
   ['todo', 'review'].includes(taskState(work, legacyStatus));
+/** How many of the tasks waiting for you Insights names with their step (client/pages/strategy/briefing.tsx). */
+export const WAITING_NAMED = 2;
 /**
  * Where a task stands now: what Insights, Opportunities and the online agent say of the task an opportunity or a
  * change was handed off as. A cancelled task, or one archived before it finished, is closed; one archived after it

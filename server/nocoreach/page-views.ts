@@ -140,26 +140,38 @@ export function taskBriefRow(task: Obj, waiting: boolean): Obj {
     if (run) w.latestRun = pick(run, ['id', 'status', 'stopped']);
     else if (work.latestRun !== undefined) w.latestRun = work.latestRun;
     // The events that say when it was last active and whether a stopped step waits to be started again
-    // (shared/task-activity.ts, shared/task-pending.ts awaitingRestart), without their comments and attachments.
+    // (shared/task-activity.ts lastActivityAt, shared/task-pending.ts awaitingRestart): the latest event Activity shows,
+    // and the last reopening with the starts after it, in their order.
     const history = list(work.history);
-    if (history)
-      w.history = history.flatMap((h) => {
-        const event = obj(h),
-          action = typeof event?.action === 'string' ? event.action : '';
-        if (
-          !event ||
-          !(ACTIVITY_EVENTS.has(action) || RESTART_EVENTS.has(action))
-        )
-          return [];
-        return [
-          pick(
-            event,
-            action === 'unarchiveTask'
-              ? ['at', 'action', 'stageKey', 'note']
-              : ['at', 'action', 'stageKey'],
-          ),
-        ];
+    if (history) {
+      const events = history.map((h) => obj(h));
+      const action = (e: Obj | undefined) =>
+        typeof e?.action === 'string' ? e.action : '';
+      let latest = -1,
+        latestAt = -Infinity;
+      events.forEach((e, i) => {
+        const at = typeof e?.at === 'string' ? Date.parse(e.at) : NaN;
+        if (ACTIVITY_EVENTS.has(action(e)) && at >= latestAt) {
+          latest = i;
+          latestAt = at;
+        }
       });
+      const reopened = events.map(action).lastIndexOf('unarchiveTask');
+      w.history = events.flatMap((e, i) =>
+        e &&
+        (i === latest ||
+          (reopened >= 0 && i >= reopened && RESTART_EVENTS.has(action(e))))
+          ? [
+              pick(
+                e,
+                i === reopened
+                  ? ['at', 'action', 'stageKey', 'note']
+                  : ['at', 'action', 'stageKey'],
+              )!,
+            ]
+          : [],
+      );
+    }
     const release = obj(work.release);
     if (release) {
       const article = obj(release.article);

@@ -33,7 +33,8 @@ import { CARD_SPECS, FORM_RESULT_KIND, articleTitle, isBlogListing, isCarouselFo
 import { cardStyle, cardTemplate, styleBrief } from '../../../shared/xhs-card.js';
 import { setColors } from '../png-colors.js';
 import { datesBetween } from '../search-history.js';
-import { taskOwner, taskStanding, taskWaiting } from '../../../shared/task-pending.js';
+import { taskOwner, taskStanding, taskWaiting, WAITING_NAMED } from '../../../shared/task-pending.js';
+import { latestActivityFirst } from '../../../shared/task-activity.js';
 import { defaultDelivery, deliveryPlan, distinctPages, lookupMatters, MAX_TASK_PAGES, pagesToStart, pageUrlsOf, startAgent, startBlockers, startedPageUrls } from '../../../shared/task-start.js';
 import { linkedPagesOf, type LinkedPage } from '../../../shared/linked-pages.js';
 import { prRepo, routeRepo, startedRepo, taskRepo, type TaskRepo } from '../../../shared/repo-routing.js';
@@ -1560,10 +1561,13 @@ export class TaskService {
     return { ...page, rows: page.rows.map(taskListRow) };
   }
   // Insights, Opportunities and Pages (`view: 'brief'`, page-views.ts taskBriefRow): every task as they place and count
-  // it, and whole the ones waiting for you, whose step Insights names. Waiting for you is the Tasks badge's rule.
+  // it, and whole the latest ones waiting for you whose step Insights names (WAITING_NAMED). Waiting for you is the Tasks
+  // badge's rule.
   private briefRows(rows: any[], c: any) {
     const me = String(c.auth.user.id), admin = c.state?.nrRole === 'admin';
-    return rows.map(t => { const owner = taskOwner(t); return taskBriefRow(t, (owner ? String(owner) === me : admin) && taskWaiting(t.evidence?.work, t.status)); });
+    const waiting = rows.filter(t => { const owner = taskOwner(t); return (owner ? String(owner) === me : admin) && taskWaiting(t.evidence?.work, t.status); });
+    const named = new Set(latestActivityFirst(waiting).slice(0, WAITING_NAMED));
+    return rows.map(t => taskBriefRow(t, named.has(t)));
   }
   // Pages of Website content matching a search, for linking a task to the page it changes: the page a link names first
   // (shared/page-search.ts), then the ones whose title or address holds the text. A link on the site's own hosts that
