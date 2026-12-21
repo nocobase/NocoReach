@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type PropsWithChildren,
   type ReactElement,
@@ -11,6 +12,7 @@ import {
 } from 'react';
 import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
 import { usePermissionGeneration } from '#hooks/use-permission-generation';
+import { MemberProjectsContext } from '#hooks/member-projects';
 import { UserRoundX } from 'lucide-react';
 import { nocobaseClient as api } from '#lib/nocoreach-api';
 import { Button } from '#components/ui/button';
@@ -20,7 +22,13 @@ import { usePendingInvitationCount } from './access/api';
 
 // NocoReach membership remains an application policy; the official provider owns session invalidation.
 export type Role = 'admin' | 'member';
-export type Me = { id: string; name: string; role: Role | null };
+export type Me = {
+  id: string;
+  name: string;
+  role: Role | null;
+  /** The projects this person belongs to. */
+  projects: readonly string[];
+};
 type MeState = { me?: Me; error?: string; reload: () => void };
 const Context = createContext<MeState | null>(null);
 
@@ -74,6 +82,9 @@ function MemberProvider({
               id: userId,
               name: String(value.name ?? ''),
               role: value.role ?? null,
+              projects: Array.isArray(value.projects)
+                ? value.projects.map(String)
+                : [],
             },
           });
       })
@@ -90,6 +101,14 @@ function MemberProvider({
     };
   }, [attempt, userId]);
   const current = state?.attempt === attempt ? state : undefined;
+  const projects = current?.me?.projects;
+  const membership = useMemo(
+    () => ({
+      pending: !current,
+      projects: projects ? new Set(projects) : undefined,
+    }),
+    [current, projects],
+  );
   return (
     <Context.Provider
       value={{
@@ -98,7 +117,9 @@ function MemberProvider({
         reload: () => setAttempt((value) => value + 1),
       }}
     >
-      {children}
+      <MemberProjectsContext.Provider value={membership}>
+        {children}
+      </MemberProjectsContext.Provider>
     </Context.Provider>
   );
 }

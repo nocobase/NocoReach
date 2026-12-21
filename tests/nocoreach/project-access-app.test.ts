@@ -243,3 +243,47 @@ test('upgrading removes per-action custom roles and keeps every member in every 
       .count({ filter: { userId: legacy.user.id } }),
   ).toBe(f.projects.length);
 });
+
+test('me names the projects a person belongs to, which decide their project-member grants', async ({
+  testApp,
+}) => {
+  const f = await fixture(testApp);
+  const [first, second] = f.projects;
+  // Views every project, and works on tasks only in the projects it belongs to.
+  expect(
+    (
+      await f.request('/roles', {
+        key: 'nr.everywhereViewer',
+        title: 'Viewer everywhere',
+        scope: 'all',
+        capabilities: ['view'],
+      })
+    ).status,
+  ).toBe(200);
+  const { user, client } = await f.person('mixed-roles', 'nr.everywhereViewer');
+  const saved = await f.request(`/members/${user.id}/roles`, {
+    roles: ['nr.everywhereViewer', 'nr.member'],
+    expectedRoles: ['nr.everywhereViewer'],
+    projectIds: [first],
+    expectedProjects: [],
+  });
+  expect(saved.status, await saved.clone().text()).toBe(200);
+  const me = await client.fetch('/nocoreach/nrMembers/me', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'http://localhost' },
+    body: '{}',
+  });
+  expect((await me.json()).data.projects).toEqual([first]);
+  const listed = await client.fetch('/nocoreach/nrProjects/list');
+  expect(
+    ((await listed.json()).data as { id: number }[])
+      .map((project) => String(project.id))
+      .sort(),
+  ).toEqual(expect.arrayContaining([first, second]));
+  const create = (project: string) =>
+    f.access.as(user.id, () =>
+      f.access.allows('nrTasks', 'createManual', project),
+    );
+  expect(await create(first)).toBe(true);
+  expect(await create(second)).toBe(false);
+});

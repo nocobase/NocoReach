@@ -4,6 +4,7 @@ import {
   useAuthorizationRevision,
   type UseCanResult,
 } from '@nocobase/app-plugin-authorization/client';
+import { useMemberProjects } from './member-projects';
 
 const PROJECT_ID = /^[1-9]\d{0,15}$/;
 const MEMBER_PROJECTS = '$member';
@@ -15,9 +16,17 @@ export function useBusinessAccess(
 ): UseCanResult {
   const client = useAuthorizationClient();
   const revision = useAuthorizationRevision();
+  const membership = useMemberProjects();
+  const id = String(projectId);
+  // A role that reaches only its holder's projects is granted on `$member`, which the authorization client matches
+  // literally. The server counts it for a project only when the person belongs to it (server/access/service.ts), so the
+  // browser does the same with the person's projects from `nrMembers.me`, and waits for them before answering.
+  const project = projectId !== null && PROJECT_ID.test(id);
+  const waiting = project && !!membership?.pending;
+  const member = project && !!membership?.projects?.has(id);
   const request = useMemo(
-    () => ({ client, revision, actions, projectId }),
-    [client, revision, actions, projectId],
+    () => ({ client, revision, actions, projectId, member }),
+    [client, revision, actions, projectId, member],
   );
   const [result, setResult] = useState<{
     request: typeof request;
@@ -26,18 +35,15 @@ export function useBusinessAccess(
   }>();
   const active = projectId !== null && actions.length > 0;
   useEffect(() => {
-    if (!active) return;
-    const { actions, client, projectId } = request;
+    if (!active || waiting) return;
+    const { actions, client, projectId, member } = request;
     let current = true;
     const finish = (can: boolean, error?: unknown) => {
       if (current) setResult({ request, can, error });
     };
     const list = typeof actions === 'string' ? [actions] : actions;
     const id = String(projectId);
-    // A role that reaches only its holder's projects is granted on `$member`, which the server matches against the
-    // project's members (server/access/service.ts). The project here is one the member was given (Projects lists only
-    // those), so a `$member` grant counts for it; the server still decides each request.
-    const targets = PROJECT_ID.test(id) ? [id, MEMBER_PROJECTS] : [id];
+    const targets = member ? [id, MEMBER_PROJECTS] : [id];
     void Promise.all(
       list.flatMap((action) =>
         targets.map((target) =>
@@ -51,8 +57,8 @@ export function useBusinessAccess(
     return () => {
       current = false;
     };
-  }, [request, active]);
-  const fresh = result?.request === request;
+  }, [request, active, waiting]);
+  const fresh = !waiting && result?.request === request;
   return {
     can: active && fresh && result.can,
     isPending: active && !fresh,
