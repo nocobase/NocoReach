@@ -27,7 +27,8 @@ import {confirmAction} from '#components/reach/confirm';
 import {Empty,EmptyHeader,EmptyTitle,EmptyDescription,EmptyContent} from '#components/ui/empty';
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '#components/ui/select';
 import {TablePagination} from '#components/seo/table-pagination';
-import type {TaskListPage} from '../../shared/task-list.js';
+import {sortsByStepWords,taskListPage,type TaskListPage} from '../../shared/task-list.js';
+import {stepOf} from './task-list-model';
 type Task={id:number;title:string;brief:string;status:string;updatedAt:string;createdAt?:string;evidence?:{work?:Work;keyword?:string;no?:number;insight?:{id?:string;no?:number};createdBy?:{id?:string;name?:string}}};
 // The owner's name: the one set on the task, or whoever created it before anything happened on it (2026-10-08).
 const ownerName=(t:Task)=>t.evidence?.work?.humanOwnerName||t.evidence?.createdBy?.name||'';
@@ -64,18 +65,22 @@ export default function OptimizationWork(){
  const whole=board||byAgent;
  const scope:TaskScope=waiting?'waiting':closed?'closed':done?'done':snoozed?'snoozed':'current',sorting=taskSort(scope,params.get('sort'),params.get('order'));
  const pageNo=Math.max(1,Number(params.get('page'))||1);
+ // Current step sorts by the step's words in the page's language, which the server does not have: for that sort the
+ // List reads every task and pages them here with the same rules the server uses.
+ const stepWords=!whole&&sortsByStepWords(scope,sorting.sort);
  // A language switch re-sorts the words on the next read only; it does not read the page again.
  const query={scope,q,playbook,legacyPlaybook,owner:waiting?'':owner,agent:agentFilter,sort:sorting.sort,order:sorting.order,page:pageNo},queryKey=JSON.stringify(query);
  const cache=useOptionalWorkspaceCache(),cached=project&&whole?cache?.peek<Task[]>(taskListKey(project.id)):undefined;
  // The list another page read shows at once while it is read again.
- const [tasks,setTasks]=useState<Task[]>(()=>cached??[]),[listed,setListed]=useState<TaskListPage<Task>>(),[loading,setLoading]=useState(!cached),[error,setError]=useMessageState(''),[notice,setNotice]=useState<{text:Message;undo?:Task}>(),[busy,setBusy]=useState(false);
+ const [tasks,setTasks]=useState<Task[]>(()=>cached??[]),[served,setServed]=useState<TaskListPage<Task>>(),[stepRows,setStepRows]=useState<Task[]>(),[loading,setLoading]=useState(!cached),[error,setError]=useMessageState(''),[notice,setNotice]=useState<{text:Message;undo?:Task}>(),[busy,setBusy]=useState(false);
  const pending=useRef(false),generation=useRef(0),moveRequest=useRef({key:'',id:''});
  // The project's Agents, to name each task's Agent and lay out By Agent; without them cards show the name saved on the task.
  const [agents,setAgents]=useState<AgentStatus>();
+ const listed=stepWords&&stepRows?taskListPage(stepRows,{...query,locale:getCurrentLocale()},{mine,agents,stepText:w=>stepOf(w as Work)?.text}):served;
  // The filters' choices come from whichever read the page has, so a choice stays while the other view is read.
  const facets=(whole?tasks.length>0||!listed:!listed)?undefined:listed;
  const playbookOptions=playbookFilterOptions(facets?facets.playbooks as Work[]:tasks.map(t=>t.evidence?.work));
- async function load(){if(!project)return;const seq=++generation.current;setLoading(true);try{if(whole){const rows=await taskRecords<Task>(project.id);if(seq===generation.current){setTasks(rows);setError('');cache?.replace(taskListKey(project.id),rows);}}else{const page=await taskPage<Task>(project.id,{...query,locale:getCurrentLocale()});if(seq===generation.current){setListed(page);setError('');}}}catch{if(seq===generation.current)setError(() => ($t('optimizationWork.notLoadTasksTryAgain')));}finally{if(seq===generation.current)setLoading(false);}}
+ async function load(){if(!project)return;const seq=++generation.current;setLoading(true);try{if(whole){const rows=await taskRecords<Task>(project.id);if(seq===generation.current){setTasks(rows);setError('');cache?.replace(taskListKey(project.id),rows);}}else if(stepWords){const rows=await taskRecords<Task>(project.id);if(seq===generation.current){setStepRows(rows);setError('');}}else{const page=await taskPage<Task>(project.id,{...query,locale:getCurrentLocale()});if(seq===generation.current){setServed(page);setError('');}}}catch{if(seq===generation.current)setError(() => ($t('optimizationWork.notLoadTasksTryAgain')));}finally{if(seq===generation.current)setLoading(false);}}
  useEffect(()=>{void load();return()=>{generation.current++;};},[project?.id,whole,whole?'':queryKey]);
  // A new search starts again from its first page.
  const seenQ=useRef(q);useEffect(()=>{if(seenQ.current===q)return;seenQ.current=q;if(params.has('page'))updateParams(p=>p.delete('page'),true);},[q]);
@@ -88,7 +93,7 @@ export default function OptimizationWork(){
   p.delete('page');
   value?p.set(key,value):p.delete(key);},key==='q');}
  // The task as the server saved it; a page of the List is read again, since the task may have left its scope.
- function saved(t:Task,d:TaskData):Task{const next={...t,...d.task,evidence:{...t.evidence,work:d.work}} as Task;setTasks(rows=>rows.map(row=>row.id===t.id?{...row,...d.task,evidence:{...row.evidence,work:d.work}}:row));if(!whole){setListed(l=>l&&{...l,rows:l.rows.map(row=>row.id===t.id?next:row)});void load();}refreshNavBadges();return next;}
+ function saved(t:Task,d:TaskData):Task{const next={...t,...d.task,evidence:{...t.evidence,work:d.work}} as Task;setTasks(rows=>rows.map(row=>row.id===t.id?{...row,...d.task,evidence:{...row.evidence,work:d.work}}:row));if(!whole){setServed(l=>l&&{...l,rows:l.rows.map(row=>row.id===t.id?next:row)});setStepRows(rows=>rows?.map(row=>row.id===t.id?next:row));void load();}refreshNavBadges();return next;}
  async function move(t:Task,target:BoardState){
   if(!project||pending.current)return;
   if(target==='done'&&workState(t.evidence?.work,t.status)!=='done'&&!(await confirmAction({title:() => ($t('optimizationWork.confirmWorkDone')),description:() => ($t('optimizationWork.nothingPublishedCannotCompletedWithout')),action:'optimizationWork.markDone',destructive:false})))return;

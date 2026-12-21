@@ -10,7 +10,7 @@ import {
 import { expect, vi } from 'vitest';
 import { createStandaloneServer } from '../../server/standalone';
 import { nocoReachToken } from '../../server/providers/nocoreach';
-import { stepRank, taskListPage } from '../../shared/task-list';
+import { taskListPage } from '../../shared/task-list';
 
 vi.setConfig({ hookTimeout: 120000, testTimeout: 60000 });
 const test = createAppTest({
@@ -155,27 +155,24 @@ test('the task list is read a page at a time, with counts and choices over every
   expect(snoozed.rows.map((r) => r.evidence.no)).toEqual([3, 7]);
 });
 
-test('Current step sorts by who has to act, and the page size is bounded', () => {
-  const stages = [
-    { kind: 'agent', key: 'a' },
-    { kind: 'review', key: 'r' },
-  ];
-  expect(stepRank({ stage: 'flow', flow: { stages }, stageIndex: 1 })).toBe(0);
-  expect(
-    stepRank({
-      stage: 'flow',
-      flow: { stages },
-      latestRun: { status: 'failed' },
-    }),
-  ).toBe(1);
-  expect(
-    stepRank({
-      stage: 'flow',
-      flow: { stages },
-      latestRun: { status: 'running' },
-    }),
-  ).toBe(2);
-  expect(stepRank({ stage: 'plan' })).toBeNull();
+test('Current step sorts by the words the page gives, and the page size is bounded', () => {
+  const words = ['Write plan', 'agent failed', 'Review', undefined];
+  const steps = words.map((text, i) => ({
+    id: i + 1,
+    updatedAt: `2026-01-0${i + 1}T00:00:00Z`,
+    evidence: { work: { stage: text ?? '' } },
+  }));
+  const stepText = (w?: { stage?: string }) => w?.stage || null;
+  const sorted = (order: 'asc' | 'desc', withWords = true) =>
+    taskListPage(
+      steps,
+      { sort: 'step', order },
+      { mine: () => true, ...(withWords ? { stepText } : {}) },
+    ).rows.map((r) => r.id);
+  expect(sorted('asc')).toEqual([2, 3, 1, 4]);
+  expect(sorted('desc')).toEqual([1, 3, 2, 4]);
+  // The server has no page words: the step leaves the latest activity first.
+  expect(sorted('asc', false)).toEqual([4, 3, 2, 1]);
   const tasks = Array.from({ length: 250 }, (_, i) => ({ id: i + 1 }));
   const page = taskListPage(tasks, { pageSize: 1000 }, { mine: () => false });
   expect(page.pageSize).toBe(100);

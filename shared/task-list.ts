@@ -2,7 +2,6 @@ import english from './i18n/en.json' with { type: 'json' };
 import { systemMessageKey } from './i18n/messages.js';
 import { lastActivityAt } from './task-activity.js';
 import {
-  awaitingRestart,
   taskClosed,
   taskOwner,
   taskSnoozed,
@@ -18,9 +17,11 @@ import { timestamp } from './timestamps.js';
 // By Agent views still read the whole list (client/pages/optimization-work.tsx).
 //
 // Sorting (2026-10-29 user request: every column sorts, as the Keywords tables do) lives in the address (`sort`,
-// `order`) like the other tables'. A column's values follow what it shows on each tab, except Current step: When closed
-// sorts by the time the task was closed and Snoozed's columns by what each waits for and the day it comes back, and
-// elsewhere the step sorts by who has to act on it (`stepRank`), not by its translated words, which only the page has.
+// `order`) like the other tables'. A column's values follow what it shows on each tab: Current step is the step's words,
+// but When closed sorts by the time the task was closed and Snoozed's columns by what each waits for and the day it
+// comes back. The step's words are translated where the page shows them (client/pages/task-list-model.ts `stepOf`), so
+// only the page can sort by them: it pages a list it read whole for that sort (`stepText`); without it the step does
+// not order the rows.
 // Missing values stay at the end whichever way a column sorts.
 
 export type TaskSortKey =
@@ -201,31 +202,6 @@ const STATUS_RANK: Record<TaskState | 'snoozed' | 'closed', number> = {
   done: 4,
   closed: 5,
 };
-/**
- * Current step by who has to act on it, as its colour in the list says: a person (review, publish, confirm going live,
- * start a stopped step again), a failure, the Agent or the release at work, then impact being tracked. Null where the
- * list shows no step (client/pages/task-list-model.ts `stepOf`).
- */
-export function stepRank(w: ListWork | null | undefined): number | null {
-  if (!w) return null;
-  const st = w.flow?.stages[w.stageIndex || 0];
-  if (w.observeFrom && (w.stage === 'done' || st?.kind === 'observe')) return 3;
-  if (!w.flow || w.stage === 'done' || !st) return null;
-  if (st.kind === 'agent') {
-    if (awaitingRestart(w) || w.latestRun?.stopped) return 0;
-    return w.latestRun?.status === 'failed' ? 1 : 2;
-  }
-  if (st.kind === 'review' || st.kind === 'publish') return 0;
-  if (st.kind === 'release') {
-    const s = w.release?.state;
-    return s === 'merge_failed'
-      ? 1
-      : s === 'not_seen' || s === 'awaiting_cms'
-        ? 0
-        : 2;
-  }
-  return null;
-}
 // Times compare as instants, whatever form the database returned them in.
 const time = (value?: string | null) => {
   try {
@@ -242,11 +218,19 @@ const idOrder = (a: number | string, b: number | string) => {
   return x.length - y.length || (x < y ? -1 : x > y ? 1 : 0);
 };
 
+/** The words a task's Current step shows, in the page's language. */
+export type StepText = (w: ListWork | undefined) => string | null | undefined;
+
+/** Whether a sort orders by the step's words, which only the page can compute (`stepText`). */
+export const sortsByStepWords = (scope: TaskScope, sort: TaskSortKey) =>
+  sort === 'step' && scope !== 'closed' && scope !== 'snoozed';
+
 function value(
   t: ListTask,
   key: TaskSortKey,
   scope: TaskScope,
   agents?: AgentStatus,
+  stepText?: StepText,
 ): string | number | null {
   const w = t.evidence?.work ?? undefined;
   switch (key) {
@@ -266,7 +250,7 @@ function value(
     case 'step':
       if (scope === 'snoozed') return time(w?.snooze?.until);
       if (taskClosed(w)) return time(w?.cancelledAt || w?.archivedAt);
-      return stepRank(w);
+      return stepText?.(w) || null;
     case 'owner':
       return taskOwnerName(t) || null;
     case 'executor':
@@ -294,6 +278,7 @@ export function sortTasks<T extends ListTask>(
   scope: TaskScope,
   agents?: AgentStatus,
   locale?: string,
+  stepText?: StepText,
 ): T[] {
   const words = collator(locale);
   const compare = (x: string | number, y: string | number) =>
@@ -306,7 +291,7 @@ export function sortTasks<T extends ListTask>(
   return rows
     .map((row) => ({
       row,
-      v: value(row, sort, scope, agents),
+      v: value(row, sort, scope, agents, stepText),
       at: time(lastActivityAt(row)),
     }))
     .sort((a, b) => {
@@ -370,7 +355,12 @@ export function taskListPage<T extends ListTask>(
   {
     mine,
     agents,
-  }: { mine: (ownerId: string | null) => boolean; agents?: AgentStatus },
+    stepText,
+  }: {
+    mine: (ownerId: string | null) => boolean;
+    agents?: AgentStatus;
+    stepText?: StepText;
+  },
 ): TaskListPage<T> {
   const scope = TASK_SCOPES.includes(query.scope as TaskScope)
     ? (query.scope as TaskScope)
@@ -436,6 +426,7 @@ export function taskListPage<T extends ListTask>(
     scope,
     agents,
     text(query.locale) || undefined,
+    stepText,
   );
   return {
     rows: sorted.slice((page - 1) * size, page * size),
