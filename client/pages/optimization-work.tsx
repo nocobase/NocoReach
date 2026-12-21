@@ -53,7 +53,7 @@ function FilterSelect({label,value,options,onChange}:{label:string;value:string;
 // keeps its 已完成 column.
 export default function OptimizationWork(){
  const {project,error:projectError}=useProject(),navigate=useNavigate();
- const {searchParams:params,search:q,inputProps,updateParams}=useUrlSearch();
+ const {searchParams:params,search:q,inputProps,updateParams}=useUrlSearch({clears:['page']});
  const legacyClosed=params.get('scope')==='archived'||params.get('status')==='closed',closed=params.get('scope')==='closed'||legacyClosed;
  const {mine,isAdmin}=useMe(),waiting=params.get('scope')==='waiting';
  const legacyPlaybook=!params.has('playbookName');
@@ -64,26 +64,32 @@ export default function OptimizationWork(){
  // laid out every row. The Board and By Agent lay out every current task in columns, so they still read the whole list.
  const whole=board||byAgent;
  const scope:TaskScope=waiting?'waiting':closed?'closed':done?'done':snoozed?'snoozed':'current',sorting=taskSort(scope,params.get('sort'),params.get('order'));
+ // A new search starts from its first page: the search box drops the page in the same write as the term.
  const pageNo=Math.max(1,Number(params.get('page'))||1);
  // Current step sorts by the step's words in the page's language, which the server does not have: for that sort the
  // List reads every task and pages them here with the same rules the server uses.
  const stepWords=!whole&&sortsByStepWords(scope,sorting.sort);
  // A language switch re-sorts the words on the next read only; it does not read the page again.
  const query={scope,q,playbook,legacyPlaybook,owner:waiting?'':owner,agent:agentFilter,sort:sorting.sort,order:sorting.order,page:pageNo},queryKey=JSON.stringify(query);
- const cache=useOptionalWorkspaceCache(),cached=project&&whole?cache?.peek<Task[]>(taskListKey(project.id)):undefined;
+ const cache=useOptionalWorkspaceCache(),cached=project&&whole?cache?.peek<Task[]>(taskListKey(project.id)):undefined,cachedAll=project?cache?.peek<Task[]>(taskListKey(project.id)):undefined;
  // The list another page read shows at once while it is read again.
- const [tasks,setTasks]=useState<Task[]>(()=>cached??[]),[served,setServed]=useState<TaskListPage<Task>>(),[stepRows,setStepRows]=useState<Task[]>(),[loading,setLoading]=useState(!cached),[error,setError]=useMessageState(''),[notice,setNotice]=useState<{text:Message;undo?:Task}>(),[busy,setBusy]=useState(false);
+ const [tasks,setTasks]=useState<Task[]>(()=>cached??[]),[served,setServed]=useState<{key:string;page:TaskListPage<Task>}>(),[stepRows,setStepRows]=useState<{projectId:number;rows:Task[];read:boolean}|undefined>(()=>project&&cachedAll?{projectId:project.id,rows:cachedAll,read:false}:undefined),[loading,setLoading]=useState(!cached),[error,setError]=useMessageState(''),[notice,setNotice]=useState<{text:Message;undo?:Task}>(),[busy,setBusy]=useState(false);
  const pending=useRef(false),generation=useRef(0),moveRequest=useRef({key:'',id:''});
  // The project's Agents, to name each task's Agent and lay out By Agent; without them cards show the name saved on the task.
  const [agents,setAgents]=useState<AgentStatus>();
- const listed=stepWords&&stepRows?taskListPage(stepRows,{...query,locale:getCurrentLocale()},{mine,agents,stepText:w=>stepOf(w as Work)?.text}):served;
- // The filters' choices come from whichever read the page has, so a choice stays while the other view is read.
- const facets=(whole?tasks.length>0||!listed:!listed)?undefined:listed;
+ // Each read is shown only for the query it answered, never as another scope's or filter's rows while that one is read.
+ // Sorted by Current step, every page, search and filter is cut from the one whole list read for the project (the
+ // Board's, shown while it is read again), which is read again only after a change.
+ const ownRows=stepWords&&project&&stepRows?.projectId===project.id?stepRows.rows:undefined;
+ const listed=ownRows?taskListPage(ownRows,{...query,locale:getCurrentLocale()},{mine,agents,stepText:w=>stepOf(w as Work)?.text}):served?.key===queryKey?served.page:undefined;
+ // The filters' choices and the scopes' counts come from whichever read the page has, so a choice stays while the
+ // other view, scope or filter is read.
+ const lastRead=listed??served?.page,facets=whole&&tasks.length>0?undefined:lastRead;
  const playbookOptions=playbookFilterOptions(facets?facets.playbooks as Work[]:tasks.map(t=>t.evidence?.work));
- async function load(){if(!project)return;const seq=++generation.current;setLoading(true);try{if(whole){const rows=await taskRecords<Task>(project.id);if(seq===generation.current){setTasks(rows);setError('');cache?.replace(taskListKey(project.id),rows);}}else if(stepWords){const rows=await taskRecords<Task>(project.id);if(seq===generation.current){setStepRows(rows);setError('');}}else{const page=await taskPage<Task>(project.id,{...query,locale:getCurrentLocale()});if(seq===generation.current){setServed(page);setError('');}}}catch{if(seq===generation.current)setError(() => ($t('optimizationWork.notLoadTasksTryAgain')));}finally{if(seq===generation.current)setLoading(false);}}
+ async function load(fresh=false){if(!project)return;const seq=++generation.current,key=queryKey;if(!whole&&stepWords&&!fresh&&stepRows?.projectId===project.id&&stepRows.read){setLoading(false);return;}setLoading(true);try{if(whole||stepWords){const rows=await taskRecords<Task>(project.id);if(seq===generation.current){if(whole)setTasks(rows);else setStepRows({projectId:project.id,rows,read:true});setError('');cache?.replace(taskListKey(project.id),rows);}}else{const page=await taskPage<Task>(project.id,{...query,locale:getCurrentLocale()});if(seq===generation.current){setServed({key,page});setError('');}}}catch{if(seq===generation.current)setError(() => ($t('optimizationWork.notLoadTasksTryAgain')));}finally{if(seq===generation.current)setLoading(false);}}
+ // A change made on the list reads again what the page shows when it is saved, not what it showed when it was made.
+ const reload=useRef(load);useEffect(()=>{reload.current=load;});
  useEffect(()=>{void load();return()=>{generation.current++;};},[project?.id,whole,whole?'':queryKey]);
- // A new search starts again from its first page.
- const seenQ=useRef(q);useEffect(()=>{if(seenQ.current===q)return;seenQ.current=q;if(params.has('page'))updateParams(p=>p.delete('page'),true);},[q]);
  useEffect(()=>{if(!project)return;const c=new AbortController();void Promise.resolve().then(()=>api.action<AgentStatus>('nrAgent','status',{method:'POST',body:{projectId:String(project.id)},signal:c.signal})).then(a=>{if(!c.signal.aborted)setAgents(a);},()=>undefined);return()=>c.abort();},[project?.id]);
  useEffect(()=>{const task=params.get('task');if(task)navigate('/actions/'+encodeURIComponent(task),{replace:true});},[params.get('task')]);
  function param(key:string,value:string){updateParams(p=>{if(p.get('status')==='closed')p.delete('status');if(p.get('scope')==='archived')p.set('scope','closed');if(key==='playbookName')p.delete('playbook');if(key==='scope'&&value==='waiting'){p.delete('status');p.delete('owner');}
@@ -93,7 +99,7 @@ export default function OptimizationWork(){
   p.delete('page');
   value?p.set(key,value):p.delete(key);},key==='q');}
  // The task as the server saved it; a page of the List is read again, since the task may have left its scope.
- function saved(t:Task,d:TaskData):Task{const next={...t,...d.task,evidence:{...t.evidence,work:d.work}} as Task;setTasks(rows=>rows.map(row=>row.id===t.id?{...row,...d.task,evidence:{...row.evidence,work:d.work}}:row));if(!whole){setServed(l=>l&&{...l,rows:l.rows.map(row=>row.id===t.id?next:row)});setStepRows(rows=>rows?.map(row=>row.id===t.id?next:row));void load();}refreshNavBadges();return next;}
+ function saved(t:Task,d:TaskData):Task{const next={...t,...d.task,evidence:{...t.evidence,work:d.work}} as Task;setTasks(rows=>rows.map(row=>row.id===t.id?{...row,...d.task,evidence:{...row.evidence,work:d.work}}:row));setStepRows(l=>l&&{...l,rows:l.rows.map(row=>row.id===t.id?next:row),read:false});if(!whole){setServed(l=>l&&{...l,page:{...l.page,rows:l.page.rows.map(row=>row.id===t.id?next:row)}});void reload.current(true);}refreshNavBadges();return next;}
  async function move(t:Task,target:BoardState){
   if(!project||pending.current)return;
   if(target==='done'&&workState(t.evidence?.work,t.status)!=='done'&&!(await confirmAction({title:() => ($t('optimizationWork.confirmWorkDone')),description:() => ($t('optimizationWork.nothingPublishedCannotCompletedWithout')),action:'optimizationWork.markDone',destructive:false})))return;
@@ -123,9 +129,9 @@ export default function OptimizationWork(){
  const isDone=(t:Task)=>!isClosed(t.evidence?.work)&&workState(t.evidence?.work,t.status)==='done';
  const isAside=(t:Task)=>isSnoozed(t.evidence?.work);
  // 当前 is what is still under way (the board also shows its 已完成 column); 已完成 and 已关闭 are their own lists.
- const counts=whole?{closed:tasks.filter(t=>isClosed(t.evidence?.work)).length,done:tasks.filter(isDone).length,snoozed:tasks.filter(isAside).length,waiting:tasks.filter(t=>isWaitingTask(t,mine)).length,current:0}:listed?.counts;
+ const counts=whole?{closed:tasks.filter(t=>isClosed(t.evidence?.work)).length,done:tasks.filter(isDone).length,snoozed:tasks.filter(isAside).length,waiting:tasks.filter(t=>isWaitingTask(t,mine)).length,current:0}:lastRead?.counts;
  if(whole&&counts)counts.current=tasks.length-counts.closed-counts.done-counts.snoozed;
- const taskCount=whole?tasks.length:listed?.all??0;
+ const taskCount=whole?tasks.length:lastRead?.all??0;
  // The board's Done column keeps what is still watched and what finished in the last week (board-done.ts); the rest is
  // in the Done list, which its last line opens.
  const onBoardNow=(t:Task)=>!isDone(t)||onBoard(t.evidence?.work,t.updatedAt);

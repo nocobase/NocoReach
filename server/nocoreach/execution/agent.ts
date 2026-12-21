@@ -84,6 +84,20 @@ export class AgentStore {
     const origins = Array.isArray(s?.sites) ? s.sites.map(x => x?.origin) : [s?.origin];
     return [...new Set(origins.map(repoUrlKey).filter((u): u is string => Boolean(u)))];
   }
+  /**
+   * The project's default Agent and the Agents a task may name, by id and name only: what Tasks › List needs to filter
+   * by Agent and sort by Executor (shared/task-list.ts taskAgentOf), without `status`'s availability, runtimes and run
+   * health. The same Agents `status` lists, so the list groups tasks as the page names them.
+   */
+  async choices(project: string): Promise<{ agentId: string | null; defaultAgentId: string | null; options: { id: string; name: string }[] }> {
+    const d = await this.doc(project), proxy = this.s.p.demoAgent;
+    if (proxy && this.s.p.demoConfiguration?.enabled) {
+      const online = await proxy.prepare().catch(() => false);
+      return { agentId: proxy.id, defaultAgentId: proxy.id, options: online ? [{ id: proxy.id, name: proxy.title }] : [] };
+    }
+    const options = await this.s.p.agents.agents.listActive(this.s.p.agents.tx.read());
+    return { agentId: d.agentId, defaultAgentId: d.agentId, options: options.map(a => ({ id: a.id, name: a.name })) };
+  }
   async status(project: string, taskAgentId?: string, actor?: string, viewer?: { seesMachines: boolean }) {
     const d = await this.doc(project), agents = this.s.p.agents;
     const proxy = this.s.p.demoAgent;

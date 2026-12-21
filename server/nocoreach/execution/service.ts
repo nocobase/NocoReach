@@ -1556,7 +1556,8 @@ export class TaskService {
   // `badges`). The project's Agents are read only for the Agent filter or the Executor sort.
   private async taskPage(project: string, rows: any[], v: TaskListQuery, c: any) {
     const me = String(c.auth.user.id), admin = c.state?.nrRole === 'admin';
-    const agents: AgentStatus | undefined = needsAgents(v) ? await this.agents.status(project, undefined, me, { seesMachines: admin }).catch(() => undefined) : undefined;
+    // A failed read fails the request, which the page shows with Reload, rather than leaving the Agent filter unapplied.
+    const agents: AgentStatus | undefined = needsAgents(v) ? await this.agents.choices(project) : undefined;
     const page = taskListPage(rows, v, { mine: owner => (owner ? String(owner) === me : admin), agents });
     return { ...page, rows: page.rows.map(taskListRow) };
   }

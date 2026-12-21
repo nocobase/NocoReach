@@ -10,7 +10,8 @@ import {
 import { expect, vi } from 'vitest';
 import { createStandaloneServer } from '../../server/standalone';
 import { nocoReachToken } from '../../server/providers/nocoreach';
-import { taskListPage } from '../../shared/task-list';
+import { AgentStore } from '../../server/nocoreach/execution/agent';
+import { taskListPage, UNASSIGNED } from '../../shared/task-list';
 
 vi.setConfig({ hookTimeout: 120000, testTimeout: 60000 });
 const test = createAppTest({
@@ -170,6 +171,36 @@ test('the task list is read a page at a time, with counts and choices over every
   expect(waiting.rows.every((r) => r.evidence.no % 2 === 0)).toBe(true);
   const snoozed = (await list({ paged: true, scope: 'snoozed' })) as Page;
   expect(snoozed.rows.map((r) => r.evidence.no)).toEqual([3, 7]);
+
+  // The Agent filter reads only the project's default Agent and the Agents' names, not each Agent's status. No Agent
+  // is set up here, so every task is unassigned and an Agent's filter finds none.
+  const status = vi.spyOn(AgentStore.prototype, 'status');
+  const unassigned = (await list({ paged: true, agent: UNASSIGNED })) as Page;
+  expect(unassigned.total).toBe(first.total);
+  const other = (await list({ paged: true, agent: 'agent-x' })) as Page;
+  expect(other.total).toBe(0);
+  expect(status).not.toHaveBeenCalled();
+  // When they cannot be read the request fails, and the page offers Reload, rather than every task passing a filter
+  // the page shows as chosen.
+  vi.spyOn(AgentStore.prototype, 'choices').mockRejectedValueOnce(
+    new Error('agents unavailable'),
+  );
+  const failed = await client.fetch('/nocoreach/nrTaskWork/list', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', origin: 'http://localhost' },
+    body: JSON.stringify({
+      projectId: '1',
+      paged: true,
+      agent: 'agent-x',
+    }),
+  });
+  expect(failed.status).toBeGreaterThanOrEqual(400);
+  // A list without the Agent filter or the Executor sort does not read them.
+  const choices = vi.spyOn(AgentStore.prototype, 'choices');
+  choices.mockClear();
+  await list({ paged: true });
+  expect(choices).not.toHaveBeenCalled();
+  vi.restoreAllMocks();
 });
 
 test('Current step sorts by the words the page gives, and the page size is bounded', () => {
