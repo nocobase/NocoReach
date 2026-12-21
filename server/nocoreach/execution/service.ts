@@ -22,7 +22,7 @@ import { findPages, ownLink } from '../../../shared/page-search.js';
 import { listResults, readResult, resultBoard } from './result-view.js';
 import { ArticleFlow, articleStepIndex, runWrites } from './article-flow.js';
 import { ArticleEditing } from './article-edit.js';
-import { playbookTitle, retitle } from './task-title.js';
+import { playbookTitle, retitle, type AutoTitle } from './task-title.js';
 import { KEEPS_SNOOZE, snoozeInstant } from './snooze.js';
 import { STARTS_KEY, restartOf, withStart } from './restarts.js';
 import { ActiveRuns, type SnapshotRows } from './active-runs.js';
@@ -115,12 +115,44 @@ export function adaptPage(task: any, work: Work, site: any, identity: PageIdenti
   return { url, title: work.article?.title || String(task.title || '') };
 }
 
+type CommandTask = {
+  id: string | number;
+  projectId: string | number;
+  title: string;
+  evidence: {
+    autoTitle?: AutoTitle;
+    work?: Work;
+    handoff?: { taskId?: string };
+    simulated?: boolean;
+    context?: unknown;
+    insight?: unknown;
+  };
+};
+
+type TaskCommand = Record<string, unknown> & {
+  command: string;
+  requestId: string;
+  taskId: string | number;
+  revision: number;
+  delivery?: { also?: unknown };
+  link?: { articleId?: unknown };
+  release?: { note?: unknown; pages?: unknown };
+};
+
+function isOneOf<T extends string>(
+  choices: readonly T[],
+  value: unknown,
+): value is T {
+  const allowed: readonly unknown[] = choices;
+  return allowed.includes(value);
+}
+
 type CommandContext = {
   project: string;
   taskId: string;
-  task: Awaited<ReturnType<TaskService['task']>>;
+  task: CommandTask;
   w: Work;
-  v: Parameters<TaskService['updateTask']>[1];
+  v: TaskCommand;
   actor: string;
   actorName: string;
   tx: LegacyTransaction;
@@ -179,7 +211,7 @@ export class TaskService {
       if (rows.length < 100) return out;
     }
   }
-  async task(project: string, id: string, tx?: any) {
+  async task(project: string, id: string, tx?: any): Promise<CommandTask> {
     if (!ID.test(String(id))) return fail(systemMessageText('taskWork.invalidTaskNumber'));
     const row = await this.repo('nrTasks').findOne({ filter: { id, projectId: project }, transaction: tx });
     if (!row) return fail(systemMessageText('taskWork.taskNotExistNotBelong'), 404);
@@ -379,7 +411,7 @@ export class TaskService {
     // Membership-only rechecks use the caller's transaction connection.
     if (!await policy.roleOf(this.p.db, actor)) return fail(systemMessageText('taskExecution.executionAuthorizationExpired'), 403);
   }
-  async update(project: string, v: any, actor: string, actorName: string) {
+  async update(project: string, v: TaskCommand, actor: string, actorName: string) {
     return this.updateTask(project, v, actor, actorName);
   }
   private flowStage(w: Work, key: unknown, kinds: StageKind[]) {
@@ -738,7 +770,7 @@ export class TaskService {
     await this.p.db.sequelize.transaction(async (tx: any) => this.put(flag, { at: now(), archived: n }, tx));
     return n;
   }
-  async updateTask(project: string, v: any, actor: string, actorName: string) {
+  async updateTask(project: string, v: TaskCommand, actor: string, actorName: string) {
     if (!v || !/^[a-zA-Z0-9-]{20,80}$/.test(v.requestId || '') || !Number.isSafeInteger(v.revision) || v.revision < 0) return fail(systemMessageText('taskExecution.invalidRequestIdVersion'));
     const taskId = String(v.taskId);
     if (['startTask', RESTART_ACTION, 'approveStage', 'retryStage', 'retryMerge', 'retryPublish', 'revertRelease', 'confirmPublish'].includes(v.command) && this.p.db.access)
@@ -746,14 +778,13 @@ export class TaskService {
     // Read plugin state outside the business lock (SQLite may have a single connection).
     // Recheck ownership, revision, current stage and run eligibility under the lock below.
     const snoozeZone = v.command === 'snoozeTask' ? await this.snoozeZone() : undefined;
-    const recoveryRequest = v as { command?: string; runId?: string; stageKey?: string };
     let recoverySummary: string | null = null;
-    if (recoveryRequest.command === 'recoverResult') {
+    if (v.command === 'recoverResult') {
       await this.authorized(actor, project);
       const work = projectWork(await this.task(project, taskId));
       if (work.humanOwnerId !== actor && await policy.roleOf((this.p as { db: LegacyDatabase }).db, actor) !== 'admin')
         return fail(systemMessageText('agentResult.recoveryUnavailable'), 403);
-      const run = await this.snapshot(this.key('run', project, taskId, String(recoveryRequest.runId))) as Run | null;
+      const run = await this.snapshot(this.key('run', project, taskId, String(v.runId))) as Run | null;
       if (!run) return fail(systemMessageText('agentResult.recoveryUnavailable'), 409);
       if (run.actor !== actor) await this.authorized(run.actor, project);
       if (run.ownerId !== actor && run.ownerId !== run.actor) await this.authorized(run.ownerId, project);
@@ -951,7 +982,7 @@ export class TaskService {
 
   private async moveWork(ctx: CommandContext): Promise<'unchanged' | 'save'> {
     const { project, taskId, w, tx, event } = ctx;
-    if (!['todo', 'doing', 'review', 'done'].includes(ctx.v.state))
+    if (!isOneOf(['todo', 'doing', 'review', 'done'], ctx.v.state))
       return fail(systemMessageText('taskExecution.invalidWorkState'));
     // A column has no order of its own (2026-11-02: the board shows each column newest activity first), so a move
     // within the task's column changes nothing and records nothing; an old client's beforeId is ignored.
@@ -1021,7 +1052,7 @@ export class TaskService {
     await this.member(actor, tx);
     if (w.stage !== 'plan' || w.plan)
       return fail(systemMessageText('taskExecution.planExistsKeepAdjust'), 409);
-    if (!['content', 'research'].includes(v.kind))
+    if (!isOneOf(['content', 'research'], v.kind))
       return fail(systemMessageText('taskExecution.pickContentChangeResearch'));
     const scope = text(v.scope, 5000);
     w.simple = true;
@@ -1334,7 +1365,7 @@ export class TaskService {
     if (
       !['verification', 'done'].includes(w.stage) ||
       !w.receipt?.note ||
-      !['met', 'unmet', 'inconclusive'].includes(v.outcome)
+      !isOneOf(['met', 'unmet', 'inconclusive'], v.outcome)
     )
       return fail(
         systemMessageText('taskExecution.recordRunPickVerificationVerdict'),
@@ -1927,7 +1958,7 @@ export class TaskService {
       w.stage !== 'done' ||
       w.playbook?.kind !== 'plan' ||
       w.repurpose ||
-      !nextSteps.includes(v.next) ||
+      !isOneOf(nextSteps, v.next) ||
       w.nextTaskId
     )
       return fail(
@@ -3043,7 +3074,7 @@ export class TaskService {
         await this.p.project(project); ctx.body = await fn(project, v, ctx); await next();
       } catch (e: any) { ctx.throw(e.status || 502, e.status ? e.message : systemMessageText('taskExecution.taskRequestNotCompleteEdits')); }
     };
-    const update = (project: string, v: any, c: any) => this.update(project, v, String(c.auth.user.id), c.auth.user.nickname || c.auth.user.username || String(c.auth.user.id));
+    const update = (project: string, v: TaskCommand, c: any) => this.update(project, v, String(c.auth.user.id), c.auth.user.nickname || c.auth.user.username || String(c.auth.user.id));
     this.p.app.resourceManager.define({ name:'nrContentIndex', actions:{createWork:wrap((p,v,c)=>this.createContentWork(p,v,String(c.auth.user.id),c.auth.user.nickname||c.auth.user.username||String(c.auth.user.id))),list:wrap(p=>this.contentList(p)),save:wrap((p,v,c)=>this.contentSave(p,v,String(c.auth.user.id)))} });
     this.p.app.acl.allow('nrContentIndex',['list','save','createWork'],'loggedIn');
     this.p.app.resourceManager.define({ name: 'nrPlaybooks', actions: { list: wrap(p => this.playbooks.list(p)), save: wrap((p, v) => this.playbooks.save(p, v)), copy: wrap((p, v) => this.playbooks.copy(p, v)), remove: wrap((p, v) => this.playbooks.remove(p, v)), restore: wrap((p, v) => this.playbooks.restore(p, v)), draft: wrap(async (p, v) => draftPlaybook(v, await this.playbooks.list(p), await this.p.project(p), (system: string, user: string) => this.provider.complete(system, user))) } });
