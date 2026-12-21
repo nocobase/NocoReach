@@ -165,7 +165,7 @@ test('a project-member role reaches only the projects its holder belongs to', as
       },
     }),
   });
-  expect(issued.status, await issued.clone().text()).toBe(200);
+  expect(issued.status).toBe(200);
   const { secret } = (await issued.json()).data as { secret: string };
   const keyed = await testApp.fetch(
     new Request(
