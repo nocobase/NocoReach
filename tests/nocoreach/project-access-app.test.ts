@@ -267,7 +267,7 @@ test('me names the projects a person belongs to, which decide their project-memb
     projectIds: [first],
     expectedProjects: [],
   });
-  expect(saved.status, await saved.clone().text()).toBe(200);
+  expect(saved.status).toBe(200);
   const me = await client.fetch('/nocoreach/nrMembers/me', {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: 'http://localhost' },
