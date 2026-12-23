@@ -8,6 +8,8 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { NavigationGuardProvider } from '@nocobase/app-client';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import AnalysisRules from '#pages/analysis-rules';
@@ -141,8 +143,14 @@ beforeEach(() => {
   );
 });
 afterEach(cleanup);
+// The page asks before discarding a new scheme's name (2026-12-21), through the app's navigation guard.
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <MemoryRouter>
+    <NavigationGuardProvider>{children}</NavigationGuardProvider>
+  </MemoryRouter>
+);
 const start = async () => {
-  const ui = render(<AnalysisRules />, { wrapper: MemoryRouter });
+  const ui = render(<AnalysisRules />, { wrapper });
   await screen.findByText('规则');
   return ui;
 };
@@ -409,7 +417,7 @@ test('scheme selection reloads its own rules and copy opens a modal with source 
       };
     return previous(resource, op, options);
   });
-  render(<AnalysisRules />, { wrapper: MemoryRouter });
+  render(<AnalysisRules />, { wrapper });
   await screen.findByText('我的方案');
   await userEvent.click(
     screen.getByRole('button', { name: /第二方案\s*未启用/ }),
@@ -445,7 +453,7 @@ test('add-rule validation messages update when switching language without cleari
     storeRevision: 0,
     schemes: [{ id: 'default', name: '默认分析', version: 1 }],
   });
-  render(<AnalysisRules />, { wrapper: MemoryRouter });
+  render(<AnalysisRules />, { wrapper });
   await userEvent.click(
     await screen.findByRole('button', { name: '添加规则', exact: true }),
   );
