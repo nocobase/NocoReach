@@ -419,7 +419,7 @@ function StandingTags({ lines }: { lines: Line[] }) {
       [
         'grey',
         'strategy.expiredCount',
-        count((x) => x.st.reason === 'expired'),
+        count((x) => x.st.reason === 'expired' || x.st.reason === 'cooled'),
       ],
     ];
   return (

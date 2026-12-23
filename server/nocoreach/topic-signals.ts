@@ -1,10 +1,14 @@
 // @ts-nocheck
 import { systemMessageText } from '../../shared/i18n/messages.js';
 import { topicKey } from '../../shared/followed-topics.js';
-import { TOPIC_SOURCES } from '../../shared/growth.js';
+import {
+  HN_EXPIRE_HOURS,
+  HN_FRESH_HOURS,
+  TOPIC_SOURCES,
+} from '../../shared/growth.js';
 import { kit } from './growth-signals.js';
 import { chartWeeks, coverage, weekOf } from './topic-weeks.js';
-import { occurrences } from './hackernews-source.js';
+import { occurrences, storyHeat } from './hackernews-source.js';
 // Trending topics and what people keep asking (2026-11-10 step 2b): growth points read from what the followed topics'
 // sources already found (Reddit threads, Hacker News stories, YouTube videos, GitHub repositories), the weekly counts
 // (topic-weeks.ts) and the weekly AI reading of their titles (topic-discovery.ts). Like growth-signals.ts, every
@@ -15,15 +19,17 @@ import { occurrences } from './hackernews-source.js';
 //   eight weeks is compared (topic-weeks.ts: a week not read has no count, never 0); topics with too few such sources
 //   are listed in one Watching item (topic-baseline) that says how far each source has got.
 // - new-topic: a phrase the AI found more and more often in the topics' discussions, not followed yet.
-// - topic-hot: this week's hottest Hacker News stories (points, comments, products named in the comments) and Reddit
-//   threads (Google's order among the week's threads, products named in what Google shows). Reddit's votes and comment
-//   counts are not known, so none are shown.
+// - topic-hot: the Hacker News stories of the last HN_FRESH_HOURS rising fastest (points an hour, comments, products named
+//   in the comments; 2026-12-23), each expiring HN_EXPIRE_HOURS after it was posted, and this week's Reddit threads
+//   (Google's order among the week's threads, products named in what Google shows). Reddit's votes and comment counts are
+//   not known, so none are shown.
 // - asked-often: a question asked again and again in the forum and the topics' Reddit and Hacker News posts that no page
 //   of the site answers.
 // - youtube-hot: a video on a topic with many views in the last 30 days.
 
 const { text, figure, col, table, growth, signal, n, sum, strengthOf } = kit;
 const DAY = 86400000;
+const HOUR = 3600000;
 const NAME = {
   reddit: 'Reddit',
   hackernews: 'Hacker News',
@@ -39,6 +45,8 @@ const LINK = {
 // A source rises with at least this many discussions in the last 4 weeks, so 0 → 1 is no rise.
 const MIN_SOURCE = 3;
 const day = (v) => (typeof v === 'string' && v ? v.slice(0, 10) : null);
+/** A time as the stored facts and the model read it: "2026-12-21 15:50 UTC". */
+const utcMinute = (iso) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 const mean = (list) =>
   list.length ? list.reduce((a, b) => a + b, 0) / list.length : null;
 const onTopic = (item, key) =>
@@ -471,20 +479,24 @@ const namedText = (list) =>
     .join(' · ');
 
 /**
- * This week's hottest discussions on the followed topics: Hacker News stories with many points, and the Reddit threads
- * Google puts first among the week's threads on a topic. At most two from each, three in all.
+ * The hottest discussions on the followed topics: the Hacker News stories of the last HN_FRESH_HOURS gaining points
+ * fastest, with enough points for their age (`storyHeat`), and the Reddit threads Google puts first among the week's
+ * threads on a topic. At most two from each, three in all.
  */
 function hotDiscussionSignals({ rd, hn, followed, names, now, V }) {
   const since = new Date(now - 7 * DAY).toISOString(),
     keys = new Map((followed || []).map((t) => [topicKey(t), t])),
     out = [];
+  const freshFrom = new Date(now - HN_FRESH_HOURS * HOUR).toISOString(),
+    readAt = new Date(now).toISOString();
   const stories = Object.values(hn?.topicStories || {})
-    .filter(
-      (s) => s.createdAt >= since && s.points >= V('topic-hot', 'minPoints'),
-    )
-    .sort((a, b) => b.points + b.comments - (a.points + a.comments))
+    .filter((s) => s.createdAt >= freshFrom)
+    .map((s) => ({ ...s, heat: storyHeat(s, readAt) }))
+    .filter((s) => s.points >= V('topic-hot', 'minPoints') * s.heat.share)
+    .sort((a, b) => b.heat.perHour - a.heat.perHour)
     .slice(0, 2);
   for (const s of stories) {
+    const perHour = n(Math.max(1, Math.round(s.heat.perHour)));
     const topic =
         (s.topics || []).find((t) => keys.has(topicKey(t))) ||
         s.topics?.[0] ||
@@ -506,7 +518,9 @@ function hotDiscussionSignals({ rd, hn, followed, names, now, V }) {
           systemMessageText('growthSignals.hotStoryFacts', {
             0: n(s.points),
             1: n(s.comments),
-            2: day(s.createdAt),
+            2: n(Math.round(s.heat.hours)),
+            3: perHour,
+            4: utcMinute(s.createdAt),
           }),
           ...(s.commentsRead
             ? [
@@ -518,13 +532,16 @@ function hotDiscussionSignals({ rd, hn, followed, names, now, V }) {
             : []),
           ...(s.excerpts || []).slice(0, 2).map((e) => e.text),
         ],
-        strength: strengthOf(s.points + s.comments * 2),
+        // As the points and comments of a story that had its first hours behind it, so a new one is not left out.
+        strength: strengthOf((s.points + s.comments * 2) / s.heat.share),
         action: 'reply',
         growth: {
           ...growth(
             'hot-discussion',
             [
-              figure('points', s.points),
+              figure('points', s.points, {
+                detail: text('growth.detail.perHour', { 0: perHour }),
+              }),
               figure('comments', s.comments),
               s.commentsRead
                 ? figure('namedInComments', namedText([...inComments]) || '—', {
@@ -538,7 +555,7 @@ function hotDiscussionSignals({ rd, hn, followed, names, now, V }) {
                       : {}),
                   })
                 : null,
-              figure('posted', day(s.createdAt), { format: 'date' }),
+              figure('posted', s.createdAt, { format: 'ago' }),
             ],
             (s.excerpts || []).length
               ? table(
@@ -554,6 +571,9 @@ function hotDiscussionSignals({ rd, hn, followed, names, now, V }) {
               : undefined,
           ),
           topic: { name: topic, followed: true },
+          expiresAt: new Date(
+            Date.parse(s.createdAt) + HN_EXPIRE_HOURS * HOUR,
+          ).toISOString(),
         },
       }),
     );

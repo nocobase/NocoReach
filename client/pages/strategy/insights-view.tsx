@@ -22,7 +22,7 @@ import {daysBetween,type Verdict} from './watch';
 import {isZero,situationLines} from './situation-lines';
 import {TASK_TAG,type TaskStanding} from './task-standing';
 import {distinctPages} from '../../../shared/task-start.js';
-import {growthOf} from '../../../shared/growth.js';
+import {growthOf,HN_EXPIRE_HOURS} from '../../../shared/growth.js';
 import {DiscussionWeeks} from './growth';
 // The playbooks that change the site's pages.
 const PAGE_PLAYBOOKS=new Set(['optimize-page','tech-fix']);
@@ -206,6 +206,7 @@ export function statusOf(s:Signal,state:StrategyState,tasks:ChangeTask[]):Status
  if(x.next==='task'){const task=x.taskStanding??'todo';return {label:TASK_TAG[task][1](),tone:TASK_TAG[task][0],next:'task',taskId:x.taskId,taskNo:x.taskNo,task,why:$t('strategy.taskHandling',{0:x.taskNo?` T-${x.taskNo}`:''})};}
  if(x.next==='opportunity')return {label:$t('common.act'),verdict:'do',tone:'amber',next:'opportunity',row:x.row,reason:review?.reason,earlier,why:$t('strategy.aiSuggestsActingWroteUp')};
  if(x.dismissed)return {label:$t('strategy.dismissed'),dismissed:true,tone:'slate',next:'hand',ignored:x.ignored,reason:x.ignored?review?.reason:undefined,earlier,why:$t(x.ignored?'strategy.ignoredChangeIfChangeMind':'strategy.dismissedMatchingOpportunityIfChange')};
+ if(x.cooled)return {...getVerdict().skip,label:$t('strategy.expired'),next:'hand',earlier,why:$t('strategy.expiredCooled',{0:HN_EXPIRE_HOURS})};
  if(review)return {...getVerdict()[review.verdict],next:'hand',reason:review.reason,earlier,why:review.verdict==='do'?$t('strategy.aiSuggestsActingNotWrite'):$t('strategy.ifDisagreeStillHandOff',{0:getVerdict()[review.verdict].why})};
  return {label:$t('strategy.awaitingVerdict'),tone:'grey',next:'judge',why:$t('strategy.analysisNotReachedVerdictChange'),earlier};
 }

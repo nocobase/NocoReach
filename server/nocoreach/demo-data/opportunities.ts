@@ -109,6 +109,7 @@ export function opportunityHistory(
     ignored?: number;
     found?: number;
     skill?: { id: string; name: string };
+    post?: { title: string; url: string };
   }[] = [
     ...(which === 'main' ? acmeGrowthBriefs : crmGrowthBriefs)(
       context.clock.now,
@@ -132,6 +133,9 @@ export function opportunityHistory(
       ...(brief.ignored ? { ignored: brief.ignored } : {}),
       ...(brief.found ? { found: brief.found } : {}),
       ...(brief.skill ? { skill: brief.skill } : {}),
+      ...(brief.post
+        ? { post: { title: brief.post.title[lang], url: brief.post.url } }
+        : {}),
     })),
     ...copy.briefs.map(
       ([
@@ -201,13 +205,16 @@ export function opportunityHistory(
       ...(entry.skill ? { skill: entry.skill } : {}),
     };
   });
+  const posts = new Map(
+    entries.map((e) => [`editorial-opportunity-${e.key}`, e.post]),
+  );
   const signalFor = (card: Opportunity): Signal => ({
     key: card.signalIds![0],
     type: 'editorial',
     source: card.sources![0],
-    title: card.title,
+    title: posts.get(card.id)?.title ?? card.title,
     facts: [card.observation, copy.notice],
-    url: card.target,
+    url: posts.get(card.id)?.url ?? card.target,
     strength: card.priority === 'high' ? 90 : 65,
     actionable: true,
     action: card.newPage ? 'create' : 'optimize',

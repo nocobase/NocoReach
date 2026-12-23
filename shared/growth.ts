@@ -70,8 +70,8 @@ export type GrowthText = {
 export type GrowthFigure = {
   label: GrowthText;
   value: number | string;
-  /** How a number reads; a count by default. */
-  format?: 'count' | 'percent' | 'position' | 'change' | 'date';
+  /** How a value reads: a count by default; `ago` is a time shown as how long ago it was ("8 h ago"). */
+  format?: 'count' | 'percent' | 'position' | 'change' | 'date' | 'ago';
   detail?: GrowthText;
   estimate?: boolean;
 };
@@ -175,7 +175,17 @@ export type Growth = {
    * Trending now headlines). Growths computed before then have none.
    */
   subject?: string;
+  /** When what it rests on is no longer worth acting on; none when it lasts (HN_EXPIRE_HOURS). */
+  expiresAt?: string;
 };
+
+/**
+ * A Hacker News story draws most of its comments within a day (2026-12-23 user decision: a story of two days ago is no
+ * longer worth joining). One is offered while posted within HN_FRESH_HOURS (server/nocoreach/topic-signals.ts), and an
+ * undecided opportunity resting on it leaves To do HN_EXPIRE_HOURS after it was posted (shared/strategy-pending.ts).
+ */
+export const HN_FRESH_HOURS = 24;
+export const HN_EXPIRE_HOURS = 48;
 
 /**
  * A stored growth as the pages may trust it: a known kind and between one and four figures. Its category is the one

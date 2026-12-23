@@ -240,6 +240,9 @@ describe('NocoReach semantic-key translations', () => {
       '需要你提供：': '需要准备',
       // Opportunities expire 14 days after the last analysis that raised them, not at the next one.
       '已过期：最新的分析没有再提出': '已过期：{0} 天内的分析都没有再提出',
+      // Hot discussion offers only Hacker News stories of the last 24 hours (2026-12-23).
+      'Hacker News 上分数够高的帖子（附评论里提到的产品），以及 Google 在本周话题的 Reddit 帖子里排在前面的帖子（拿不到 Reddit 的赞数和评论数）。Agent 起草回复，你确认后自己发。':
+        'Hacker News 上发布不到 24 小时、涨分最快的帖子（附评论里提到的产品；帖子越新，要求的分数越低），以及 Google 在本周话题的 Reddit 帖子里排在前面的帖子（拿不到 Reddit 的赞数和评论数）。Hacker News 的机会在帖子发布满 48 小时后自动过期。Agent 起草回复，你确认后自己发。',
       // YouTube is read through DataForSEO by search term every day (2026-11-02); historical aliases remain valid.
       '每词最多 5 条结果，合计最多 15 个视频；不代表完整搜索结果。字幕优先人工，再自动，最多保留 30,000 字符。':
         '每词最多 5 条结果，每次合计最多 15 个视频；不代表完整或最新搜索结果。仅获取视频信息和公开播放、点赞、评论数据，不读取字幕。',

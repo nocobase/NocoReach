@@ -640,3 +640,115 @@ it('one broad change backing different work, or two cards of one analysis, stay 
   expect(states.o1).toEqual({ state: 'archived', reason: 'replaced' });
   expect(sameWork(o8, o1)).toBe(true);
 });
+
+it('an undecided opportunity resting on a Hacker News story expires 48 hours after it was posted, by the clock', () => {
+  const HN = 'topic-hot:hackernews:';
+  const hot = (id: string, expiresAt?: string, posted = '2026-10-12') => ({
+    ...signal(`${HN}${id}`),
+    growth: {
+      kind: 'hot-discussion' as const,
+      category: 'trending' as const,
+      figures: [
+        {
+          label: { key: 'growth.figure.posted' },
+          value: posted,
+          format: 'date' as const,
+        },
+      ],
+      ...(expiresAt ? { expiresAt } : {}),
+    },
+  });
+  const cards = [
+    card('one', { signalIds: [`${HN}1`] }),
+    card('two', { signalIds: [`${HN}1`, `${HN}2`] }),
+    card('mixed', { signalIds: [`${HN}1`, 'rank'] }),
+    card('saved-before', { signalIds: [`${HN}3`] }),
+    card('restored', { signalIds: [`${HN}1`] }),
+    card('ignored', { signalIds: [`${HN}1`] }),
+    card('handed', { signalIds: [`${HN}1`] }),
+  ];
+  const s: StrategyState = {
+    ...state([]),
+    insights: batch(cards, 3, [
+      hot('1', '2026-10-14T08:00:00.000Z'),
+      hot('2', '2026-10-14T20:00:00.000Z'),
+      hot('3'),
+      signal('rank'),
+    ]),
+    opportunityMeta: {
+      restored: { status: 'pending', restoredAt: '2026-10-14T09:00:00Z' },
+      ignored: { status: 'ignored' },
+    } as StrategyState['opportunityMeta'],
+    proposals: [
+      { id: 'p', taskId: 7, insight: card('handed'), status: 'accepted' },
+    ] as unknown as StrategyState['proposals'],
+  };
+  const at = (now: string) =>
+    Object.fromEntries(
+      rowsFor(s).map((r) => {
+        const st = opportunityState(r, s, Date.parse(now));
+        return [r.card.id, st.reason ?? st.state];
+      }),
+    );
+  const rest = {
+    mixed: 'pending',
+    restored: 'pending',
+    ignored: 'ignored',
+    handed: 'task',
+  };
+  expect(at('2026-10-14T07:59:00Z')).toEqual({
+    ...rest,
+    one: 'pending',
+    two: 'pending',
+    'saved-before': 'pending',
+  });
+  // Two stories: with the later one. Saved without its time: 48 hours after the day it was posted.
+  expect(at('2026-10-14T08:00:00Z')).toEqual({
+    ...rest,
+    one: 'cooled',
+    two: 'pending',
+    'saved-before': 'pending',
+  });
+  expect(at('2026-10-15T00:00:00Z')).toEqual({
+    ...rest,
+    one: 'cooled',
+    two: 'cooled',
+    'saved-before': 'cooled',
+  });
+  // An earlier analysis's card expires the same way, before the 14 days without another analysis raising it.
+  const later: StrategyState = {
+    ...s,
+    insights: { ...batch([]), generatedAt: '2026-10-14' },
+    insightHistory: [s.insights!],
+  };
+  expect(
+    opportunityState(
+      rowsFor(later).find((r) => r.card.id === 'one')!,
+      later,
+      Date.parse('2026-10-14T08:00:00Z'),
+    ),
+  ).toEqual({ state: 'archived', reason: 'cooled' });
+});
+
+it('a change whose opportunity expired with its discussion is neither to do nor judged again', () => {
+  const key = 'topic-hot:hackernews:1',
+    s: StrategyState = {
+      ...state([]),
+      insights: batch([card('one', { signalIds: [key] })], 3, [
+        {
+          ...signal(key),
+          growth: {
+            kind: 'hot-discussion',
+            category: 'trending',
+            figures: [],
+            expiresAt: '2026-10-14T08:00:00.000Z',
+          },
+        },
+      ]),
+    };
+  expect(signalDisposition({ key }, s, [])).toMatchObject({
+    next: 'hand',
+    cooled: true,
+  });
+  expect(insightPending(s, [])).toBe(0);
+});

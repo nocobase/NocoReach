@@ -1436,7 +1436,9 @@ function pageIssueGrowth({ issue, pages, total }) {
 function growthForModel(g) {
   const value = (f) =>
     typeof f.value !== 'number'
-      ? String(f.value)
+      ? f.format === 'ago'
+        ? `${f.value.slice(0, 16).replace('T', ' ')} UTC`
+        : String(f.value)
       : f.format === 'percent'
         ? `${(f.value * 100).toFixed(1)}%`
         : f.format === 'change'

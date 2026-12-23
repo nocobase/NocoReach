@@ -84,6 +84,30 @@ test('a concurrent edit (409) is retried once with the fresh revision; unparseab
  const r=await h.a.run('1','workflow');assert.equal(r.ok,true);assert.equal(h.saved[0].revision,4);
  const bad=harness({reply:'抱歉，我无法完成'});const f=await bad.a.run('1','workflow');assert.equal(f.ok,false);assert.match(f.error,/可解析/);assert.equal((await bad.a.status('1')).last.attempts,1);
 });
+// Hacker News as the analysis sees it: each read takes the next outcome (whether every topic was read, or an error).
+function hackerNews(h,{last=null,outcomes=[true],status='active'}={}){const order=[],state={terms:['acme'],status,freshSync:last};
+ h.plugin.hackernews={state:async()=>state,freshen:async()=>{order.push('read');const r=outcomes.shift();if(r instanceof Error)throw r;return typeof r==='function'?r():r;}};
+ const context=h.plugin.strategy.context;h.plugin.strategy.context=async(...args)=>{order.push('analysis');return context(...args);};
+ return order;}
+const minutesAgo=n=>new Date(Date.now()-n*60000).toISOString();
+test('the last day of Hacker News is read right before the analysis, unless it was within the last hour',async()=>{
+ const reply='{"observations":["a"],"insights":[]}';
+ const run=async(options,project='1')=>{const h=harness({reply}),order=hackerNews(h,options);h.plugin.demoProjects={has:id=>id==='9'};assert.equal((await h.a.run(project,'workflow')).ok,true);return order;};
+ assert.deepEqual(await run({}),['read','analysis']);
+ assert.deepEqual(await run({last:{ok:true,at:minutesAgo(24*60)}}),['read','analysis']);
+ assert.deepEqual(await run({last:{ok:true,at:minutesAgo(20)}}),['analysis']);
+ assert.deepEqual(await run({last:{ok:false,at:minutesAgo(20)}}),['read','analysis']);
+ assert.deepEqual(await run({status:'disconnected'}),['analysis']);
+ assert.deepEqual(await run({},9),['analysis'],'a demo project keeps its data');
+});
+test('a Hacker News read that fails is tried once more and never fails or holds the analysis',async()=>{
+ const reply='{"observations":["a"],"insights":[]}';
+ const run=async outcomes=>{const h=harness({reply}),order=hackerNews(h,{outcomes});assert.equal((await h.a.run('1','workflow')).ok,true);return order;};
+ assert.deepEqual(await run([false,true]),['read','read','analysis']);
+ assert.deepEqual(await run([new Error('unreachable'),new Error('unreachable')]),['read','read','analysis']);
+ const slow=harness({reply}),order=hackerNews(slow,{outcomes:[()=>new Promise(()=>{})]});await slow.a.refreshHackerNews('1',10);assert.deepEqual(order,['read']);
+ const unread=harness({reply});unread.plugin.hackernews={state:async()=>{throw new Error('database');},freshen:async()=>true};assert.equal((await unread.a.run('1','workflow')).ok,true);
+});
 test('only one run at a time; start returns immediately',async()=>{
  let release;const gate=new Promise(r=>{release=r;});const h=harness({reply:'{"observations":["a"],"insights":[]}'});h.a.model=async()=>{await gate;return {text:'{"observations":["a"],"insights":[]}',model:'m'};};
  const s1=await h.a.start('1','manual');assert.equal(s1.running,true);const s2=await h.a.start('1','manual');assert.equal(s2.running,true);release();await h.a.running;assert.equal(h.saved.length,1);assert.equal((await h.a.status('1')).running,false);

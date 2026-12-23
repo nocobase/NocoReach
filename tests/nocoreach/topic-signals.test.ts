@@ -25,6 +25,7 @@ import {
   resolver,
   ruleCost,
 } from '../../server/nocoreach/analysis-rules.js';
+import { growthForModel } from '../../server/nocoreach/growth-signals.js';
 import { growthOf } from '../../shared/growth.js';
 
 // Opportunities step 2b (2026-11-10): trending topics from the followed topics' discussions, what people keep asking,
@@ -472,7 +473,7 @@ test('new topics: the AI’s phrases counted in the discussions and on Hacker Ne
 });
 
 test('hot discussions: Hacker News with points, comments and the products its comments name; Reddit with Google’s order only', () => {
-  const since = new Date(NOW - 2 * 86400000).toISOString();
+  const since = new Date(NOW - 20 * 3600000).toISOString();
   const hn = {
     topicStories: {
       1: {
@@ -552,6 +553,24 @@ test('hot discussions: Hacker News with points, comments and the products its co
     'posted',
   ]);
   expect(story.growth.figures[2].value).toBe('Nimbus 9');
+  expect(story.growth.figures[0].detail).toEqual({
+    key: 'growth.detail.perHour',
+    params: { 0: '16' },
+  });
+  expect(story.growth.figures[3]).toMatchObject({
+    value: since,
+    format: 'ago',
+  });
+  expect(story.growth.expiresAt).toBe(
+    new Date(NOW + 28 * 3600000).toISOString(),
+  );
+  expect(growthOf(story.growth).expiresAt).toBe(story.growth.expiresAt);
+  // The figure is a time; the model reads it as one, and the facts say how long the points took.
+  expect(growthForModel(story.growth).figures.at(-1)).toMatch(
+    /2026-11-10 16:00 UTC$/,
+  );
+  expect(story.facts[0]).toMatch(/312.*141|20.*312/);
+  expect(story.facts[0]).toContain('2026-11-10 16:00 UTC');
   expect(story.action).toBe('reply');
   expect(keys(thread.growth)).toEqual([
     'googlePosition',
@@ -563,6 +582,55 @@ test('hot discussions: Hacker News with points, comments and the products its co
   expect(thread.growth.figures[3].value).toBe('Nimbus 2 · Acme 1');
   // Nothing about votes or comment counts for Reddit.
   expect(JSON.stringify(thread.growth)).not.toMatch(/vote|upvote|comments"/i);
+});
+
+test('hot discussions: Hacker News stories of the last 24 hours only, by how fast they gain points, with a threshold for their age', () => {
+  const story = (id, hours, points, extra = {}) => ({
+    id,
+    title: `Story ${id}`,
+    hnUrl: `https://news.ycombinator.com/item?id=${id}`,
+    points,
+    comments: 10,
+    createdAt: new Date(NOW - hours * 3600000).toISOString(),
+    readAt: new Date(NOW).toISOString(),
+    topics: [TOPIC],
+    ...extra,
+  });
+  const found = (...stories) =>
+    topic
+      .hotDiscussionSignals({
+        rd: null,
+        hn: { topicStories: Object.fromEntries(stories.map((s) => [s.id, s])) },
+        followed: [TOPIC],
+        names: [],
+        now: NOW,
+        V,
+      })
+      .map((s) => s.key.replace('topic-hot:hackernews:', ''));
+  // The most points in all, but the day before yesterday; then the fastest first, two at most.
+  expect(
+    found(
+      story('old', 40, 900),
+      story('steady', 23, 400),
+      story('rising', 5, 150),
+      story('slow', 22, 120),
+    ),
+  ).toEqual(['rising', 'steady']);
+  // 100 points are asked of a story 12 hours old or more, and in proportion of a newer one, 30 at least.
+  expect(found(story('a', 13, 99))).toEqual([]);
+  expect(found(story('a', 6, 49))).toEqual([]);
+  expect(found(story('a', 6, 50))).toEqual(['a']);
+  expect(found(story('a', 1, 29))).toEqual([]);
+  expect(found(story('a', 1, 30))).toEqual(['a']);
+  // The speed counts to when the points were read, not to an analysis hours later.
+  expect(
+    found(
+      story('read-early', 12, 100, {
+        readAt: new Date(NOW - 10 * 3600000).toISOString(),
+      }),
+      story('read-now', 12, 300),
+    ),
+  ).toEqual(['read-early', 'read-now']);
 });
 
 test('asked often: a group of questions with enough posts and no page answering it', () => {

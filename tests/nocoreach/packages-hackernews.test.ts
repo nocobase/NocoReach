@@ -111,6 +111,39 @@ test('Hacker News topic weeks: each topic is counted per whole week, twelve week
  assert.equal(counts().length,2,'later, the latest two weeks again');
  assert.equal(calls.filter(u=>new URL(u).pathname.startsWith('/api/v1/items/')).length,0,'comments are read again only after a day');
 });
+test('Hacker News before the daily analysis: only the last day’s stories on each topic are read, the fastest-rising with their comments, again after an hour',async()=>{
+ const now=Date.now(),HOUR=3600000,calls=[];let failing='';
+ const story=(id,hours,points,comments)=>({objectID:String(id),_tags:['story'],title:`Story ${id}`,points,num_comments:comments,created_at_i:Math.floor((now-hours*HOUR)/1000)});
+ const day=[story(1,4,60,30),story(2,20,90,40),story(3,3,4,1),story(4,30,900,90),...Array.from({length:6},(_,i)=>story(10+i,22,12+i,i?0:2))];
+ const read=async url=>{calls.push(url);const u=new URL(url);if(failing&&u.searchParams.get('query')===failing)throw new Error('unreachable');
+  if(u.pathname==='/api/v1/search')return {text:JSON.stringify({nbPages:1,hits:u.searchParams.get('query')==='"ai agents"'?day:[]})};
+  if(u.pathname.startsWith('/api/v1/items/'))return {text:JSON.stringify({children:[{type:'comment',text:'Acme does this',children:[]}]})};
+  return {text:JSON.stringify({nbPages:1,hits:[]})};};
+ let topics=['ai agents','low-code'];
+ const p={...plugin(),followedTopics:{of:async()=>topics},projects:{get:async()=>({name:'Acme'})},competitors:{state:async()=>({list:[]})}};
+ const last={at:'2026-12-20T00:00:00.000Z',ok:true};p.rows.push({id:99,key:'hackernews:1',payload:{terms:['acme'],status:'active',mentions:{},lastSync:last,topicStories:{old:{id:'old',title:'Old',points:5,comments:1,createdAt:new Date(now-9*DAY).toISOString(),topics:['low-code']}}}});
+ const s=new hn.HackerNewsSource(p,read);assert.equal(await s.freshen('1'),true);
+ const asked=calls.filter(u=>new URL(u).pathname==='/api/v1/search').map(u=>new URL(u).searchParams);
+ assert.deepEqual(asked.map(q=>q.get('query')),['"ai agents"','"low-code"'],'one request a topic, nothing else');
+ assert.ok(Math.abs(Number(asked[0].get('numericFilters').split('>')[1])-Math.floor((now-DAY)/1000))<5,'the last 24 hours');
+ const st=await s.state('1');
+ assert.deepEqual(Object.keys(st.topicStories).sort(),['1','13','14','15','2','old'],'the five rising fastest with enough points to tell; the saved ones stay');
+ assert.ok(Date.now()-Date.parse(st.topicStories['1'].readAt)<60000);assert.equal(st.topicStories['1'].commentsRead,1);assert.deepEqual(st.topicStories['1'].named.map(x=>x.mentions),[1]);
+ assert.deepEqual([st.freshSync.ok,st.freshSync.found],[true,5]);assert.deepEqual(st.lastSync,last,'the day’s sync is still due');
+ const items=()=>calls.filter(u=>new URL(u).pathname.startsWith('/api/v1/items/')).map(u=>u.split('/').at(-1)).sort();
+ assert.deepEqual(items(),['1','2']);
+ const again=async minutes=>{for(const x of Object.values(p.rows[0].payload.topicStories))if(x.commentsReadAt)x.commentsReadAt=new Date(Date.now()-minutes*60000).toISOString();calls.length=0;const ok=await s.freshen('1');return [ok,items()];};
+ assert.deepEqual(await again(30),[true,[]]);assert.deepEqual(await again(90),[true,['1','2']]);
+ failing='"low-code"';assert.equal((await again(90))[0],false,'a topic that failed is told');assert.equal((await s.state('1')).freshSync.ok,false);assert.ok((await s.state('1')).topicStories['1']);
+ failing='';topics=[];calls.length=0;assert.equal(await s.freshen('1'),true);assert.equal(calls.length,0,'nothing to read without topics');
+});
+test('Hacker News story heat: points an hour to when they were read, and the share of the threshold for its age',()=>{
+ const at='2026-12-21T12:00:00.000Z',heat=(createdAt,points,readAt)=>hn.storyHeat({createdAt,points,...(readAt?{readAt}:{})},at);
+ assert.deepEqual(heat('2026-12-21T02:00:00.000Z',200),{hours:10,perHour:20,share:10/12});
+ assert.deepEqual(heat('2026-12-21T11:50:00.000Z',5),{hours:1,perHour:5,share:0.3},'an hour at least');
+ assert.equal(heat('2026-12-20T12:00:00.000Z',240).share,1);
+ assert.equal(heat('2026-12-21T02:00:00.000Z',200,'2026-12-21T06:00:00.000Z').perHour,50);
+});
 test('Hacker News topic weeks: a count that fails is kept as failed, not as weeks with no stories',async()=>{
  let failing=true;
  const read=async url=>{const u=new URL(url);
