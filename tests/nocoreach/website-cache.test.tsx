@@ -496,13 +496,17 @@ it('evicts stored reports when unmounted without invalidating other projects', a
   expect(fetcher).toHaveBeenCalledTimes(3);
 });
 
-it.each(['summary', 'details'])(
-  'clears search %s on connection changes, including storage, without clearing other projects',
+// Traffic's row details too: a channel's, which carries its sources, has a key of its own (reports.tsx, `useRowDetail`).
+it.each(['search summary', 'search details', 'traffic row', 'traffic channel'])(
+  'clears %s on connection changes, including storage, without clearing other projects',
   async (kind) => {
     const key = (id: string) =>
-      kind === 'summary'
-        ? `data-view:search:v4:${id}:["same-site","90"]`
-        : `data-view:search-details:${JSON.stringify([id, 'same-site', { range: '90' }])}`;
+      ({
+        'search summary': `data-view:search:v4:${id}:["same-site","90"]`,
+        'search details': `data-view:search-details:${JSON.stringify([id, 'same-site', { range: '90' }])}`,
+        'traffic row': `data-view:website-row:${id}:p1:{"range":"28"}:2026-10-15:sourceMedium:google\u0001organic`,
+        'traffic channel': `data-view:website-channel:${id}:p1:{"range":"28"}:2026-10-15:channel:Referral`,
+      })[kind]!;
     const loads = {
       '1': vi.fn(async () => 'old connection'),
       '10': vi.fn(async () => 'other project'),

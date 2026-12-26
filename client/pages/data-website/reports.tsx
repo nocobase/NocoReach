@@ -22,10 +22,13 @@ import {
 // 着陆页, 页面, 事件, 地区 (country, city, language) and 技术 (device, browser, OS), each with GA4's columns for it. A row
 // opens its detail: its days against the period before, every figure with its change, and for pages the search queries.
 // Ticked sources go to the Agent as before (看懂这些访问), ticked pages and landing pages as 优化现有页面.
+// Traffic acquisition's views are buttons always in sight; a channel's detail lists its top sources and opens Source / medium
+// for that channel alone (`?by=sourceMedium&channel=Referral`, kept on reload and in bookmarks). Both read the channel's
+// own detail (website-report.ts, `CHANNEL_SOURCES`), one read they share, so its sources follow that channel's window.
 import { useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { createColumnHelper, type ColumnDef } from '@tanstack/react-table';
-import { ArrowUpRight, Search } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Search, X } from 'lucide-react';
 import {
   CartesianGrid,
   ComposedChart,
@@ -73,6 +76,7 @@ import {
   aiName,
   change,
   channelName,
+  channelOf,
   dayLabel,
   count,
   deviceName,
@@ -88,6 +92,7 @@ import {
   type Row,
   type RowDetail,
   type TableName,
+  type Window,
 } from './model';
 
 type ViewId =
@@ -353,9 +358,12 @@ export function ReportCard({
         ? (params.get('by') as ViewId)
         : tab.views[0]
     ];
+  // Source / medium of one channel; any other view, or another tab, drops it.
+  const channel =
+    view.id === 'sourceMedium' ? params.get('channel') || null : null;
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Row | null>(null);
-  const set = (next: { tab?: string; by?: string }) => {
+  const set = (next: { tab?: string; by?: string; channel?: string }) => {
     const p = new URLSearchParams(params);
     const t = next.tab ?? tab.id;
     if (t === TABS[0].id) p.delete('tab');
@@ -363,6 +371,8 @@ export function ReportCard({
     if (next.by && next.by !== TABS.find((x) => x.id === t)!.views[0])
       p.set('by', next.by);
     else p.delete('by');
+    if (next.channel) p.set('channel', next.channel);
+    else p.delete('channel');
     setParams(p, { replace: true });
     setQuery('');
   };
@@ -386,7 +396,42 @@ export function ReportCard({
             totals: sameDays ? report.totals : undefined,
           }
         : undefined;
-  const all = holder?.tables?.[view.table];
+  const channelDetail = useRowDetail(
+    projectId && channel && holder
+      ? {
+          projectId,
+          propertyId,
+          range,
+          cutoff: report.cutoff,
+          table: 'channel',
+          row: channelRow(channel),
+        }
+      : null,
+  );
+  const held = holder?.tables?.[view.table];
+  const all = channel ? (channelDetail.data?.sources ?? undefined) : held;
+  // Source / medium of one channel lists the channel detail's sources over that detail's own days, which a saved copy
+  // may hold a day earlier than the report. The table, its hand-off and the sources it opens use those days; the site's
+  // totals only when they cover the same days, or shares are left out. A source opened there asks for those very dates,
+  // so a rolling range cannot answer with a saved copy of the day before.
+  const listed = channel ? channelDetail.data?.window : undefined;
+  const sameListDays =
+    listed?.start === holder?.window?.start &&
+    listed?.end === holder?.window?.end;
+  const shown =
+    listed && holder
+      ? {
+          ...holder,
+          window: listed,
+          settledThrough:
+            channelDetail.data?.settledThrough ?? holder.settledThrough,
+          totals: sameListDays ? holder.totals : undefined,
+        }
+      : holder;
+  const rowRange: Range =
+    listed && !listed.all
+      ? { range: 'custom', from: listed.start, to: listed.end }
+      : range;
   const rows = useMemo(
     () =>
       (all ?? [])
@@ -396,7 +441,7 @@ export function ReportCard({
         ),
     [all, view, query],
   );
-  const w = (holder ?? report).window!;
+  const w = (shown ?? report).window!;
   const period = $t('common.range', {
     0: formatDate(w.start),
     1: formatDate(w.end),
@@ -408,9 +453,33 @@ export function ReportCard({
         onValueChange={(v) => set({ tab: v })}
         tools={
           <>
-            {/* One row of tabs; how a tab's table is broken down is a dropdown in its toolbar, not a second row of
-            buttons (UI review 2026-10-22). */}
-            {tab.views.length > 1 ? (
+            {/* One row of tabs; how a tab's table is broken down is in its toolbar (UI review 2026-10-22): buttons for
+            Traffic acquisition, where people did not find Source / medium in a dropdown, a dropdown for the others. */}
+            {tab.id === 'acquisition' ? (
+              <div
+                role='group'
+                aria-label={$t('dataWebsite.breakDownBy')}
+                className='flex flex-wrap items-center gap-1'
+                data-view-buttons=''
+              >
+                <span className='mr-0.5 text-sm text-muted-foreground'>
+                  {$t('dataWebsite.by')}
+                </span>
+                {tab.views.map((v) => (
+                  <Button
+                    key={v}
+                    type='button'
+                    size='sm'
+                    variant={v === view.id ? 'default' : 'outline'}
+                    className='rounded-full'
+                    aria-pressed={v === view.id}
+                    onClick={() => set({ by: v })}
+                  >
+                    {$t(VIEWS[v].label)}
+                  </Button>
+                ))}
+              </div>
+            ) : tab.views.length > 1 ? (
               <Select
                 value={view.id}
                 onValueChange={(v) => {
@@ -437,6 +506,19 @@ export function ReportCard({
                   ))}
                 </SelectContent>
               </Select>
+            ) : null}
+            {channel ? (
+              <span className='inline-flex h-7 items-center gap-1 rounded-full border border-primary/30 bg-primary/10 pr-1 pl-2.5 text-sm text-primary'>
+                {$t('dataWebsite.channelFilter', { 0: channelName(channel) })}
+                <button
+                  type='button'
+                  className='rounded-full p-0.5 hover:bg-primary/15'
+                  aria-label={$t('dataWebsite.showAllChannels')}
+                  onClick={() => set({ by: 'sourceMedium' })}
+                >
+                  <X className='size-3.5' />
+                </button>
+              </span>
             ) : null}
             {/* Nothing to search while the table is still being read or failed to arrive. */}
             {holder ? (
@@ -490,37 +572,72 @@ export function ReportCard({
             <ListSkeleton rows={6} />
           )}
         </div>
+      ) : channel && !channelDetail.data ? (
+        <div className='px-4 py-6'>
+          {channelDetail.error ? (
+            <InlineError>
+              {channelDetail.error instanceof Error
+                ? channelDetail.error.message
+                : $t('common.tryAgainLater')}
+            </InlineError>
+          ) : (
+            <ListSkeleton rows={6} />
+          )}
+        </div>
       ) : all === undefined ? (
         <div className='px-4 py-6'>
-          <InlineError>{$t('dataWebsite.tableNotReturned')}</InlineError>
+          <InlineError>
+            {$t(
+              channel
+                ? 'dataWebsite.channelSourcesNotReturned'
+                : 'dataWebsite.tableNotReturned',
+            )}
+          </InlineError>
         </div>
       ) : (
-        <ReportTable
-          key={`${tab.id}:${view.id}`}
-          tab={tab}
-          view={view}
-          rows={rows}
-          report={holder}
-          filtered={Boolean(query)}
-          onClear={() => setQuery('')}
-          onOpen={setOpen}
-          period={period}
-          projectId={projectId}
-          toUrl={toUrl}
-        />
+        <>
+          {channel && channelDetail.data ? (
+            <div className='space-y-1 px-4 pt-3 empty:hidden'>
+              <SavedReportNote {...savedCopyNote(channelDetail.data)} />
+              <SourcesPartial detail={channelDetail.data} />
+            </div>
+          ) : null}
+          <ReportTable
+            key={`${tab.id}:${view.id}:${channel ?? ''}`}
+            tab={tab}
+            view={view}
+            rows={rows}
+            report={shown!}
+            filtered={Boolean(query)}
+            onClear={() => setQuery('')}
+            onOpen={setOpen}
+            period={period}
+            projectId={projectId}
+            toUrl={toUrl}
+          />
+        </>
       )}
-      {open && holder ? (
+      {open && shown ? (
         <RowDrawer
           row={open}
           view={view}
           columns={tab.columns}
-          report={holder}
-          range={range}
+          report={shown}
+          range={rowRange}
+          within={listed}
           projectId={projectId}
           propertyId={propertyId}
           period={period}
           toUrl={toUrl}
           onClose={() => setOpen(null)}
+          onShowSources={
+            view.id === 'channel'
+              ? () => {
+                  setOpen(null);
+                  set({ by: 'sourceMedium', channel: channelOf(open) });
+                }
+              : undefined
+          }
         />
       ) : null}
     </Card>
@@ -725,6 +842,8 @@ function RowDrawer({
   period,
   toUrl,
   onClose,
+  onShowSources,
+  within,
 }: {
   row: Row;
   view: View;
@@ -736,29 +855,22 @@ function RowDrawer({
   period: string;
   toUrl: (page: string) => string;
   onClose: () => void;
+  /** A channel's detail: lists its top sources and opens Source / medium for this channel alone. */
+  onShowSources?: () => void;
+  /** The list's own dates (Source / medium of one channel): only a detail of these dates is shown. */
+  within?: Window;
 }) {
-  const { data, error } = useFreshData<RowDetail>(
+  const { data: read, error } = useRowDetail(
     projectId
-      ? `data-view:website-row:${projectId}:${propertyId}:${JSON.stringify(range)}:${report.cutoff}:${view.table}:${row.key}`
-      : null,
-    () =>
-      api.action<RowDetail>('nrDataViews', 'websiteRow', {
-        method: 'POST',
-        body: {
+      ? {
           projectId,
-          ...range,
+          propertyId,
+          range,
           cutoff: report.cutoff,
           table: view.table,
-          dims: row.dims,
-          acceptSaved: true,
-        },
-        unwrap: 'data',
-      }),
-    {
-      staleTime: GA4_HISTORY_CACHE_MS,
-      retryDelay: GA4_PARTIAL_CACHE_MS,
-      expiresAt: ga4CacheExpiry,
-    },
+          row,
+        }
+      : null,
   );
   const isPage = view.id === 'page' || view.id === 'landing';
   const page = isPage
@@ -769,8 +881,16 @@ function RowDrawer({
       )
     : '';
   const main = columns[0];
-  // A saved copy may hold another window than the report's: its figures are labelled with its own dates.
-  const w = data?.window ?? report.window!;
+  // A saved copy may hold another window than the report's: its figures are labelled with its own dates. Opened from a
+  // list held to its dates, a detail of other days is not shown: the figures stay the list row's, without a line, and
+  // say whether the line of those dates is still read or could not be (decision 2026-12-21).
+  const other =
+    within && read?.window
+      ? read.window.start !== within.start || read.window.end !== within.end
+      : false;
+  const data = other ? undefined : read;
+  const failed = Boolean(error) || (other && !read?.refreshing);
+  const w = within ?? data?.window ?? report.window!;
   const shownPeriod = $t('common.range', {
     0: formatDate(w.start),
     1: formatDate(w.end),
@@ -818,6 +938,19 @@ function RowDrawer({
       }
     >
       <SavedReportNote {...savedCopyNote(data)} />
+      {within && !data ? (
+        <p
+          className='mb-2 text-xs text-muted-foreground'
+          data-same-days={failed ? 'failed' : 'loading'}
+        >
+          {$t(
+            failed
+              ? 'dataWebsite.sameDaysTrendFailed'
+              : 'dataWebsite.sameDaysTrendLoading',
+            { 0: shownPeriod },
+          )}
+        </p>
+      ) : null}
       {isPage && safeLink(page) ? (
         <a
           className='nr-link mb-3 inline-flex items-center gap-1 break-all'
@@ -857,7 +990,7 @@ function RowDrawer({
                   {show(a, m.format)}
                 </td>
                 <td className='py-1.5 text-right tabular-nums text-muted-foreground'>
-                  {data ? show(b, m.format) : '…'}
+                  {data ? show(b, m.format) : failed ? '—' : '…'}
                 </td>
                 <td className='py-1.5 text-right'>
                   {c === null ? '—' : <Delta value={c} />}
@@ -870,7 +1003,9 @@ function RowDrawer({
       <h3 className='mt-5 mb-1 text-sm font-semibold'>
         {$tj('dataWebsite.metricPerDay', { 0: $t(METRICS[main].label) })}
       </h3>
-      {error ? (
+      {failed && within ? (
+        <p className='text-sm text-muted-foreground'>—</p>
+      ) : error ? (
         <InlineError>
           {error instanceof Error ? error.message : $t('common.tryAgainLater')}
         </InlineError>
@@ -945,6 +1080,14 @@ function RowDrawer({
           </ResponsiveContainer>
         </div>
       )}
+      {onShowSources ? (
+        <TopSources
+          row={row}
+          detail={data}
+          error={error}
+          onShowAll={onShowSources}
+        />
+      ) : null}
       {view.id === 'page' ? (
         <>
           <h3 className='mt-5 mb-1 text-sm font-semibold'>
@@ -999,5 +1142,167 @@ function RowDrawer({
         </>
       ) : null}
     </DetailDrawer>
+  );
+}
+
+const TOP_SOURCES = 5;
+// The row a channel's sources are read for: the channel table's own row, so the drawer and Source / medium of that channel
+// share one read.
+const channelRow = (channel: string): Pick<Row, 'key' | 'dims'> => ({
+  key: channel,
+  dims: { sessionDefaultChannelGroup: channel },
+});
+// One row's detail (`websiteRow`). A channel's carries its sources, so it has a key of its own: one saved by an earlier
+// version, without them, is never answered for it.
+function useRowDetail(
+  q: {
+    projectId: number;
+    propertyId?: string;
+    range: Range;
+    cutoff?: string | null;
+    table: TableName;
+    row: Pick<Row, 'key' | 'dims'>;
+  } | null,
+) {
+  return useFreshData<RowDetail>(
+    q
+      ? `data-view:${q.table === 'channel' ? 'website-channel' : 'website-row'}:${q.projectId}:${q.propertyId}:${JSON.stringify(q.range)}:${q.cutoff}:${q.table}:${q.row.key}`
+      : null,
+    () =>
+      api.action<RowDetail>('nrDataViews', 'websiteRow', {
+        method: 'POST',
+        body: {
+          projectId: q!.projectId,
+          ...q!.range,
+          cutoff: q!.cutoff,
+          table: q!.table,
+          dims: q!.row.dims,
+          acceptSaved: true,
+        },
+        unwrap: 'data',
+      }),
+    {
+      staleTime: GA4_HISTORY_CACHE_MS,
+      retryDelay: GA4_PARTIAL_CACHE_MS,
+      expiresAt: ga4CacheExpiry,
+    },
+  );
+}
+
+// Says when a channel's sources are not all listed: GA4 has more than the detail reads, or they hold fewer sessions than
+// the channel over the same days.
+function SourcesPartial({ detail }: { detail: RowDetail }) {
+  const sources = detail.sources ?? [];
+  const listed = sources.reduce((n, r) => n + (r.sessions ?? 0), 0);
+  const total = detail.totals?.current?.sessions ?? listed;
+  const found = Math.max(detail.sourceCount ?? 0, sources.length);
+  if (found <= sources.length && listed >= total) return null;
+  return (
+    <p className='text-xs text-muted-foreground' data-sources-partial=''>
+      {$t('dataWebsite.channelSourcesPartial', {
+        0: count(sources.length),
+        1: count(found),
+        2: count(listed),
+        3: count(total),
+      })}
+    </p>
+  );
+}
+
+// A channel's first sources by sessions, each with its share of the channel's sessions over the drawer's own days. A
+// source, or the link under them, opens Source / medium for this channel.
+function TopSources({
+  row,
+  detail,
+  error,
+  onShowAll,
+}: {
+  row: Row;
+  detail?: RowDetail;
+  error?: unknown;
+  onShowAll: () => void;
+}) {
+  const sources = detail?.sources;
+  const sorted = [...(sources ?? [])].sort(
+    (a, b) => (b.sessions ?? 0) - (a.sessions ?? 0),
+  );
+  const total = detail?.totals?.current?.sessions ?? row.sessions ?? 0;
+  const channel = channelName(channelOf(row));
+  return (
+    <section className='mt-5' data-top-sources=''>
+      <h3 className='mb-1 flex items-baseline gap-2 text-sm font-semibold'>
+        {$t('dataWebsite.topSources')}
+        <span className='text-xs font-normal text-muted-foreground'>
+          {$t('dataWebsite.topSourcesBySessions', { 0: TOP_SOURCES })}
+        </span>
+      </h3>
+      {error && !detail ? null : !detail ? (
+        <ListSkeleton rows={3} />
+      ) : !sources ? (
+        <p className='text-sm text-muted-foreground'>
+          {$t('dataWebsite.channelSourcesNotReturned')}
+        </p>
+      ) : sorted.length === 0 ? (
+        <p className='text-sm text-muted-foreground'>
+          {$t('dataWebsite.noChannelSources')}
+        </p>
+      ) : (
+        <>
+          <ul className='space-y-0.5'>
+            {sorted.slice(0, TOP_SOURCES).map((r) => (
+              <li key={r.key}>
+                <button
+                  type='button'
+                  className='grid w-full grid-cols-[minmax(0,1fr)_6rem_3.5rem] items-center gap-3 rounded px-1 py-1 text-left text-sm hover:bg-muted'
+                  onClick={onShowAll}
+                >
+                  <span className='truncate text-primary'>
+                    {special(r.dims.sessionSource)}
+                    <span className='text-muted-foreground'>
+                      {' '}
+                      / {special(r.dims.sessionMedium)}
+                    </span>
+                  </span>
+                  <span className='h-1.5 rounded-full bg-muted'>
+                    <span
+                      className='block h-full rounded-full bg-chart-3'
+                      style={{
+                        width: `${total ? Math.min(100, ((r.sessions ?? 0) / total) * 100) : 0}%`,
+                      }}
+                    />
+                  </span>
+                  <span className='text-right tabular-nums'>
+                    {count(r.sessions ?? 0)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className='mt-1'>
+            <SourcesPartial detail={detail} />
+          </div>
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            className='mt-2'
+            onClick={onShowAll}
+          >
+            {/* The list holds only the sources read: past them the button promises the listed ones, not all. */}
+            {$t(
+              (detail.sourceCount ?? 0) > sorted.length
+                ? 'dataWebsite.viewListedChannelSources'
+                : 'dataWebsite.viewAllChannelSources',
+              {
+                0: count(sorted.length),
+                1: channel,
+                2: $t('dataWebsite.sourceMedium'),
+              },
+            )}
+            <ArrowRight />
+          </Button>
+        </>
+      )}
+    </section>
   );
 }
