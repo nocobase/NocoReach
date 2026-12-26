@@ -3415,6 +3415,7 @@
   "projectKnowledge.got": "Entendido",
   "dataforseo.researchRecordNotFound": "No se ha encontrado el registro de investigación",
   "keywordResearch.notLoadResearchHistory": "No se ha podido cargar el historial de investigación",
+  "keywordResearch.notCheckConnection": "No se ha podido comprobar la conexión con DataForSEO",
   "taskDetail.confirmStart": "Iniciar",
   "playbooks.decideWhatWriteWhomWhere": "Decide qué escribir, para quién y dónde publicarlo, y redacta un esquema completo.",
   "projectKnowledge.confirm": "Confirmar",

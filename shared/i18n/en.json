@@ -3441,6 +3441,7 @@
   "projectKnowledge.got": "Got it",
   "dataforseo.researchRecordNotFound": "Research record not found",
   "keywordResearch.notLoadResearchHistory": "Couldn't load research history",
+  "keywordResearch.notCheckConnection": "Couldn't check the DataForSEO connection",
   "taskDetail.confirmStart": "Start",
   "playbooks.decideWhatWriteWhomWhere": "Decide what to write, for whom, and where, and write a full outline.",
   "projectKnowledge.confirm": "Confirm",

@@ -3415,6 +3415,7 @@
   "projectKnowledge.got": "了解",
   "dataforseo.researchRecordNotFound": "調査記録が見つかりません",
   "keywordResearch.notLoadResearchHistory": "調査履歴を読み込めませんでした",
+  "keywordResearch.notCheckConnection": "DataForSEO の接続状態を確認できませんでした",
   "taskDetail.confirmStart": "開始",
   "playbooks.decideWhatWriteWhomWhere": "何を、誰に向けて書き、どこに掲載するかを決め、全体の構成案を作成します。",
   "projectKnowledge.confirm": "確定",

@@ -3500,6 +3500,7 @@
   "projectKnowledge.got": "Mengerti",
   "dataforseo.researchRecordNotFound": "Catatan riset tidak ditemukan",
   "keywordResearch.notLoadResearchHistory": "Tidak dapat memuat riwayat riset",
+  "keywordResearch.notCheckConnection": "Tidak dapat memeriksa koneksi DataForSEO",
   "taskDetail.confirmStart": "Mulai",
   "playbooks.decideWhatWriteWhomWhere": "Tentukan apa yang akan ditulis, untuk siapa, dan di mana, lalu buat kerangka lengkap.",
   "projectKnowledge.confirm": "Konfirmasi",

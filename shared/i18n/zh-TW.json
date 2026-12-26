@@ -3415,6 +3415,7 @@
   "projectKnowledge.got": "知道了",
   "dataforseo.researchRecordNotFound": "研究記錄不存在",
   "keywordResearch.notLoadResearchHistory": "研究記錄沒有讀出來",
+  "keywordResearch.notCheckConnection": "DataForSEO 連線狀態沒有讀出來",
   "taskDetail.confirmStart": "確定開始執行",
   "playbooks.decideWhatWriteWhomWhere": "確定要寫什麼、給誰看、放在哪裡，並寫出完整大綱。",
   "projectKnowledge.confirm": "確認",
