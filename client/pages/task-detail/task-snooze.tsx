@@ -1,10 +1,16 @@
-import { useEffect, useId, useState, type ReactElement } from 'react';
-import { addDays, parseISO } from 'date-fns';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useState,
+  type ReactElement,
+} from 'react';
+import { addDays } from 'date-fns';
 import { CalendarIcon, Clock } from 'lucide-react';
 import { $t, getCurrentLocale } from '#i18n';
 import { formatDate, formatDateTime } from '#lib/format';
 import { Button } from '#components/ui/button';
-import { Calendar } from '#components/ui/calendar';
 import {
   Dialog,
   DialogContent,
@@ -21,9 +27,7 @@ import {
 } from '#components/ui/popover';
 import { Textarea } from '#components/ui/textarea';
 import { Segmented } from '#components/reach/segmented';
-import { useDayPickerLocale } from '../day-picker-locale';
 import {
-  dayOf,
   snoozeDay,
   snoozeDays,
   snoozeToday,
@@ -38,6 +42,8 @@ import { Card } from './layout';
 import { text } from './styles';
 import { analysisRequest } from '../strategy/service';
 import { timeZoneName } from '#lib/time-zone-name';
+
+const SnoozeCalendar = lazy(() => import('./snooze-calendar.js'));
 
 // Snooze (2026-10-28 user request, as Gmail's): a task waiting for something outside NocoReach is put aside until a
 // day. It keeps its progress, leaves Needs you and Current, and comes back on that day at 9 AM, its owner reminded
@@ -140,8 +146,7 @@ function SnoozeForm({
     w = data.work,
     current = w.snooze,
     today = zone ? snoozeToday(zone, now) : now,
-    days = snoozeDays(today),
-    locale = useDayPickerLocale();
+    days = snoozeDays(today);
   const [reason, setReason] = useState(current?.reason || '');
   const [choice, setChoice] = useState<Choice>(current ? 'date' : 'twoWeeks');
   const [picked, setPicked] = useState(current?.day || '');
@@ -206,18 +211,16 @@ function SnoozeForm({
               {picked ? snoozeDay(picked) : $t('taskSnooze.pickDate')}
             </PopoverTrigger>
             <PopoverContent align='start' className='w-auto p-0'>
-              <Calendar
-                mode='single'
-                selected={picked ? parseISO(picked) : undefined}
-                onSelect={(d) => {
-                  if (d) setPicked(dayOf(d));
-                  setCalendar(false);
-                }}
-                defaultMonth={picked ? parseISO(picked) : tomorrow}
-                disabled={{ before: tomorrow }}
-                showOutsideDays={false}
-                locale={locale}
-              />
+              <Suspense fallback={<div className='size-72' aria-busy='true' />}>
+                <SnoozeCalendar
+                  picked={picked}
+                  from={tomorrow}
+                  onPick={(d) => {
+                    if (d) setPicked(d);
+                    setCalendar(false);
+                  }}
+                />
+              </Suspense>
             </PopoverContent>
           </Popover>
         )}

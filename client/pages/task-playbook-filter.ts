@@ -1,11 +1,9 @@
-import english from '../../shared/i18n/en.json';
-import { systemMessageKey } from '../../shared/i18n/messages';
+import { playbookNameMatches } from '../../shared/task-list.js';
 import type { FlowSnapshot, PlaybookSnapshot } from './playbook-model';
 import { localizeWorkSnapshots } from './playbook-snapshot';
 
 type SnapshotWork = { flow?: FlowSnapshot; playbook?: PlaybookSnapshot };
 type Option = { name: string; label: string; value: string };
-const englishNames: Readonly<Record<string, string>> = english;
 
 // Keep the existing name-based facet: equal raw names span IDs and versions.
 // Labels may differ within that group because only system copy is translated.
@@ -43,25 +41,15 @@ export function playbookFilterOptions(
 export const playbookFilterValue = (name: string, legacy = false): string =>
   name ? JSON.stringify([legacy ? 'legacy' : 'name', name]) : '';
 
+// The raw-name match the server's list applies too (shared/task-list.ts).
+const matchesName = playbookNameMatches;
+
 export function matchesPlaybookFilter(
   work: SnapshotWork | undefined,
   name: string,
   legacy: boolean,
 ): boolean {
   return matchesName(work?.playbook?.name ?? '', name, legacy);
-}
-
-function matchesName(raw: string, name: string, legacy: boolean): boolean {
-  if (!name) return true;
-  // Old links used display names. Exact dictionary aliases preserve their grouping
-  // across locales, including formerly mistranslated custom names. This is URL
-  // compatibility only; aliases never authorize translating a display label.
-  return (
-    raw === name ||
-    (legacy &&
-      systemMessageKey(raw) !== undefined &&
-      englishNames[systemMessageKey(raw)!] === name)
-  );
 }
 
 export const legacyPlaybookFilterLabel = (

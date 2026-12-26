@@ -1,4 +1,11 @@
-import { useContext, useId, useState, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useId,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Link } from 'react-router';
 import { Check, Lock, Maximize2, MoreHorizontal, Rocket } from 'lucide-react';
 import { $t, getCurrentLocale } from '#i18n';
@@ -37,7 +44,6 @@ import {
   type EditForm,
 } from './article-edit-model.js';
 import { savedText, type ArticleEditSession } from './article-edit-session.js';
-import { ArticleBodyEditor } from './article-body-editor.js';
 import { streamRewrite } from './article-rewrite-api.js';
 import {
   ArticleLanguage,
@@ -73,6 +79,21 @@ import { tabHint, type ArticleProgress } from './article-step-model.js';
 
 // The labels in the page's grey secondary style rather than the form default.
 const LABEL = `${text.muted} font-normal`;
+
+// The body's rich editor (TipTap and ProseMirror, most of an article task's script) is loaded when a body is edited,
+// not when the task page opens.
+const ArticleBodyEditor = lazy(() =>
+  import('./article-body-editor.js').then((m) => ({
+    default: m.ArticleBodyEditor,
+  })),
+);
+/** Where the body's editor appears while it loads, at the height of a short body. */
+const editorPlaceholder = (
+  <div
+    className='min-h-40 animate-pulse rounded-lg border border-input bg-muted/40'
+    aria-busy='true'
+  />
+);
 
 /** Approve, Request changes, and the rest in a menu. */
 export function ArticleEditActions({
@@ -433,38 +454,40 @@ export function ArticleEditFields({
                 />
               ) : (
                 <ArticleImageNotesContext.Provider value={notes}>
-                  <ArticleBodyEditor
-                    // One editor per language, so each keeps its own undo history and source.
-                    key={tab}
-                    {...aria(key)}
-                    aria-label={label}
-                    value={form.locales[tab].body}
-                    readOnly={readOnly}
-                    takesImages={takesImages}
-                    pageUrl={pageUrl}
-                    onChange={(body) => set(tab, 'body', body)}
-                    rewrite={
-                      scope
-                        ? {
-                            stream: (request, signal) =>
-                              streamRewrite(
-                                {
-                                  projectId: String(scope.projectId),
-                                  taskId: scope.taskId,
-                                  artifactId: session.artifactId,
-                                  locale: tab,
-                                  title: form.locales[tab].title,
-                                  description: form.locales[tab].description,
-                                  body: form.locales[tab].body,
-                                  ...request,
-                                },
-                                signal,
-                              ),
-                            onAccepted: session.accepted,
-                          }
-                        : undefined
-                    }
-                  />
+                  <Suspense fallback={editorPlaceholder}>
+                    <ArticleBodyEditor
+                      // One editor per language, so each keeps its own undo history and source.
+                      key={tab}
+                      {...aria(key)}
+                      aria-label={label}
+                      value={form.locales[tab].body}
+                      readOnly={readOnly}
+                      takesImages={takesImages}
+                      pageUrl={pageUrl}
+                      onChange={(body) => set(tab, 'body', body)}
+                      rewrite={
+                        scope
+                          ? {
+                              stream: (request, signal) =>
+                                streamRewrite(
+                                  {
+                                    projectId: String(scope.projectId),
+                                    taskId: scope.taskId,
+                                    artifactId: session.artifactId,
+                                    locale: tab,
+                                    title: form.locales[tab].title,
+                                    description: form.locales[tab].description,
+                                    body: form.locales[tab].body,
+                                    ...request,
+                                  },
+                                  signal,
+                                ),
+                              onAccepted: session.accepted,
+                            }
+                          : undefined
+                      }
+                    />
+                  </Suspense>
                 </ArticleImageNotesContext.Provider>
               )}
               {err(key)}

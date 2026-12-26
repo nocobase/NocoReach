@@ -15,7 +15,9 @@ import {
 // The input is urgent local state; URL writes may be deferred by the router.
 // This follows the application's URL-search pattern, retaining push navigation
 // for task filters and replacing history only for the debounced search term.
-export function useUrlSearch() {
+// `clears` names parameters that belong to one search, such as its page: they are dropped in the same write as a new
+// term, so the page never renders the new term with the old search's page.
+export function useUrlSearch({ clears = [] }: { clears?: string[] } = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { key: locationKey } = useLocation();
   const navigationType = useNavigationType();
@@ -92,6 +94,7 @@ export function useUrlSearch() {
       updateParams((params) => {
         if (value) params.set('q', value);
         else params.delete('q');
+        for (const key of clears) params.delete(key);
       }, true);
     }, 300);
   }

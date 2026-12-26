@@ -49,9 +49,10 @@ vi.mock('../../client/pages/me', async (importOriginal) => ({
     mine: () => true,
   }),
 }));
-vi.mock('../../client/pages/reach-data', () => ({
+vi.mock('../../client/pages/reach-data', async () => ({
   useProject: () => ({ project: { id: 1, name: 'Example' } }),
   taskRecords,
+  taskPage: (await import('../fixtures/task-page')).pageOf(() => taskRecords()),
 }));
 vi.mock('../../client/lib/nocoreach-api', () => ({
   nocobaseClient: { wrapRequests: () => {}, action: vi.fn(async () => []) },
@@ -222,17 +223,21 @@ test('selected canonical name survives both locale switches without refetch or U
     'zh-CN',
   );
   await choose('技术修复');
-  const selectedQuery = query().toString();
+  const selectedQuery = query().toString(),
+    reads = taskRecords.mock.calls.length;
   expect(query().get('playbookName')).toBe('技术修复');
   expect(query().has('playbook')).toBe(false);
   for (const locale of ['en-US', 'zh-CN'] as const) {
     await act(() => runtime.changeLanguage(locale));
     visible(1);
     absent(2);
-    expect(select()).toHaveAttribute('data-value', playbookFilterValue('技术修复'));
+    expect(select()).toHaveAttribute(
+      'data-value',
+      playbookFilterValue('技术修复'),
+    );
     expect(query().toString()).toBe(selectedQuery);
   }
-  expect(taskRecords).toHaveBeenCalledTimes(1);
+  expect(taskRecords).toHaveBeenCalledTimes(reads);
 });
 
 test('same raw name spans IDs, versions and origins while retaining each display wording', async () => {
@@ -298,7 +303,10 @@ test.each(['技术修复', 'Technical fix'])(
       if (name === 'Technical fix') visible(3);
       else absent(3);
       expect(query().toString()).toBe(initial.toString());
-      expect(select()).toHaveAttribute('data-value', playbookFilterValue(name, true));
+      expect(select()).toHaveAttribute(
+        'data-value',
+        playbookFilterValue(name, true),
+      );
     }
     await choose($t('optimizationWork.playbooks'));
     expect(query().has('playbook')).toBe(false);

@@ -57,6 +57,7 @@ vi.mock('../../client/pages/reach-data', () => ({
     project: { id: 1, name: '分析。任务。', domains: ['example.invalid'] },
   }),
   taskRecords: async () => fixture.tasks,
+  taskBriefs: async () => fixture.tasks,
   useUnsavedWarning: () => {},
 }));
 vi.mock('../../client/pages/me', () => ({

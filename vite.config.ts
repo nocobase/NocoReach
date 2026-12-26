@@ -1,6 +1,7 @@
 import { createAppViteConfig } from '@nocobase/dev-config/vite/app';
 import { loadAppVitePlugins } from '@nocobase/dev-config/vite/plugins';
 import path from 'path';
+import type { Plugin } from 'vite';
 import {
   createDevClientConfigPlugin,
   createDevProxy,
@@ -10,6 +11,29 @@ const numberFromEnv = (value: string | undefined): number | undefined => {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 };
+
+// The business dictionaries (shared/i18n/en.json, zh.json and legacy-keys.json, 1.8 MB of the 3.3 MB main script) are
+// chunks of their own. They stay static imports, so they are evaluated before any module that reads them, and
+// index.html preloads them beside the main script, so the browser downloads them in parallel with it. Single-file
+// builds (a library or IIFE build of the same configuration) cannot split chunks and are left alone.
+function dictionaryChunks(): Plugin {
+  return {
+    name: 'nocoreach:dictionary-chunks',
+    apply: 'build',
+    outputOptions(options) {
+      if ((options.format ?? 'es') !== 'es' || options.inlineDynamicImports)
+        return null;
+      return {
+        ...options,
+        manualChunks(id: string) {
+          const dictionary =
+            /[\\/]shared[\\/]i18n[\\/](en|zh|legacy-keys)\.json$/.exec(id);
+          return dictionary ? `dictionary-${dictionary[1]}` : undefined;
+        },
+      };
+    },
+  };
+}
 
 // https://vite.dev/config/
 export default createAppViteConfig(async (environment) => {
@@ -31,6 +55,7 @@ export default createAppViteConfig(async (environment) => {
     root: __dirname,
     ...(command === 'build' ? { base: env.CDN_BASE_URL?.trim() || './' } : {}),
     plugins: [
+      dictionaryChunks(),
       ...(await loadAppVitePlugins({ appRoot: __dirname, environment })),
       ...(devClientConfig ? [devClientConfig] : []),
     ],

@@ -19,8 +19,8 @@ import type {StrategyState} from './model';
 import {rowsFor,opportunityState,opportunityKeepDays,citedSignals,reasonLine,pendingOrder,sourcesOf,oppNo,taskNo,getSourceNames,type OpportunityState,type Row} from './board';
 import {chipOf,titleOf,statusOf,ChangeDetail,watchedLabel} from './insights-view';
 import {verdictsOf,watchDays,watchOf,recentlyEnded,daysBetween} from './watch';
-import {taskRecords} from '../reach-data';
-import {taskListKey} from '../task-list-key';
+import {taskBriefs} from '../reach-data';
+import {taskBriefKey} from '../task-list-key';
 import {useOptionalWorkspaceCache} from '../workspace-cache';
 import {insightsState} from './insights-state';
 import type {Signal,WatchRecord} from './model';
@@ -73,14 +73,14 @@ export default function OpportunityLibrary(){
 function Library({project,projectError}:{project?:Project;projectError:string}){
  const navigate=useNavigate();const [params,setParams]=useSearchParams();
  // What Insights or another page read shows at once while both are read again (the state Insights last showed is only read here, never written).
- const cache=useOptionalWorkspaceCache(),cachedState=project&&cache?insightsState(cache,project.id).shown:undefined,cachedTasks=project?cache?.peek<WatchTask[]>(taskListKey(project.id)):undefined;
+ const cache=useOptionalWorkspaceCache(),cachedState=project&&cache?insightsState(cache,project.id).shown:undefined,cachedTasks=project?cache?.peek<WatchTask[]>(taskBriefKey(project.id)):undefined;
  const [state,setState]=useState<StrategyState|undefined>(cachedState),[rawPlaybooks,setRawPlaybooks]=useState<PlaybookList>(),[error,setError]=useMessageState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState<HandOffResult>(),[tasks,setTasks]=useState<WatchTask[]>(()=>cachedTasks??[]),[watchKey,setWatchKey]=useState<string>(),[handing,setHanding]=useState<Row>();
  const playbooks=localizePlaybookList(rawPlaybooks);
- useEffect(()=>{if(!project)return;void request<StrategyState>(project.id,'state').then(s=>{setState(s);setError('');}).catch(()=>setError(() => ($t('strategy.notLoadOpportunitiesTryAgain'))));void playbookRequest<PlaybookList>('list',project.id).then(setRawPlaybooks).catch(()=>undefined);void taskRecords<WatchTask>(project.id).then(rows=>{setTasks(rows);cache?.replace(taskListKey(project.id),rows);}).catch(()=>undefined);},[project?.id]);
+ useEffect(()=>{if(!project)return;void request<StrategyState>(project.id,'state').then(s=>{setState(s);setError('');}).catch(()=>setError(() => ($t('strategy.notLoadOpportunitiesTryAgain'))));void playbookRequest<PlaybookList>('list',project.id).then(setRawPlaybooks).catch(()=>undefined);void taskBriefs<WatchTask>(project.id).then(rows=>{setTasks(rows);cache?.replace(taskBriefKey(project.id),rows);}).catch(()=>undefined);},[project?.id]);
  const byId=new Map(tasks.map(t=>[String(t.id),t]));
  // Content workshop's tasks made from an opportunity (v4): listed with its own tasks, never as its hand-off.
  const workshopTasks=(id:string)=>tasks.filter(t=>{const s=t.evidence?.work?.repurpose?.source;return s?.kind==='opportunity'&&s.id===id;});
- const reloadTasks=()=>{if(project)void taskRecords<WatchTask>(project.id).then(rows=>{setTasks(rows);cache?.replace(taskListKey(project.id),rows);}).catch(()=>undefined);};
+ const reloadTasks=()=>{if(project)void taskBriefs<WatchTask>(project.id).then(rows=>{setTasks(rows);cache?.replace(taskBriefKey(project.id),rows);}).catch(()=>undefined);};
  const rows:Item[]=state?rowsFor(state).map(r=>{const st=opportunityState(r,state),t=st.state==='task'&&r.taskId?byId.get(String(r.taskId)):undefined;return {...r,...st,...(t?{task:taskStanding({work:t.evidence?.work,status:t.status})}:{}),...(st.state==='task'&&r.tasks.length>1?{taskStates:r.tasks.map(x=>standingOf(byId.get(String(x.taskId))))}:{})};}):[];
  const linked=rows.find(r=>r.card.id===params.get('item'));
  const asked=params.get('tab');
@@ -115,7 +115,7 @@ function Library({project,projectError}:{project?:Project;projectError:string}){
    setNotice(handOffResult(row,r,pb?.kind));}
   catch{setError(() => ($t('strategy.notHandOffOpportunityKept')));}finally{setBusy(false);}}
  function handed(row:Row,r:HandOffDone){setHanding(undefined);setState(r.state);setError('');refreshNavBadges();go({tab:'done',item:row.card.id});
-  setNotice({ok:true,text:()=>$t('opportunityTasks.created',{0:r.taskIds.length})});if(project)void taskRecords<WatchTask>(project.id).then(setTasks).catch(()=>undefined);}
+  setNotice({ok:true,text:()=>$t('opportunityTasks.created',{0:r.taskIds.length})});if(project)void taskBriefs<WatchTask>(project.id).then(setTasks).catch(()=>undefined);}
  function openRow(r:Item){if(r.state==='pending')go({tab:'pending',item:r.card.id});else go({item:r.card.id});}
  // Adapt into short posts (v4): a live Trending now opportunity opens Content workshop's step 2 over this page.
  const repurpose=(r:Item)=>{const p=new URLSearchParams(params);p.set('opportunity',r.card.id);void navigate({pathname:'repurpose',search:`?${p}`});};

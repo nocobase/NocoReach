@@ -11,37 +11,12 @@ import {
 // Tasks by the Agent that does them (Tasks › By Agent, 2026-10-21, after Studio's Agent view): which Agent a task
 // runs with, what it is doing, and what waits for a person.
 
-/** The project's Agents as `nrAgent:status` lists them. */
-export type AgentStatus = {
-  revision?: number;
-  agentId?: string | null;
-  defaultAgentId?: string | null;
-  options?: { id: string; name: string; online?: boolean; busy?: number }[];
-};
-export type TaskAgent = { id: string; name: string; online?: boolean };
-/** The Unassigned column's key and the Agent filter's value for it. */
-export const UNASSIGNED = 'none';
-
-/**
- * The Agent a task runs with, as the task page header shows it: its own, else the project default, else the only
- * one available. Null when there is none (Unassigned), also when its own Agent was removed and several remain.
- */
-export function taskAgentOf(
-  w: Work | undefined,
-  status: AgentStatus | undefined,
-): TaskAgent | null {
-  const options = status?.options || [],
-    own = w?.agentId,
-    find = (id?: string | null) =>
-      id ? options.find((a) => a.id === id) : undefined;
-  const chosen = own
-    ? find(own)
-    : find(status?.defaultAgentId ?? status?.agentId);
-  const agent = chosen || (options.length === 1 ? options[0] : undefined);
-  return agent
-    ? { id: agent.id, name: agent.name, online: agent.online }
-    : null;
-}
+export {
+  taskAgentOf,
+  UNASSIGNED,
+  type AgentStatus,
+  type TaskAgent,
+} from '../../shared/task-list.js';
 
 export type Lane = 'running' | 'queued' | 'waiting';
 /** What a person has to do for a task waiting in the By Agent view. */
