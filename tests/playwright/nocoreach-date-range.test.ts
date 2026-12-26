@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { setEnglishPreference } from './support/english';
 
 // Use only a fresh isolated demo app and its synthetic administrator.
 const base = process.env.APP_URL?.replace(/\/$/, '') ?? '';
@@ -40,6 +41,28 @@ for (const source of ['github', 'downloads']) {
     browser,
   }, testInfo) => {
     await signIn(page);
+    await setEnglishPreference(page, base);
+    // Keep the real request and status. A disconnected demo source has no report window.
+    const report = `**/nrDataViews/${source}`;
+    await page.route(report, async (route) => {
+      const { range, from, to } = route.request().postDataJSON();
+      if (range !== 'custom') return route.continue();
+      const response = await route.fetch();
+      if (!response.ok()) return route.fulfill({ response });
+      const json = await response.json();
+      if (json.data.connected === false) {
+        json.data = {
+          connected: true,
+          ...(source === 'github' ? { repo: 'example/calendar' } : {}),
+          window: {
+            start: from,
+            end: to,
+            days: (Date.parse(to) - Date.parse(from)) / 86400000 + 1,
+          },
+        };
+      }
+      await route.fulfill({ response, json });
+    });
     const requests: object[] = [];
     page.on('request', (request) => {
       if (request.url().includes(`/nrDataViews/${source}`))
@@ -58,7 +81,9 @@ for (const source of ['github', 'downloads']) {
     });
     await expect(committed).toBeVisible();
     await expect.poll(() => requests.length).toBeGreaterThan(0);
-    await expect(page.locator('.nr-range-summary')).toContainText('2026-09-01');
+    await expect(page.locator('.nr-range-summary')).toContainText(
+      /Sep 1(, 2026)? to Sep 20(, 2026)? ·/,
+    );
     const before = requests.length;
 
     // The first click starts a new range and the second ends it; nothing is sent before Apply.
@@ -98,7 +123,10 @@ for (const source of ['github', 'downloads']) {
     await expect(
       page.getByRole('button', { name: 'Sep 17, 2026 – Sep 21, 2026' }),
     ).toBeFocused();
-    await expect(page.locator('.nr-range-summary')).toContainText('2026-09-17');
+    await expect(page.locator('.nr-range-summary')).toContainText(
+      /Sep 17(, 2026)? to Sep 21(, 2026)? ·/,
+    );
+    await page.unroute(report);
     await page.reload();
     await expect(
       page.getByRole('button', { name: 'Sep 17, 2026 – Sep 21, 2026' }),
