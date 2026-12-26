@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
 import { usePermissionGeneration } from '#hooks/use-permission-generation';
+import { MemberProjectsContext } from '#hooks/member-projects';
 import { UserRoundX } from 'lucide-react';
 import { nocobaseClient as api } from '#lib/nocoreach-api';
 import { Button } from '#components/ui/button';
@@ -20,7 +21,13 @@ import { usePendingInvitationCount } from './access/api';
 
 // NocoReach membership remains an application policy; the official provider owns session invalidation.
 export type Role = 'admin' | 'member';
-export type Me = { id: string; name: string; role: Role | null };
+// `projects`: the projects the person belongs to, where a role scoped to its holder's projects (`$member`) applies.
+export type Me = {
+  id: string;
+  name: string;
+  role: Role | null;
+  projects: string[];
+};
 type MeState = { me?: Me; error?: string; reload: () => void };
 const Context = createContext<MeState | null>(null);
 
@@ -74,6 +81,9 @@ function MemberProvider({
               id: userId,
               name: String(value.name ?? ''),
               role: value.role ?? null,
+              projects: Array.isArray(value.projects)
+                ? value.projects.map(String)
+                : [],
             },
           });
       })
@@ -98,10 +108,13 @@ function MemberProvider({
         reload: () => setAttempt((value) => value + 1),
       }}
     >
-      {children}
+      <MemberProjectsContext.Provider value={current?.me?.projects ?? NONE}>
+        {children}
+      </MemberProjectsContext.Provider>
     </Context.Provider>
   );
 }
+const NONE: readonly string[] = [];
 
 // A task's owner is its assigned human, or its creator before anything happened on it.
 export { taskOwner } from '../../shared/task-pending.js';

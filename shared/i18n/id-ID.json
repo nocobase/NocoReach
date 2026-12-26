@@ -3417,6 +3417,7 @@
   "dataHealth.runNocobaseWorkflow": "Dijalankan oleh alur kerja NocoBase sesuai jadwal: {0}",
   "strategy.checks": "Diperiksa oleh {0}",
   "taskDetail.reviewsLeaveCommentBelow": "{0} meninjau ini. Anda dapat meninggalkan komentar di Aktivitas.",
+  "taskDetail.reviewsThis": "{0} meninjau ini.",
   "playbook.handedOverTaskDocumentDelivered": "Diteruskan dari tugas \"{0}\"; dokumen yang dihasilkan menjadi arahan untuk tugas ini",
   "taskExecutionPanels.iLlOwn": "Saya akan menanganinya",
   "taskDetail.runAgent": "Dijalankan oleh agen, {0}.",

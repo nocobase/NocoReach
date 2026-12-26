@@ -3354,6 +3354,7 @@
   "dataHealth.runNocobaseWorkflow": "由 NocoBase 工作流程依下列排程執行：{0}",
   "strategy.checks": "由 {0} 把關",
   "taskDetail.reviewsLeaveCommentBelow": "由 {0} 把關，你可以在動態裡留言",
+  "taskDetail.reviewsThis": "由 {0} 把關",
   "playbook.handedOverTaskDocumentDelivered": "由「{0}」任務交接而來，它交付的文件是這個任務的說明",
   "taskExecutionPanels.iLlOwn": "由我負責",
   "taskDetail.runAgent": "由 Agent 執行，{0}。",
