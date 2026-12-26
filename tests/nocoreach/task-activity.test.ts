@@ -1,5 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { formatDate } from '#lib/format';
 import { afterEach, expect, it } from 'vitest';
 import { setDictionary } from '../../client/i18n';
 import { eventText } from '../../client/pages/playbook-model';
@@ -40,25 +39,140 @@ const effect = (extra: Partial<EffectResult>) => {
   } as unknown as EffectResult;
 };
 
-it('Activity has words for exactly the events it shows, plus the run bookkeeping it leaves out', () => {
-  // Every case eventText words, read from its source, is either shown or quiet: a new event needs both.
-  const source = fs.readFileSync(
-    path.resolve(import.meta.dirname, '../../client/pages/playbook-model.ts'),
-    'utf8',
+const snoozeDate = '2026-09-15';
+const visible = [
+  ['startTask', 'You', 'started the task, playbook: Atlas'],
+  ['retitle', 'System', 'Title updated to match the playbook: Atlas'],
+  ['selectPlaybook', 'You', 'changed the playbook to "Atlas"'],
+  ['restartWithPlaybook', 'You', 'changed the playbook: Alpha → Beta'],
+  [
+    'snoozeTask',
+    'You',
+    `snoozed the task until ${formatDate(snoozeDate, { locale: 'en-US' })}: Check`,
+  ],
+  [
+    'snoozeChanged',
+    'You',
+    `changed the snooze date to ${formatDate(snoozeDate, { locale: 'en-US' })}: Check`,
+  ],
+  ['unsnoozeTask', 'You', 'unsnoozed the task'],
+  ['snoozeEnded', 'You', 'acted on the task, which ended the snooze'],
+  ['snoozeDue', 'System', 'the snooze ended; the task is back where it was'],
+  [
+    'handoff',
+    'System',
+    'Handed over from the task "Atlas"; the document it delivered is this task\'s brief',
+  ],
+  ['runSucceeded', 'Agent', 'finished and delivered a new version'],
+  ['approveStage', 'You', 'approved "Step", handed to "Atlas" to continue'],
+  ['requestStageChanges', 'You', 'requested changes: Check'],
+  ['changePrimary', 'You', 'Changed the primary language to English'],
+  ['editStageOutput', 'You', 'edited the content directly'],
+  ['recordManual', 'You', 'finished "Step" themselves and recorded it'],
+  ['retryStage', 'You', 'retried "Step"'],
+  ['cancelRun', 'You', 'stopped "Step"'],
+  ['confirmPublish', 'You', "confirmed it's published"],
+  ['comment', 'You', 'Check'],
+  ['linkContent', 'You', 'linked a page'],
+  ['cancelTask', 'You', 'closed the task and stopped the run: Atlas'],
+  ['archiveTask', 'System', 'closed the task (Atlas)'],
+  ['unarchiveTask', 'You', 'reopened the task'],
+  ['reopenReview', 'You', 'reopened the task'],
+  ['prClosed', 'Agent', 'closed Atlas; the branch is kept'],
+  ['merged', 'Agent', 'merged Atlas'],
+  ['revertRelease', 'You', 'reverted Atlas'],
+  [
+    'revertOpened',
+    'Agent',
+    'opened revert Atlas; it takes effect once merged on GitHub',
+  ],
+  ['simulatedRelease', 'System', 'Simulated publication complete'],
+  ['live', 'System', 'saw the change live and started tracking impact (Atlas)'],
+  ['notSeen', 'System', "the change wasn't seen live within 24 hours"],
+  ['effect', 'System', 'recorded the day 7 result: —'],
+  ['retryMerge', 'You', 'merge again'],
+  ['markMerged', 'You', 'merged it on GitHub themselves'],
+  ['confirmLive', 'You', "confirmed it's live"],
+  ['waitLonger', 'You', 'wait another 24 hours'],
+  ['linkPage', 'You', 'linked the page "Atlas"'],
+  ['setAgent', 'You', 'Changed the local agent to “Atlas”'],
+  ['setOwner', 'You', 'changed the owner to Atlas'],
+  ['setCollaborators', 'You', 'set the collaborators to Atlas'],
+  ['moveWork', 'You', 'moved the task on the board'],
+  ['linkArticle', 'You', 'Chose the article'],
+  ['editArticleDraft', 'You', 'Edited the article draft'],
+  [
+    'restoreArticleVersion',
+    'You',
+    'Restored an earlier version of the article draft',
+  ],
+  [
+    'updateTranslations',
+    'You',
+    'asked the Agent to translate the current draft',
+  ],
+  ['retryPublish', 'You', 'Retried publishing'],
+  ['rebaseArticle', 'You', 'Reviewed again on the latest version'],
+  ['articlePublished', 'System', 'Published to the target'],
+  ['articleConflict', 'System', 'Publishing hit a conflict'],
+  ['articlePublishFailed', 'System', 'Publishing failed'],
+  ['articleExported', 'System', 'Exported to the website repository'],
+  ['articleExportLate', 'System', 'Export overdue'],
+  ['articleDrift', 'System', 'Article changed after publishing'],
+  ['articleDrafted', 'System', 'pushed to Atlas as a draft'],
+  [
+    'articleCmsLive',
+    'System',
+    'saw the article published in Atlas and started tracking results',
+  ],
+  ['articleCmsPublished', 'System', 'saw the article published in Atlas'],
+  ['articleDraftMissing', 'System', 'could not find the draft in Atlas'],
+  ['repushDraft', 'You', 'pushed the draft to Atlas again'],
+];
+const quiet = [
+  ['runQueued', 'Agent', 'started Atlas'],
+  ['runFailed', 'System', "the run didn't complete (Atlas); it can be retried"],
+  ['flowWaiting', 'System', "the next step couldn't start: Atlas"],
+];
+
+it('covers the complete visible and quiet event lists separately', () => {
+  expect(visible.map(([action]) => action).sort()).toEqual(
+    [...ACTIVITY_EVENTS].sort(),
   );
-  const body = source.slice(source.indexOf('export function eventText'));
-  const cases = new Set(
-    [...body.matchAll(/case '([A-Za-z]+)':/gu)].map((m) => m[1]),
+  expect(quiet.map(([action]) => action).sort()).toEqual(
+    [...QUIET_EVENTS].sort(),
   );
-  expect([...cases].sort()).toEqual(
-    [...ACTIVITY_EVENTS, ...QUIET_EVENTS].sort(),
-  );
-  for (const action of ACTIVITY_EVENTS) {
-    expect(QUIET_EVENTS.has(action)).toBe(false);
-    expect(
-      eventText({ action, note: '7' }, () => 'Step', 'Agent'),
-    ).not.toBeNull();
-  }
+});
+
+it.each([...visible, ...quiet])('words the %s event', (action, who, text) => {
+  setDictionary(english);
+  const notes: Record<string, string> = {
+    snoozeTask: snoozeDate,
+    snoozeChanged: snoozeDate,
+    effect: '7',
+    changePrimary: 'en',
+  };
+  const event = {
+    action,
+    note: notes[action] ?? 'Atlas',
+    comment: 'Check',
+    from: { name: 'Alpha' },
+    to: { name: 'Beta' },
+  };
+  expect(eventText(event, () => 'Step', 'Agent')).toEqual({ who, text });
+});
+
+it.each(visible)('shows %s in Activity', (action) => {
+  expect(shownInActivity({ action })).toBe(true);
+});
+
+it.each(quiet)('keeps %s out of Activity and its timestamp', (action) => {
+  const start = { action: 'startTask', at: '2026-09-01T00:00:00.000Z' };
+  const event = { action, at: '2026-09-02T00:00:00.000Z' };
+  expect(shownInActivity(event)).toBe(false);
+  expect(
+    lastActivityAt({ evidence: { work: { history: [start, event] } } }),
+  ).toBe(start.at);
 });
 
 it('the effect reading is a line in Activity, in the words of the status chip', () => {

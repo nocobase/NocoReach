@@ -106,199 +106,854 @@ function readFilter(params: URLSearchParams, text: string, match: string): Filte
   return expression ? { operator: params.get(match) === "equals" ? "equals" : "contains", expression } : undefined;
 }
 
-export default function SearchPerformancePage() {
-  const { project, error: projectError } = useProject();
-  const navigate = useNavigate();
+function useSearchSelection() {
   const [range, setRange] = useRange();
   const [params, setParams] = useSearchParams();
-  const view: View = VIEWS.find((v) => v === params.get("view")) ?? "performance";
-  usePageTab($t(view === 'index' ? 'searchPerformance.viewIndex' : view === 'sitemaps' ? 'searchPerformance.viewSitemaps' : 'searchPerformance.viewPerformance'));
+  const view: View =
+    VIEWS.find((v) => v === params.get('view')) ?? 'performance';
+  usePageTab(
+    $t(
+      view === 'index'
+        ? 'searchPerformance.viewIndex'
+        : view === 'sitemaps'
+          ? 'searchPerformance.viewSitemaps'
+          : 'searchPerformance.viewPerformance',
+    ),
+  );
   // A sub-page keeps only the time range; each one's own choices start over.
   const chooseView = (v: string) => {
     const next = new URLSearchParams();
-    for (const k of ["days", "from", "to"]) if (params.get(k)) next.set(k, params.get(k)!);
-    if (v !== "performance") next.set("view", v);
+    for (const k of ['days', 'from', 'to'])
+      if (params.get(k)) next.set(k, params.get(k)!);
+    if (v !== 'performance') next.set('view', v);
     setParams(next, { replace: true });
   };
-  const tab: Tab = TABS.find((t) => t === params.get("tab")) ?? "striking";
-  const metric: Metric = METRICS.find((m) => m === params.get("metric")) ?? "clicks";
-  const by: "query" | "page" = params.get("by") === "page" ? "page" : "query";
-  const slice = SLICES.find((x) => x === params.get("slice")) ?? "country";
-  const filters = useMemo(() => ({ queryFilter: readFilter(params, "q", "qm"), pageFilter: readFilter(params, "pg", "pm") }), [params]);
-  const country = /^[a-z]{3}$/.test(params.get("country") ?? "") ? params.get("country")! : undefined;
-  const activeFilters = Number(Boolean(filters.queryFilter)) + Number(Boolean(filters.pageFilter));
+  const tab: Tab = TABS.find((t) => t === params.get('tab')) ?? 'striking';
+  const metric: Metric =
+    METRICS.find((m) => m === params.get('metric')) ?? 'clicks';
+  const by: 'query' | 'page' = params.get('by') === 'page' ? 'page' : 'query';
+  const slice = SLICES.find((x) => x === params.get('slice')) ?? 'country';
+  const filters = useMemo(
+    () => ({
+      queryFilter: readFilter(params, 'q', 'qm'),
+      pageFilter: readFilter(params, 'pg', 'pm'),
+    }),
+    [params],
+  );
+  const country = /^[a-z]{3}$/.test(params.get('country') ?? '')
+    ? params.get('country')!
+    : undefined;
+  const activeFilters =
+    Number(Boolean(filters.queryFilter)) + Number(Boolean(filters.pageFilter));
   const [showFilters, setShowFilters] = useState(activeFilters > 0);
-  const [open, setOpen] = useState<{ dimension: "query" | "page"; key: string; figures?: { clicks: number; impressions: number; ctr: number; position: number | null } } | null>(null);
   const update = (values: Record<string, string | undefined>) => {
     const next = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(values)) v ? next.set(k, v) : next.delete(k);
+    for (const [k, v] of Object.entries(values)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
     setParams(next, { replace: true });
   };
 
-  const custom = !validRange(range);
-  const { data: report, error, reload } = useFreshData<SearchReport>(
-    project && !custom && view === 'performance' ? `data-view:search:v4:${project.id}:${JSON.stringify([project.searchConsoleProperty, range, filters, country])}` : null,
-    () => api.action<SearchReport>("nrDataViews", "search", { method: "POST", body: { projectId: project!.id, ...range, ...filters, ...(country ? { country } : {}), acceptSaved: true }, unwrap: "data" }),
+  return {
+    range,
+    setRange,
+    params,
+    view,
+    chooseView,
+    tab,
+    metric,
+    by,
+    slice,
+    filters,
+    country,
+    activeFilters,
+    showFilters,
+    setShowFilters,
+    update,
+  };
+}
+type Selection = ReturnType<typeof useSearchSelection>;
+type ReportWindow = NonNullable<SearchReport['window']>;
+function scopeWindow({
+  all,
+  start,
+  end,
+  previousStart,
+  previousEnd,
+}: ReportWindow) {
+  return { all, start, end, previousStart, previousEnd };
+}
+
+function useSearchReports({ view, range, filters, country }: Selection) {
+  const { project, error: projectError } = useProject();
+
+  const enabled = !!project && validRange(range) && view === 'performance';
+  const {
+    data: report,
+    error,
+    reload,
+  } = useFreshData<SearchReport>(
+    enabled
+      ? `data-view:search:v4:${project.id}:${JSON.stringify([project.searchConsoleProperty, range, filters, country])}`
+      : null,
+    () =>
+      api.action<SearchReport>('nrDataViews', 'search', {
+        method: 'POST',
+        body: {
+          projectId: project!.id,
+          ...range,
+          ...filters,
+          ...(country ? { country } : {}),
+          acceptSaved: true,
+        },
+        unwrap: 'data',
+      }),
     { ...googleLocalFreshness, expiresAt: googleCacheExpiry },
   );
   // The query, page and breakdown details load with the page (UI review 2026-10-21) instead of behind a button; they are
   // still their own request, so the figures and chart show first.
-  const selectedDetailsKey = JSON.stringify([project?.id, project?.searchConsoleProperty, range, filters, country]);
-  const showDetails = true;
+  const selectedDetailsKey = JSON.stringify([
+    project?.id,
+    project?.searchConsoleProperty,
+    range,
+    filters,
+    country,
+  ]);
   const { data: details, error: detailsError } = useFreshData<SearchReport>(
-    project && !custom && view === 'performance' && showDetails ? `data-view:search-details:${selectedDetailsKey}` : null,
-    () => api.action<SearchReport>('nrDataViews', 'search', { method: 'POST', body: { projectId: project!.id, ...range, ...filters, country, details: true, acceptSaved: true }, unwrap: 'data' }),
+    enabled ? `data-view:search-details:${selectedDetailsKey}` : null,
+    () =>
+      api.action<SearchReport>('nrDataViews', 'search', {
+        method: 'POST',
+        body: {
+          projectId: project!.id,
+          ...range,
+          ...filters,
+          country,
+          details: true,
+          acceptSaved: true,
+        },
+        unwrap: 'data',
+      }),
     { ...googleLocalFreshness, expiresAt: googleCacheExpiry },
   );
-  const tableReport = showDetails ? details : undefined;
   const w = report?.window;
   const tableWindow = details?.window ?? w;
-  // 国家/地区, 设备 and 搜索结果呈现 come on their own (live Search Console queries), so the report never waits for them;
-  // the countries also fill the country menu.
-  const scope: Scope | null = project && !custom && view === 'performance' && showDetails && w && report?.cutoff ? { projectId: project.id, property: project.searchConsoleProperty, compare: Boolean(report.complete && report.previousComplete), window: { all: w.all, start: w.start, end: w.end, previousStart: w.previousStart, previousEnd: w.previousEnd }, country, filters, view: reportView(range) } : null;
-  // The tables' own report says which period they hold, as it can differ from the summary's: they end at the last synced
-  // day until the day's sync lands, and a saved copy holds the window it was read for. A table row opens on that period.
-  const rowScope: Scope | null = scope && tableWindow ? { ...scope, compare: Boolean(details?.complete && details.previousComplete), window: { all: tableWindow.all, start: tableWindow.start, end: tableWindow.end, previousStart: tableWindow.previousStart, previousEnd: tableWindow.previousEnd } } : scope;
-  const { data: breakdown, error: breakdownError } = useBreakdown(scope);
-  const countries = (breakdown?.countries ?? []).map((c) => ({ key: c.key, clicks: c.clicks }));
-  const loadError = projectError || (error ? (error instanceof Error ? error.message : $t('searchPerformance.notLoadSearchDataTry')) : "");
-  const openRow = useCallback((dimension: "query" | "page", key: string, figures?: { clicks: number; impressions: number; ctr: number; position: number | null }) => setOpen({ dimension, key, figures }), []);
-  const moverRows = tableReport?.movers ? (by === "page" ? tableReport.movers.page : tableReport.movers.query)?.[tab === "falling" ? "falling" : tab === "fresh" ? "fresh" : "rising"] ?? [] : [];
-  const sliceRows = slice === "date"
-    ? (report?.trend ?? []).map((p) => ({ key: p.date, name: p.date, clicks: p.clicks, impressions: p.impressions, ctr: p.ctr ?? null, position: p.position ?? null, previousClicks: p.previousClicks }))
-    : slices(slice, slice === "country" ? breakdown?.countries : slice === "device" ? breakdown?.devices : breakdown?.appearances);
-  const sliceLabel = { country: $t('searchPerformance.countryRegion'), device: $t('searchPerformance.device'), appearance: $t('searchPerformance.appearance'), date: $t('searchPerformance.date') }[slice];
 
-  const exportTab = () => {
-    if (!report?.connected || !w) return;
-    // Country, device and appearance rows follow the summary's window; every other tab is one of the tables.
-    const held = tab === "slices" ? w : tableWindow ?? w;
-    const stamp = $t('searchPerformance.dateRange',{0:formatDate(held.start),1:formatDate(held.end)});
-    const metricsHead = [$t('common.clicks'), $t('common.impressions'), $t('common.ctr'), $t('common.position')];
-    const ok =
-      tab === "striking"
-        ? downloadCsv($t('searchPerformance.searchPerformanceClosePageOne',{0:stamp}), [$t('common.query'), $t('common.page'), $t('common.impressions'), $t('common.clicks'), $t('common.position')], (tableReport?.striking ?? []).map((r): CsvValue[] => [r.query, r.page, r.impressions, r.clicks, r.position]))
-        : tab === "slices"
-          ? downloadCsv($t('searchPerformance.searchPerformance',{0:sliceLabel,1:stamp}), [sliceLabel, ...metricsHead], sliceRows.map((r): CsvValue[] => [r.name, r.clicks, r.impressions, r.ctr, r.position]))
-          : (MOVER_TABS as readonly string[]).includes(tab)
-            ? downloadCsv($t('searchPerformance.searchPerformance',{0:by === "page" ? $t('common.page') : $t('common.query'),1:stamp}), [by === "page" ? $t('common.page') : $t('common.query'), $t('common.clicks'), $t('searchPerformance.previousClicks'), $t('common.impressions'), $t('searchPerformance.previousImpressions'), $t('common.position')], moverRows.map((r): CsvValue[] => [r.key, r.clicks, r.previousClicks, r.impressions, r.previousImpressions, r.position]))
-            : downloadCsv(
-                $t('searchPerformance.searchPerformance',{0:tab === "pages" ? $t('common.page') : $t('common.query'),1:stamp}),
-                [tab === "pages" ? $t('common.page') : $t('common.query'), ...metricsHead],
-                ((tab === "pages" ? tableReport?.pages : tableReport?.queries)?.rows ?? []).map((r): CsvValue[] => [r.key, r.clicks, r.impressions, r.ctr, r.position]),
-              );
-    if (!ok) toast.error(() => ($t('searchPerformance.noDataExport')));
+  // Live breakdowns follow the summary. A saved or partially synced table can end earlier.
+  const scope: Scope | null =
+    enabled && w && report?.cutoff
+      ? {
+          projectId: project.id,
+          property: project.searchConsoleProperty,
+          compare: Boolean(report.complete && report.previousComplete),
+          window: scopeWindow(w),
+          country,
+          filters,
+          view: reportView(range),
+        }
+      : null;
+  const rowScope: Scope | null =
+    scope && tableWindow
+      ? {
+          ...scope,
+          compare: Boolean(details?.complete && details.previousComplete),
+          window: scopeWindow(tableWindow),
+        }
+      : scope;
+  const { data: breakdown, error: breakdownError } = useBreakdown(scope);
+
+  return {
+    project,
+    projectError,
+    report,
+    error,
+    reload,
+    details,
+    detailsError,
+    breakdown,
+    breakdownError,
+    tableWindow,
+    rowScope,
   };
+}
+type Reports = ReturnType<typeof useSearchReports>;
+
+function rangeSummary(report?: SearchReport) {
+  const w = report?.window;
+  if (!w) return undefined;
+  return w.all
+    ? $t('rangePicker.availableRange', {
+        0: formatDate(w.start),
+        1: formatDate(w.end),
+      })
+    : report.complete && report.previousComplete
+      ? $t('common.comparedPreviousDaysDataThrough', {
+          0: formatDate(w.start),
+          1: formatDate(w.end),
+          2: w.days,
+          3: formatDate(report.cutoff),
+        })
+      : $t('searchHistory.rangeSummary', {
+          0: formatDate(w.start),
+          1: formatDate(w.end),
+          2: formatDate(report.cutoff),
+        });
+}
+
+function useReportDialogs(
+  { project, tableWindow }: Reports,
+  by: Selection['by'],
+) {
+  const [open, setOpen] = useState<{
+    dimension: 'query' | 'page';
+    key: string;
+    figures?: {
+      clicks: number;
+      impressions: number;
+      ctr: number;
+      position: number | null;
+    };
+  } | null>(null);
+  const openRow = useCallback(
+    (
+      dimension: 'query' | 'page',
+      key: string,
+      figures?: {
+        clicks: number;
+        impressions: number;
+        ctr: number;
+        position: number | null;
+      },
+    ) => setOpen({ dimension, key, figures }),
+    [setOpen],
+  );
+  const [handing, setHanding] = useState<{ draft: TaskDraft; page?: string }>();
   const handOffMovers = async (rows: MoverRow[]) => {
     if (!project || !tableWindow || !rows.length) return;
-    const list = rows.map((r) => ({ key: r.key, clicks: r.clicks, impressions: r.impressions, ctr: r.impressions ? r.clicks / r.impressions : 0, position: r.position ?? 0 }));
-    if (by === "page") { const p = list.map((r) => ({ page: r.key, clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position })); setHanding({ draft: pageDraft(p, tableWindow), page: p.length === 1 ? p[0].page : undefined }); return; }
-    const ranks = await rankRequest(project.id, list.map((r) => r.key)).catch(() => undefined);
-    const q = list.map((r) => ({ query: r.key, page: ranks?.ranks?.[r.key.toLowerCase().trim()]?.page ?? null, clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position }));
+    const list = rows.map((r) => ({
+      key: r.key,
+      clicks: r.clicks,
+      impressions: r.impressions,
+      ctr: r.impressions ? r.clicks / r.impressions : 0,
+      position: r.position ?? 0,
+    }));
+    if (by === 'page') {
+      const p = list.map((r) => ({
+        page: r.key,
+        clicks: r.clicks,
+        impressions: r.impressions,
+        ctr: r.ctr,
+        position: r.position,
+      }));
+      setHanding({
+        draft: pageDraft(p, tableWindow),
+        page: p.length === 1 ? p[0].page : undefined,
+      });
+      return;
+    }
+    const ranks = await rankRequest(
+      project.id,
+      list.map((r) => r.key),
+    ).catch(() => undefined);
+    const q = list.map((r) => ({
+      query: r.key,
+      page: ranks?.ranks?.[r.key.toLowerCase().trim()]?.page ?? null,
+      clicks: r.clicks,
+      impressions: r.impressions,
+      ctr: r.ctr,
+      position: r.position,
+    }));
     setHanding({ draft: queryDraft(q, tableWindow), page: mainPage(q) });
   };
-  const [handing, setHanding] = useState<{ draft: TaskDraft; page?: string }>();
 
+  return { open, setOpen, openRow, handing, setHanding, handOffMovers };
+}
+type Dialogs = ReturnType<typeof useReportDialogs>;
+
+export default function SearchPerformancePage() {
+  const selection = useSearchSelection();
+  const { view, chooseView, params, update } = selection;
+  const reports = useSearchReports(selection);
+  const { project, report, tableWindow } = reports;
+  const dialogs = useReportDialogs(reports, selection.by);
   // No nr-page class: its legacy table and input rules are unlayered and would override the ported table.
   return (
-    <PageContainer className="nr-data-page">
-      <PageHeader info={view === "performance" && report?.totals ? <NotesTip notes={[...notesOf(report), ...coverageNotes(report), ...(tableWindow ? [$t('searchHistory.detailsScope', { 0: formatDate(tableWindow.start), 1: formatDate(tableWindow.end) })] : [])]} /> : undefined} title={$t('common.searchPerformance')} description={$t('searchPerformance.pageSummary')} />
+    <PageContainer className='nr-data-page'>
+      <PageHeader
+        info={
+          view === 'performance' && report?.totals ? (
+            <NotesTip
+              notes={[
+                ...notesOf(report),
+                ...coverageNotes(report),
+                ...(tableWindow
+                  ? [
+                      $t('searchHistory.detailsScope', {
+                        0: formatDate(tableWindow.start),
+                        1: formatDate(tableWindow.end),
+                      }),
+                    ]
+                  : []),
+              ]}
+            />
+          ) : undefined
+        }
+        title={$t('common.searchPerformance')}
+        description={$t('searchPerformance.pageSummary')}
+      />
       <Tabs value={view} onValueChange={(v) => chooseView(String(v))}>
-        <TabsList variant="line" className="h-auto! justify-start">
-          <TabsTrigger value="performance">{$t('searchPerformance.viewPerformance')}</TabsTrigger>
-          <TabsTrigger value="index">{$t('searchPerformance.viewIndex')}</TabsTrigger>
-          <TabsTrigger value="sitemaps">{$t('searchPerformance.viewSitemaps')}</TabsTrigger>
+        <TabsList variant='line' className='h-auto! justify-start'>
+          <TabsTrigger value='performance'>
+            {$t('searchPerformance.viewPerformance')}
+          </TabsTrigger>
+          <TabsTrigger value='index'>
+            {$t('searchPerformance.viewIndex')}
+          </TabsTrigger>
+          <TabsTrigger value='sitemaps'>
+            {$t('searchPerformance.viewSitemaps')}
+          </TabsTrigger>
         </TabsList>
       </Tabs>
-      {view === "index" ? (project ? <IndexingView property={project.searchConsoleProperty} projectId={project.id} tab={params.get("list")} reason={params.get("reason")} onPick={(v) => update({ list: v.list, reason: v.reason })} /> : null)
-        : view === "sitemaps" ? (project ? <SitemapsView property={project.searchConsoleProperty} projectId={project.id} tab={params.get("list")} onTab={(t) => update({ list: t })} /> : null)
-        : <>
-      <RangePicker value={range} onChange={setRange} summary={w ? ('all' in w && w.all ? $t('rangePicker.availableRange',{0:formatDate(w.start),1:formatDate(w.end)}) : report?.complete && report.previousComplete ? $t('common.comparedPreviousDaysDataThrough',{0:formatDate(w.start),1:formatDate(w.end),2:w.days,3:formatDate(report?.cutoff)}) : $t('searchHistory.rangeSummary',{0:formatDate(w.start),1:formatDate(w.end),2:formatDate(report?.cutoff)})) : undefined} />
+      {view === 'index' ? (
+        project ? (
+          <IndexingView
+            property={project.searchConsoleProperty}
+            projectId={project.id}
+            tab={params.get('list')}
+            reason={params.get('reason')}
+            onPick={(v) => update({ list: v.list, reason: v.reason })}
+          />
+        ) : null
+      ) : view === 'sitemaps' ? (
+        project ? (
+          <SitemapsView
+            property={project.searchConsoleProperty}
+            projectId={project.id}
+            tab={params.get('list')}
+            onTab={(t) => update({ list: t })}
+          />
+        ) : null
+      ) : (
+        <PerformanceView
+          selection={selection}
+          reports={reports}
+          dialogs={dialogs}
+        />
+      )}
+      <HandOffBar projectId={project?.id} />
+    </PageContainer>
+  );
+}
+
+type ViewProps = { selection: Selection; reports: Reports; dialogs: Dialogs };
+function PerformanceView({ selection, reports, dialogs }: ViewProps) {
+  const { range, setRange } = selection;
+  const { projectError, error, report, details, breakdown } = reports;
+  const navigate = useNavigate();
+  const loadError =
+    projectError ||
+    (error
+      ? error instanceof Error
+        ? error.message
+        : $t('searchPerformance.notLoadSearchDataTry')
+      : '');
+
+  return (
+    <>
+      <RangePicker
+        value={range}
+        onChange={setRange}
+        summary={rangeSummary(report)}
+      />
       <SavedReportNote {...savedCopyNote(report, details, breakdown)} />
-      {loadError ? <LoadError title={$t('searchPerformance.notLoadSearchData')} message={loadError} onRetry={() => window.location.reload()} /> : null}
+      {loadError ? (
+        <LoadError
+          title={$t('searchPerformance.notLoadSearchData')}
+          message={loadError}
+          onRetry={() => window.location.reload()}
+        />
+      ) : null}
       {!report && !loadError ? <ListSkeleton rows={6} /> : null}
       {report && !report.connected ? (
         <EmptyState
           icon={<SearchCheck />}
           title={$t('searchPerformance.onceSearchConsoleConnectedSearch')}
           description={$t('common.authorizationReadsDataSyncsAutomatically')}
-          action={<Button onClick={() => navigate("/connections?source=gsc")}>{$t('searchPerformance.connectSearchConsole')}</Button>}
+          action={
+            <Button onClick={() => void navigate('/connections?source=gsc')}>
+              {$t('searchPerformance.connectSearchConsole')}
+            </Button>
+          }
         />
       ) : null}
-      {report?.connected && !report.cutoff ? <EmptyState icon={<SearchCheck />} title={$t('searchPerformance.searchConsoleConnected')} description={$t('searchPerformance.dataShowsUpHereAfter')} /> : null}
-      {report?.connected && report.cutoff && report.totals && w ? (
-        <>
-          {project ? <SearchHistory key={String(project.id)} projectId={project.id} property={project.searchConsoleProperty} report={report} reload={reload} /> : null}
-          <TotalsCards report={report} metric={metric} onMetric={(m) => update({ metric: m === "clicks" ? undefined : m })} />
-          <TrendCard key={metric} report={report} metric={metric} />
-          {showDetails && !tableReport && !detailsError ? <ListSkeleton rows={4} /> : null}
-          {showDetails && detailsError ? <LoadError title={$t('searchHistory.detailsFailed')} message={$t('searchHistory.detailsFailed')} onRetry={() => window.location.reload()} /> : null}
-          {showDetails && tableReport ? <>
-          <BreakdownCards data={breakdown} error={breakdownError} onCountry={(c) => update({ country: c })} />
-          <Card className="gap-0 py-0" data-report="">
-            <DataTableTabs
-              value={tab}
-              onValueChange={(v) => update({ tab: v === "striking" ? undefined : v })}
-              info={tab === "striking" ? <InfoTip label={$t('searchPerformance.whatClosePageOneMeans')}><p>{help($t('searchPerformance.closePageOne'))}</p><p>{$t('searchPerformance.queriesRanking520Best')}</p></InfoTip> : (MOVER_TABS as readonly string[]).includes(tab) ? <InfoTip label={$t('searchPerformance.howMoversCounted')}>{$t('searchPerformance.moversInfo')}</InfoTip> : undefined} actions={<>{countries.length || country ? <CountrySelect value={country} countries={countries} onChange={(c) => update({ country: c })} /> : undefined}{
-                <Button variant="outline" size="sm" onClick={exportTab}>
-                  <Download data-icon="inline-start" />
-                  {$t('common.exportCsv')}</Button>
-              }</>} tools={<>
-              <DataTableFilterToggle open={showFilters} activeCount={activeFilters} onToggle={() => setShowFilters((v) => !v)} />
-              {(MOVER_TABS as readonly string[]).includes(tab) ? <Segmented label={$t('searchPerformance.moversBy')} options={[{ id: "query", label: $t('common.query') }, { id: "page", label: $t('common.page') }]} value={by} onChange={(v) => update({ by: v === "page" ? "page" : undefined })} /> : null}
-              {tab === "slices" ? <Segmented label={$t('searchPerformance.slices')} options={SLICES.map((x) => ({ id: x, label: { country: $t('searchPerformance.countryRegion'), device: $t('searchPerformance.device'), appearance: $t('searchPerformance.appearance'), date: $t('searchPerformance.date') }[x] }))} value={slice} onChange={(v) => update({ slice: v === "country" ? undefined : v })} /> : null}
-            </>}>
-              <TabsTrigger value="striking">{$tj('searchPerformance.closePageOneValue',{0:tableReport.striking?.length ?? 0})}</TabsTrigger>
-              <TabsTrigger value="queries">{$t('common.query')}</TabsTrigger>
-              <TabsTrigger value="pages">{$t('common.page')}</TabsTrigger>
-              <TabsTrigger value="rising">{$t('searchPerformance.rising')}</TabsTrigger>
-              <TabsTrigger value="falling">{$t('searchPerformance.falling')}</TabsTrigger>
-              <TabsTrigger value="fresh">{$t('searchPerformance.fresh')}</TabsTrigger>
-              <TabsTrigger value="slices">{$t('searchPerformance.slices')}</TabsTrigger>
-            </DataTableTabs>
-            {showFilters ? (
-              <TextFilters
-                // Remount on URL changes (back/forward) so the draft matches.
-                key={JSON.stringify(filters)}
-                value={filters}
-                activeCount={activeFilters}
-                onApply={(f) => update({ q: f.queryFilter?.expression, qm: f.queryFilter?.operator === "equals" ? "equals" : undefined, pg: f.pageFilter?.expression, pm: f.pageFilter?.operator === "equals" ? "equals" : undefined })}
-              />
-            ) : null}
-            {tab === "striking" ? (
-              <StrikingTable key={JSON.stringify(filters)} projectId={project?.id} period={tableWindow!} rows={tableReport?.striking ?? []} isFiltered={activeFilters > 0} onClearFilters={() => update({ q: undefined, qm: undefined, pg: undefined, pm: undefined })} onOpen={(r) => openRow("query", r.query, { clicks: r.clicks, impressions: r.impressions, ctr: r.impressions ? r.clicks / r.impressions : 0, position: r.position })} />
-            ) : tab === "queries" || tab === "pages" ? (
-              <DimensionTable
-                key={tab + JSON.stringify(filters)}
-                projectId={project?.id}
-                period={tableWindow!}
-                data={(tab === "pages" ? tableReport?.pages : tableReport?.queries) ?? { rows: [], total: 0 }}
-                dimension={tab === "pages" ? "pages" : "queries"}
-                isFiltered={activeFilters > 0}
-                onClearFilters={() => update({ q: undefined, qm: undefined, pg: undefined, pm: undefined })}
-                onOpen={(r) => openRow(tab === "pages" ? "page" : "query", r.key, r)}
-              />
-            ) : tab === "slices" ? (
-              breakdownError && slice !== "date" ? <p className="px-4 py-6 text-sm text-muted-foreground">{breakdownError instanceof Error ? breakdownError.message : $t('common.tryAgainLater')}</p>
-                : !breakdown && slice !== "date" ? <div className="px-4 py-6"><ListSkeleton rows={3} /></div>
-                : <SliceTable key={slice} rows={sliceRows} label={sliceLabel} sort={slice === "date" ? "name" : "clicks"} onPick={slice === "country" ? (c) => update({ country: c }) : undefined} />
-            ) : (
-              <MoversTable key={`${tab}:${by}:${JSON.stringify(filters)}`} rows={moverRows} dimension={by} emptyNote={tableReport.movers ? $t('searchPerformance.noMovers') : $t('searchPerformance.moversNeedPrevious')}
-                onOpen={(key) => { const r = moverRows.find((x) => x.key === key); openRow(by, key, r ? { clicks: r.clicks, impressions: r.impressions, ctr: r.impressions ? r.clicks / r.impressions : 0, position: r.position } : undefined); }}
-                onHandOff={(rows) => void handOffMovers(rows)} />
-            )}
-          </Card>
-          </> : null}
-          {open && rowScope ? <RowDrawer scope={rowScope} dimension={open.dimension} rowKey={open.key} figures={open.figures} metric={metric} onClose={() => setOpen(null)} /> : null}
-          {handing && project ? <HandOff projectId={project.id} draft={handing.draft} page={handing.page} onClose={() => setHanding(undefined)} /> : null}
-        </>
+      {report?.connected && !report.cutoff ? (
+        <EmptyState
+          icon={<SearchCheck />}
+          title={$t('searchPerformance.searchConsoleConnected')}
+          description={$t('searchPerformance.dataShowsUpHereAfter')}
+        />
       ) : null}
-      </>}
-      <HandOffBar projectId={project?.id} />
-    </PageContainer>
+
+      {report?.connected && report.cutoff && report.totals && report.window ? (
+        <ReportResults
+          selection={selection}
+          reports={reports}
+          dialogs={dialogs}
+          report={report}
+        />
+      ) : null}
+    </>
   );
 }
 
+function ReportResults(props: ViewProps & { report: SearchReport }) {
+  const { report, selection, reports, dialogs } = props;
+  const { metric, update } = selection;
+  const { project, details, detailsError, rowScope, reload } = reports;
+  const { open, setOpen, handing, setHanding } = dialogs;
+  return (
+    <>
+      {project ? (
+        <SearchHistory
+          key={String(project.id)}
+          projectId={project.id}
+          property={project.searchConsoleProperty}
+          report={report}
+          reload={reload}
+        />
+      ) : null}
+      <TotalsCards
+        report={report}
+        metric={metric}
+        onMetric={(m) => update({ metric: m === 'clicks' ? undefined : m })}
+      />
+      <TrendCard key={metric} report={report} metric={metric} />
+      {!details && !detailsError ? <ListSkeleton rows={4} /> : null}
+      {detailsError ? (
+        <LoadError
+          title={$t('searchHistory.detailsFailed')}
+          message={$t('searchHistory.detailsFailed')}
+          onRetry={() => window.location.reload()}
+        />
+      ) : null}
+
+      {details ? <ReportDetails {...props} details={details} /> : null}
+      {open && rowScope ? (
+        <RowDrawer
+          scope={rowScope}
+          dimension={open.dimension}
+          rowKey={open.key}
+          figures={open.figures}
+          metric={metric}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
+      {handing && project ? (
+        <HandOff
+          projectId={project.id}
+          draft={handing.draft}
+          page={handing.page}
+          onClose={() => setHanding(undefined)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function sliceLabels() {
+  return {
+    country: $t('searchPerformance.countryRegion'),
+    device: $t('searchPerformance.device'),
+    appearance: $t('searchPerformance.appearance'),
+    date: $t('searchPerformance.date'),
+  };
+}
+
+type DetailProps = ViewProps & { report: SearchReport; details: SearchReport };
+function detailRows({ selection, report, details, reports }: DetailProps) {
+  const { by, tab, slice } = selection;
+  const { breakdown } = reports;
+  const moverRows =
+    details.movers?.[by]?.[
+      tab === 'falling' || tab === 'fresh' ? tab : 'rising'
+    ] ?? [];
+  const sliceRows =
+    slice === 'date'
+      ? (report.trend ?? []).map((p) => ({
+          key: p.date,
+          name: p.date,
+          clicks: p.clicks,
+          impressions: p.impressions,
+          ctr: p.ctr ?? null,
+          position: p.position ?? null,
+          previousClicks: p.previousClicks,
+        }))
+      : slices(
+          slice,
+          slice === 'country'
+            ? breakdown?.countries
+            : slice === 'device'
+              ? breakdown?.devices
+              : breakdown?.appearances,
+        );
+
+  const labels = sliceLabels();
+  return { moverRows, sliceRows, sliceLabel: labels[slice], labels };
+}
+type Rows = ReturnType<typeof detailRows>;
+
+function exportTab(
+  { selection, reports, report, details }: DetailProps,
+  { sliceLabel, sliceRows, moverRows }: Rows,
+) {
+  const { tab, by } = selection;
+  const { tableWindow } = reports;
+  const w = report.window;
+  if (!report.connected || !w) return;
+  // Country, device and appearance rows follow the summary's window; every other tab is one of the tables.
+  const held = tab === 'slices' ? w : (tableWindow ?? w);
+  const stamp = $t('searchPerformance.dateRange', {
+    0: formatDate(held.start),
+    1: formatDate(held.end),
+  });
+  const metricsHead = [
+    $t('common.clicks'),
+    $t('common.impressions'),
+    $t('common.ctr'),
+    $t('common.position'),
+  ];
+
+  switch (tab) {
+    case 'striking':
+      return downloadCsv(
+        $t('searchPerformance.searchPerformanceClosePageOne', { 0: stamp }),
+        [
+          $t('common.query'),
+          $t('common.page'),
+          $t('common.impressions'),
+          $t('common.clicks'),
+          $t('common.position'),
+        ],
+        (details.striking ?? []).map((r): CsvValue[] => [
+          r.query,
+          r.page,
+          r.impressions,
+          r.clicks,
+          r.position,
+        ]),
+      );
+    case 'slices':
+      return downloadCsv(
+        $t('searchPerformance.searchPerformance', { 0: sliceLabel, 1: stamp }),
+        [sliceLabel, ...metricsHead],
+        sliceRows.map((r): CsvValue[] => [
+          r.name,
+          r.clicks,
+          r.impressions,
+          r.ctr,
+          r.position,
+        ]),
+      );
+    case 'rising':
+    case 'falling':
+    case 'fresh': {
+      const label = by === 'page' ? $t('common.page') : $t('common.query');
+      return downloadCsv(
+        $t('searchPerformance.searchPerformance', { 0: label, 1: stamp }),
+        [
+          label,
+          $t('common.clicks'),
+          $t('searchPerformance.previousClicks'),
+          $t('common.impressions'),
+          $t('searchPerformance.previousImpressions'),
+          $t('common.position'),
+        ],
+        moverRows.map((r): CsvValue[] => [
+          r.key,
+          r.clicks,
+          r.previousClicks,
+          r.impressions,
+          r.previousImpressions,
+          r.position,
+        ]),
+      );
+    }
+    default: {
+      const label = tab === 'pages' ? $t('common.page') : $t('common.query');
+      return downloadCsv(
+        $t('searchPerformance.searchPerformance', { 0: label, 1: stamp }),
+        [label, ...metricsHead],
+        (details[tab]?.rows ?? []).map((r): CsvValue[] => [
+          r.key,
+          r.clicks,
+          r.impressions,
+          r.ctr,
+          r.position,
+        ]),
+      );
+    }
+  }
+}
+
+function ReportDetails(props: DetailProps) {
+  const { details, selection, reports } = props;
+  const {
+    tab,
+    by,
+    slice,
+    filters,
+    update,
+    showFilters,
+    setShowFilters,
+    activeFilters,
+    country,
+  } = selection;
+  const { breakdown, breakdownError } = reports;
+  const rows = detailRows(props);
+  const countries = (breakdown?.countries ?? []).map((c) => ({
+    key: c.key,
+    clicks: c.clicks,
+  }));
+
+  return (
+    <>
+      <BreakdownCards
+        data={breakdown}
+        error={breakdownError}
+        onCountry={(c) => update({ country: c })}
+      />
+      <Card className='gap-0 py-0' data-report=''>
+        <DataTableTabs
+          value={tab}
+          onValueChange={(v) =>
+            update({ tab: v === 'striking' ? undefined : v })
+          }
+          info={
+            tab === 'striking' ? (
+              <InfoTip label={$t('searchPerformance.whatClosePageOneMeans')}>
+                <p>{help($t('searchPerformance.closePageOne'))}</p>
+                <p>{$t('searchPerformance.queriesRanking520Best')}</p>
+              </InfoTip>
+            ) : (MOVER_TABS as readonly string[]).includes(tab) ? (
+              <InfoTip label={$t('searchPerformance.howMoversCounted')}>
+                {$t('searchPerformance.moversInfo')}
+              </InfoTip>
+            ) : undefined
+          }
+          actions={
+            <>
+              {countries.length || country ? (
+                <CountrySelect
+                  value={country}
+                  countries={countries}
+                  onChange={(c) => update({ country: c })}
+                />
+              ) : undefined}
+              <Button
+                variant='outline'
+                size='sm'
+                onClick={() => {
+                  if (!exportTab(props, rows))
+                    toast.error(() => $t('searchPerformance.noDataExport'));
+                }}
+              >
+                <Download data-icon='inline-start' />
+                {$t('common.exportCsv')}
+              </Button>
+            </>
+          }
+          tools={
+            <>
+              <DataTableFilterToggle
+                open={showFilters}
+                activeCount={activeFilters}
+                onToggle={() => setShowFilters((v) => !v)}
+              />
+              {(MOVER_TABS as readonly string[]).includes(tab) ? (
+                <Segmented
+                  label={$t('searchPerformance.moversBy')}
+                  options={[
+                    { id: 'query', label: $t('common.query') },
+                    { id: 'page', label: $t('common.page') },
+                  ]}
+                  value={by}
+                  onChange={(v) =>
+                    update({ by: v === 'page' ? 'page' : undefined })
+                  }
+                />
+              ) : null}
+              {tab === 'slices' ? (
+                <Segmented
+                  label={$t('searchPerformance.slices')}
+                  options={SLICES.map((x) => ({
+                    id: x,
+                    label: rows.labels[x],
+                  }))}
+                  value={slice}
+                  onChange={(v) =>
+                    update({ slice: v === 'country' ? undefined : v })
+                  }
+                />
+              ) : null}
+            </>
+          }
+        >
+          <TabsTrigger value='striking'>
+            {$tj('searchPerformance.closePageOneValue', {
+              0: details.striking?.length ?? 0,
+            })}
+          </TabsTrigger>
+          <TabsTrigger value='queries'>{$t('common.query')}</TabsTrigger>
+          <TabsTrigger value='pages'>{$t('common.page')}</TabsTrigger>
+          <TabsTrigger value='rising'>
+            {$t('searchPerformance.rising')}
+          </TabsTrigger>
+          <TabsTrigger value='falling'>
+            {$t('searchPerformance.falling')}
+          </TabsTrigger>
+          <TabsTrigger value='fresh'>
+            {$t('searchPerformance.fresh')}
+          </TabsTrigger>
+          <TabsTrigger value='slices'>
+            {$t('searchPerformance.slices')}
+          </TabsTrigger>
+        </DataTableTabs>
+        {showFilters ? (
+          <TextFilters
+            // Remount on URL changes (back/forward) so the draft matches.
+            key={JSON.stringify(filters)}
+            value={filters}
+            activeCount={activeFilters}
+            onApply={(f) =>
+              update({
+                q: f.queryFilter?.expression,
+                qm: f.queryFilter?.operator === 'equals' ? 'equals' : undefined,
+                pg: f.pageFilter?.expression,
+                pm: f.pageFilter?.operator === 'equals' ? 'equals' : undefined,
+              })
+            }
+          />
+        ) : null}
+
+        <DetailTable {...props} rows={rows} />
+      </Card>
+    </>
+  );
+}
+
+function DetailTable({
+  selection,
+  reports,
+  dialogs,
+  details,
+  rows,
+}: DetailProps & { rows: Rows }) {
+  const { tab, by, filters, update, activeFilters } = selection;
+  const { project, tableWindow } = reports;
+  const { openRow, handOffMovers } = dialogs;
+  const { moverRows } = rows;
+  const common = {
+    projectId: project?.id,
+    period: tableWindow,
+    isFiltered: activeFilters > 0,
+    onClearFilters: () =>
+      update({ q: undefined, qm: undefined, pg: undefined, pm: undefined }),
+  };
+  if (tab === 'striking')
+    return (
+      <StrikingTable
+        key={JSON.stringify(filters)}
+        {...common}
+        rows={details.striking ?? []}
+        onOpen={(r) =>
+          openRow('query', r.query, {
+            clicks: r.clicks,
+            impressions: r.impressions,
+            ctr: r.impressions ? r.clicks / r.impressions : 0,
+            position: r.position,
+          })
+        }
+      />
+    );
+  if (tab === 'queries' || tab === 'pages')
+    return (
+      <DimensionTable
+        key={tab + JSON.stringify(filters)}
+        {...common}
+        data={details[tab] ?? { rows: [], total: 0 }}
+        dimension={tab}
+        onOpen={(r) => openRow(tab === 'pages' ? 'page' : 'query', r.key, r)}
+      />
+    );
+
+  if (tab === 'slices')
+    return (
+      <BreakdownTable selection={selection} reports={reports} rows={rows} />
+    );
+  return (
+    <MoversTable
+      key={`${tab}:${by}:${JSON.stringify(filters)}`}
+      rows={moverRows}
+      dimension={by}
+      emptyNote={
+        details.movers
+          ? $t('searchPerformance.noMovers')
+          : $t('searchPerformance.moversNeedPrevious')
+      }
+      onOpen={(key) => {
+        const r = moverRows.find((x) => x.key === key);
+        openRow(
+          by,
+          key,
+          r
+            ? {
+                clicks: r.clicks,
+                impressions: r.impressions,
+                ctr: r.impressions ? r.clicks / r.impressions : 0,
+                position: r.position,
+              }
+            : undefined,
+        );
+      }}
+      onHandOff={(rows) => void handOffMovers(rows)}
+    />
+  );
+}
+
+function BreakdownTable({
+  selection,
+  reports,
+  rows,
+}: Pick<ViewProps, 'selection' | 'reports'> & { rows: Rows }) {
+  const { slice, update } = selection;
+  const { breakdownError, breakdown } = reports;
+  const { sliceRows, sliceLabel } = rows;
+
+  if (slice !== 'date' && breakdownError)
+    return (
+      <p className='px-4 py-6 text-sm text-muted-foreground'>
+        {breakdownError instanceof Error
+          ? breakdownError.message
+          : $t('common.tryAgainLater')}
+      </p>
+    );
+  if (slice !== 'date' && !breakdown)
+    return (
+      <div className='px-4 py-6'>
+        <ListSkeleton rows={3} />
+      </div>
+    );
+  return (
+    <SliceTable
+      key={slice}
+      rows={sliceRows}
+      label={sliceLabel}
+      sort={slice === 'date' ? 'name' : 'clicks'}
+      onPick={slice === 'country' ? (c) => update({ country: c }) : undefined}
+    />
+  );
+}
 // Countries with clicks in the window, most first; a country chosen from a link stays listed even without clicks.
 function CountrySelect({ value, countries, onChange }: { value?: string; countries: { key: string; clicks: number }[]; onChange: (c?: string) => void }) {
   const items = [...countries, ...(value && !countries.some((c) => c.key === value) ? [{ key: value, clicks: 0 }] : [])];
@@ -320,19 +975,47 @@ function CountrySelect({ value, countries, onChange }: { value?: string; countri
   );
 }
 
+function rankDelta({ complete, previous, totals }: SearchReport) {
+  const comparable = complete && previous;
+  // Position falls as rankings improve, so the change is inverted: ↑ is a ranking that rose. Hovering it says so in
+  // words, with the previous position to check against; the card itself keeps the bare change like the other figures.
+  const rankChange =
+    comparable && previous.position > 0 && totals!.position > 0
+      ? previous.position - totals!.position
+      : null;
+  const rankDirection =
+    rankChange == null ? null : directionOf(Math.round(rankChange * 10));
+  const rankTip =
+    rankChange == null
+      ? undefined
+      : rankDirection === 'up' || rankDirection === 'down'
+        ? $t(
+            rankDirection === 'up'
+              ? 'searchPerformance.rankedHigherBy'
+              : 'searchPerformance.rankedLowerBy',
+            {
+              0: formatCount(Math.abs(rankChange), 1),
+              1: position(previous!.position),
+            },
+          )
+        : $t('searchPerformance.previousValue', {
+            0: position(previous!.position),
+          });
+  return rankChange != null
+    ? {
+        change: rankChange,
+        better: rankChange >= 0,
+        points: true,
+        tip: rankTip,
+      }
+    : null;
+}
 // The four figures, each with its change; the whole tile picks the line below (as on 访问).
 function TotalsCards({ report, metric, onMetric }: { report: SearchReport; metric: Metric; onMetric: (m: Metric) => void }) {
   const { totals, previous } = report;
   const comparable = report.complete && previous;
   const pct = (cur: number, prev: number) => (comparable && prev > 0 ? { change: (cur - prev) / prev, better: cur >= prev } : null);
-  // Position falls as rankings improve, so the change is inverted: ↑ is a ranking that rose. Hovering it says so in
-  // words, with the previous position to check against; the card itself keeps the bare change like the other figures.
-  const rankChange = comparable && previous.position > 0 && totals!.position > 0 ? previous.position - totals!.position : null;
-  const rankDirection = rankChange == null ? null : directionOf(Math.round(rankChange * 10));
-  const rankTip = rankChange == null ? undefined : rankDirection === 'up' || rankDirection === 'down'
-    ? $t(rankDirection === 'up' ? 'searchPerformance.rankedHigherBy' : 'searchPerformance.rankedLowerBy', { 0: formatCount(Math.abs(rankChange), 1), 1: position(previous!.position) })
-    : $t('searchPerformance.previousValue', { 0: position(previous!.position) });
-  const rank = rankChange != null ? { change: rankChange, better: rankChange >= 0, points: true, tip: rankTip } : null;
+  const rank = rankDelta(report);
   const tiles: { key: Metric; label: string; value: string; delta: { change: number; better: boolean; points?: boolean; tip?: string } | null | false | undefined; hint?: string }[] = [
     { key: "clicks", label: $t('common.clicks'), value: report.coverage?.current.recordedDays === 0 ? "—" : count(totals!.clicks), delta: previous && pct(totals!.clicks, previous.clicks) },
     { key: "impressions", label: $t('common.impressions'), value: report.coverage?.current.recordedDays === 0 ? "—" : count(totals!.impressions), delta: previous && pct(totals!.impressions, previous.impressions) },

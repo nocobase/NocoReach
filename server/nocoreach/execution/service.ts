@@ -22,7 +22,7 @@ import { findPages, ownLink } from '../../../shared/page-search.js';
 import { listResults, readResult, resultBoard } from './result-view.js';
 import { ArticleFlow, articleStepIndex, runWrites } from './article-flow.js';
 import { ArticleEditing } from './article-edit.js';
-import { playbookTitle, retitle } from './task-title.js';
+import { playbookTitle, retitle, type AutoTitle } from './task-title.js';
 import { KEEPS_SNOOZE, snoozeInstant } from './snooze.js';
 import { STARTS_KEY, restartOf, withStart } from './restarts.js';
 import { ActiveRuns, type SnapshotRows } from './active-runs.js';
@@ -115,6 +115,58 @@ export function adaptPage(task: any, work: Work, site: any, identity: PageIdenti
   return { url, title: work.article?.title || String(task.title || '') };
 }
 
+type CommandTask = {
+  id: string | number;
+  projectId: string | number;
+  title: string;
+  evidence: {
+    autoTitle?: AutoTitle;
+    work?: Work;
+    handoff?: { taskId?: string };
+    simulated?: boolean;
+    context?: unknown;
+    insight?: unknown;
+  };
+};
+
+type TaskCommand = Record<string, unknown> & {
+  command: string;
+  requestId: string;
+  taskId: string | number;
+  revision: number;
+  delivery?: { also?: unknown };
+  link?: { articleId?: unknown };
+  release?: { note?: unknown; pages?: unknown };
+};
+
+function isOneOf<T extends string>(
+  choices: readonly T[],
+  value: unknown,
+): value is T {
+  const allowed: readonly unknown[] = choices;
+  return allowed.includes(value);
+}
+
+type CommandContext = {
+  project: string;
+  taskId: string;
+  task: CommandTask;
+  w: Work;
+  v: TaskCommand;
+  actor: string;
+  actorName: string;
+  tx: LegacyTransaction;
+  at: string;
+  event: Record<string, unknown>;
+  snoozeZone?: string;
+  recoverySummary: string | null;
+  articleRead: Awaited<ReturnType<ArticleFlow['preRead']>>;
+  followPlaybook: (
+    p: { name: string; system?: boolean; edited?: boolean },
+    from?: { name: string; system?: boolean; edited?: boolean },
+  ) => Promise<void>;
+};
+
 export class TaskService {
   private get simulated() { return (this.p as { mock?: MockEngine }).mock?.enabled === true; }
   private busy = false;
@@ -159,7 +211,7 @@ export class TaskService {
       if (rows.length < 100) return out;
     }
   }
-  async task(project: string, id: string, tx?: any) {
+  async task(project: string, id: string, tx?: any): Promise<CommandTask> {
     if (!ID.test(String(id))) return fail(systemMessageText('taskWork.invalidTaskNumber'));
     const row = await this.repo('nrTasks').findOne({ filter: { id, projectId: project }, transaction: tx });
     if (!row) return fail(systemMessageText('taskWork.taskNotExistNotBelong'), 404);
@@ -359,7 +411,7 @@ export class TaskService {
     // Membership-only rechecks use the caller's transaction connection.
     if (!await policy.roleOf(this.p.db, actor)) return fail(systemMessageText('taskExecution.executionAuthorizationExpired'), 403);
   }
-  async update(project: string, v: any, actor: string, actorName: string) {
+  async update(project: string, v: TaskCommand, actor: string, actorName: string) {
     return this.updateTask(project, v, actor, actorName);
   }
   private flowStage(w: Work, key: unknown, kinds: StageKind[]) {
@@ -718,7 +770,7 @@ export class TaskService {
     await this.p.db.sequelize.transaction(async (tx: any) => this.put(flag, { at: now(), archived: n }, tx));
     return n;
   }
-  async updateTask(project: string, v: any, actor: string, actorName: string) {
+  async updateTask(project: string, v: TaskCommand, actor: string, actorName: string) {
     if (!v || !/^[a-zA-Z0-9-]{20,80}$/.test(v.requestId || '') || !Number.isSafeInteger(v.revision) || v.revision < 0) return fail(systemMessageText('taskExecution.invalidRequestIdVersion'));
     const taskId = String(v.taskId);
     if (['startTask', RESTART_ACTION, 'approveStage', 'retryStage', 'retryMerge', 'retryPublish', 'revertRelease', 'confirmPublish'].includes(v.command) && this.p.db.access)
@@ -726,14 +778,13 @@ export class TaskService {
     // Read plugin state outside the business lock (SQLite may have a single connection).
     // Recheck ownership, revision, current stage and run eligibility under the lock below.
     const snoozeZone = v.command === 'snoozeTask' ? await this.snoozeZone() : undefined;
-    const recoveryRequest = v as { command?: string; runId?: string; stageKey?: string };
     let recoverySummary: string | null = null;
-    if (recoveryRequest.command === 'recoverResult') {
+    if (v.command === 'recoverResult') {
       await this.authorized(actor, project);
       const work = projectWork(await this.task(project, taskId));
       if (work.humanOwnerId !== actor && await policy.roleOf((this.p as { db: LegacyDatabase }).db, actor) !== 'admin')
         return fail(systemMessageText('agentResult.recoveryUnavailable'), 403);
-      const run = await this.snapshot(this.key('run', project, taskId, String(recoveryRequest.runId))) as Run | null;
+      const run = await this.snapshot(this.key('run', project, taskId, String(v.runId))) as Run | null;
       if (!run) return fail(systemMessageText('agentResult.recoveryUnavailable'), 409);
       if (run.actor !== actor) await this.authorized(run.actor, project);
       if (run.ownerId !== actor && run.ownerId !== run.actor) await this.authorized(run.ownerId, project);
@@ -752,7 +803,7 @@ export class TaskService {
       if (w.cancelledAt && !['archiveTask', 'unarchiveTask', 'comment', 'linkPage', 'setOwner', 'setCollaborators'].includes(v.command)) return fail(systemMessageText('taskExecution.taskCancelledCannotMoveForward'), 409);
       if (w.archivedAt && !['unarchiveTask', 'comment'].includes(v.command)) return fail(systemMessageText('taskExecution.taskArchivedRestoreFirst'), 409);
       if (w.humanOwnerId && String(w.humanOwnerId) !== String(actor) && !OPEN_TO_ALL.includes(v.command) && await policy.roleOf(this.p.db, actor) !== 'admin') return fail(systemMessageText('messages.reviewsTaskLeaveComment', { 0: w.humanOwnerName || '负责人' }), 403);
-      const at = now(), event: any = { at, actor, action: v.command, stage: w.stage, step: w.step }, after: { at: string; actor: string; action: string; note: string }[] = [];
+      const at = now(), event: CommandContext['event'] = { at, actor, action: v.command, stage: w.stage, step: w.step }, after: { at: string; actor: string; action: string; note: string }[] = [];
       // An automatic title follows the playbook chosen before the start (task-title.ts), recorded after the choice; on a
       // change of playbook, only while it is still the one the replaced playbook gave.
       const followPlaybook = async (p: { name: string; system?: boolean; edited?: boolean }, from?: { name: string; system?: boolean; edited?: boolean }) => {
@@ -765,401 +816,23 @@ export class TaskService {
       // Acting on a snoozed task's card ends the snooze (2026-10-28), recorded before what was done.
       if (w.snooze && !KEEPS_SNOOZE.includes(v.command)) { w.snooze = null; w.history.push({ at, actor, action: 'snoozeEnded' }); }
       if (typeof v.stageKey === 'string') event.stageKey = v.stageKey.slice(0, 40);
-      if (v.command === 'moveWork') {
-        if (!['todo','doing','review','done'].includes(v.state)) return fail(systemMessageText('taskExecution.invalidWorkState'));
-        // A column has no order of its own (2026-11-02: the board shows each column newest activity first), so a move
-        // within the task's column changes nothing and records nothing; an old client's beforeId is ignored.
-        const from = boardState(w);
-        if (from === v.state) return this.view(project, taskId, tx);
-        const runs: Run[] = await this.list('run', project, taskId, tx);
-        if (runs.some(active)) return fail(systemMessageText('taskExecution.waitCurrentRunFinishBefore'), 409);
-        if (v.state === 'review' && !w.results.some(a => a && !a.rejectedAt)) return fail(systemMessageText('taskExecution.saveDeliverableConfirmFirst'), 409);
-        if (v.state === 'done') {
-          if (v.confirm !== true) return fail(systemMessageText('taskExecution.confirmWorkDoneMovingNot'), 409);
-          if (w.flow) {
-            if (w.stage !== 'done') return fail(systemMessageText('messages.followWorkflowStage', { 0: w.flow.stages[w.stageIndex || 0]?.name }), 409);
-          } else if (w.kind === 'research') {
-            if (!w.results.some(a => a?.approvedAt && !a.rejectedAt) || w.stage !== 'execution') return fail(systemMessageText('taskExecution.reviewCompleteResearchDeliverableFirst'), 409);
-          } else if (!w.receipt?.note || !['verification','done'].includes(w.stage)) return fail(systemMessageText('taskExecution.recordActualPublishRunResult'), 409);
-        }
-        // Reopening a completed card changes planning status only; receipt and prior approval remain historical facts.
-        w.boardState=v.state;event.previous=from;event.note=v.state;
-      } else if (v.command === 'startSimple') {
-        await this.member(actor, tx);
-        if(w.stage!=='plan' || w.plan) return fail(systemMessageText('taskExecution.planExistsKeepAdjust'),409);
-        if(!['content','research'].includes(v.kind)) return fail(systemMessageText('taskExecution.pickContentChangeResearch'));
-        const scope=text(v.scope,5000);
-        w.simple=true;w.kind=v.kind;w.humanOwnerId=actor;w.humanOwnerName=actorName;
-        w.plan=planInput({deliverable:scope.slice(0,2000),verification:systemMessageText('taskExecution.afterPublishingDeliveryWatchAvailable'),steps:[{title:systemMessageText('taskExecution.completeConfirmedWork'),owner:'human',instruction:scope,acceptance:systemMessageText('taskExecution.stayWithinConfirmedScopeCheck')}]});
-        w.planVersion++;w.approvedPlanVersion=w.planVersion;w.stage='work';w.boardState='doing';
-        await this.put(this.key('plan',project,taskId,String(w.planVersion)),{version:w.planVersion,plan:w.plan,createdAt:at,createdBy:actor},tx);
-        await this.put(this.key('review',project,taskId,randomUUID()),{kind:'plan',planVersion:w.planVersion,decision:'approve',reviewerId:actor,at},tx);
-      } else if (v.command === 'linkContent') {
-        if(w.stage!=='plan') return fail(systemMessageText('taskExecution.linkPageBeforeConfirmingScope'),409);
-        if(typeof v.contentId!=='string' || !/^[a-f0-9]{64}$/.test(v.contentId)) return fail(systemMessageText('taskExecution.invalidContentNumber'));
-        if(!await this.snapshot(this.key('content',project,'index',v.contentId),tx)) return fail(systemMessageText('taskExecution.contentNotBelongProject'),404);
-        w.contentId=v.contentId;
-      } else if (v.command === 'takeOwnership') { await this.member(actor, tx); w.humanOwnerId = actor; w.humanOwnerName = actorName; }
-      else if (v.command === 'setOwner') {
-        // A run's result is applied only for the owner who started it, so the owner changes between runs.
-        if ((await this.list('run', project, taskId, tx) as Run[]).some(active)) return fail(systemMessageText('taskExecution.executorRunningChangeOwnerAfter'), 409);
-        const m = await this.member(v.userId, tx); w.humanOwnerId = m.id; w.humanOwnerName = m.name; event.note = m.name;
-      } else if (v.command === 'setAgent') {
-        if (w.stage === 'done') return fail(systemMessageText('taskExecution.taskCompleteExecutionAgentCannot'), 409);
-        if ((await this.list('run', project, taskId, tx) as Run[]).some(active)) return fail(systemMessageText('taskDetail.taskQueuedRunningWaitFinish'), 409);
-        if (v.agentId === null) {
-          w.agentId = undefined; w.agentName = undefined;
-        } else {
-          const agent = await this.agents.taskAgent(v.agentId, actor, tx, project);
-          w.agentId = agent.id; w.agentName = agent.name;
-        }
-        event.note = w.agentName || '';
-      } else if (v.command === 'setCollaborators') {
-        if (!Array.isArray(v.userIds) || v.userIds.length > 20) return fail(systemMessageText('taskExecution.up20Collaborators'));
-        const ids = [...new Set(v.userIds.map(String))], people = [];
-        for (const id of ids) people.push(await this.member(id, tx));
-        w.collaborators = people; event.note = people.map(p => p.name).join('、');
-      } else if (v.command === 'linkPage') {
-        // Related pages (2026-12-02): `url` adds a page to the list, or with `unlink` takes that page off it; an empty
-        // `url` clears the list. At most MAX_TASK_PAGES, each page once whatever address of it.
-        const linked = linkedPagesOf(w);
-        if (v.url === '' || v.url === null) { w.linkedPages = []; event.note = ''; }
-        else {
-          const url = text(v.url, 2000), s: SiteState = await this.snapshot(`site-content:${project}`, tx), all = Array.isArray(s?.pages) ? s.pages : [];
-          const identity = pageIdentity(s), key = pageKey(url, identity), same = (u: string) => u === url || Boolean(key && pageKey(u, identity) === key);
-          if (v.unlink === true) {
-            const gone = linked.find(p => same(p.url));
-            if (!gone) return fail(systemMessageText('taskExecution.pageNotLinked'), 409);
-            w.linkedPages = linked.filter(p => p !== gone); event.note = gone.title || gone.url; event.unlinked = true;
-          } else {
-            if (linked.some(p => same(p.url))) return fail(systemMessageText('taskExecution.pageAlreadyLinked'), 409);
-            if (linked.length >= MAX_TASK_PAGES) return fail(systemMessageText('taskExecution.relatedPagesFull'), 409);
-            const added = await this.linkablePage(project, url, s);
-            if (!added) return fail(systemMessageText('taskExecution.pageNotWebsiteContentPage'), 404);
-            w.linkedPages = [...linked, added]; event.note = added.title || added.url;
-          }
-        }
-      }
-      else if (v.command === 'savePlan') {
-        if (w.stage !== 'plan') return fail(systemMessageText('taskWork.goBackPlanStageFirst'), 409);
-        w.plan = planInput(v.plan); w.planVersion++; w.approvedPlanVersion = undefined;
-        await this.put(this.key('plan', project, taskId, String(w.planVersion)), { version: w.planVersion, plan: w.plan, createdAt: at, createdBy: actor }, tx);
-      } else if (v.command === 'approvePlan') {
-        if (w.stage !== 'plan' || !w.plan || !w.humanOwnerId) return fail(systemMessageText('taskExecution.savePlanAssignPersonOwner'), 409);
-        w.approvedPlanVersion = w.planVersion; w.stage = 'work'; w.boardState=undefined;
-        await this.put(this.key('review', project, taskId, randomUUID()), { kind: 'plan', planVersion: w.planVersion, decision: 'approve', reviewerId: actor, at }, tx);
-      } else if (v.command === 'saveResult') {
-        const versions = await this.list('artifact', project, taskId, tx);
-        const artifact = makeArtifact(w, v.content, actor, at, versions);
-        await this.put(this.key('artifact', project, taskId, artifact.id), artifact, tx);
-        w.results[w.step] = artifact; w.boardState=undefined; event.artifactId = artifact.id;
-      } else if (v.command === 'approveResult' || v.command === 'requestChanges') {
-        const a = assertReview(w, v.artifactId); w.boardState=undefined;
-        const review = { kind: 'artifact', artifactVersionId: a.id, decision: v.command === 'approveResult' ? 'approve' : 'requestChanges', reviewerId: actor, at, comment: v.command === 'requestChanges' ? text(v.comment, 3000) : '' };
-        await this.put(this.key('review', project, taskId, randomUUID()), review, tx);
-        event.artifactId = a.id; event.comment = review.comment;
-        if (v.command === 'approveResult') {
-          w.results[w.step] = { ...a, approvedAt: at, approvedBy: actor };
-          w.step++; if (w.step >= w.plan!.steps.length) w.stage = 'execution';
-        } else w.results[w.step] = { ...a, rejectedAt: at };
-      } else if (v.command === 'replan') {
-        if (!w.plan) return fail(systemMessageText('taskWork.noPlanAdjustYet'));
-        event.previous = { plan: w.plan, planVersion: w.planVersion, results: w.results, receipt: w.receipt, verification: w.verification };
-        w.boardState=undefined; w.simple=false; w.stage = 'plan'; w.approvedPlanVersion = undefined; w.step = 0; w.results = []; w.receipt = null; w.verification = null;
-      } else if (v.command === 'recordExecution') {
-        if (w.stage !== 'execution') return fail(systemMessageText('taskWork.deliverablesReviewedFirst'), 409);
-        let url = '';
-        if (v.url) { try { const u = new URL(text(v.url, 2000)); if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password) throw Error(); url = u.href; } catch { return fail(systemMessageText('taskWork.enterValidUrlResult')); } }
-        w.boardState=undefined; w.receipt = { note: text(v.note, 5000), url, recordedAt: at, recordedBy: actor }; w.stage = 'verification';
-      } else if (v.command === 'verify') {
-        if (!['verification','done'].includes(w.stage) || !w.receipt?.note || !['met', 'unmet', 'inconclusive'].includes(v.outcome)) return fail(systemMessageText('taskExecution.recordRunPickVerificationVerdict'), 409);
-        w.boardState=undefined; event.previous = w.verification; w.verification = { outcome: v.outcome, note: text(v.note, 10000), at, actor };
-        if (v.outcome !== 'inconclusive') w.stage = 'done';
-      } else if (v.command === 'snoozeTask') {
-        // Put aside until a day (snooze.ts): not once finished or closed, nor while an Agent run is queued or running.
-        const runs: Run[] = await this.list('run', project, taskId, tx);
-        if (w.stage === 'done' || w.cancelledAt || w.archivedAt || runs.some(active)) return fail(systemMessageText('taskExecution.cannotSnooze'), 409);
-        const day = typeof v.day === 'string' ? v.day : '', until = snoozeInstant(day, snoozeZone);
-        if (!until || until.getTime() <= Date.now()) return fail(systemMessageText('taskExecution.snoozeDayFuture'));
-        const reason = typeof v.reason === 'string' ? v.reason.trim().slice(0, 500) : '';
-        event.action = w.snooze ? 'snoozeChanged' : 'snoozeTask'; event.note = day;
-        if (reason && reason !== (w.snooze?.reason || '')) event.comment = reason;
-        w.snooze = { until: until.toISOString(), day, ...(reason ? { reason } : {}), at, by: actor, byName: actorName };
-      } else if (v.command === 'unsnoozeTask') {
-        if (!w.snooze) return fail(systemMessageText('taskExecution.notSnoozed'), 409);
-        event.note = w.snooze.day; w.snooze = null;
-      } else if (v.command === 'selectPlaybook') {
-        if (w.stage !== 'plan' || w.plan || w.flow) return fail(systemMessageText('taskExecution.taskStartedPlaybookCannotChange'), 409);
-        const p = await this.playbooks.get(project, v.playbookId, tx); fitsWork(p, w); w.playbookId = p.id; event.note = p.name; event.playbook = playbookOrigin(p);
-        await followPlaybook(p);
-      } else if (v.command === 'startTask') {
-        if (w.stage !== 'plan' || w.plan || w.flow) return fail(systemMessageText('taskExecution.taskStarted'), 409);
-        await this.beginFlow(project, taskId, task, w, v, tx, actor, actorName, at, event, articleRead, followPlaybook);
-      } else if (v.command === RESTART_ACTION) {
-        // Change playbook (2026-11-11, shared/playbook-change.ts): the task starts again from the first step of the
-        // playbook chosen, in one transaction, as Start does. Its brief, pages, attachments, owner, Agent and messages
-        // stay; the earlier playbook's progress is cleared, and its runs, reviews and versions stay in Activity under
-        // the attempt they belong to, which nothing read by step key or position reads again.
-        const blocked = playbookChangeBlock(w, await this.list('run', project, taskId, tx) as Run[]);
-        if (blocked) return fail(systemMessageText(PLAYBOOK_CHANGE_BLOCKED[blocked]), 409);
-        // The playbook is named: without one the start would take the task's own again.
-        await this.playbooks.get(project, v.playbookId, tx);
-        const from = w.flow!, was = w.playbook || from;
-        // The start card saves the only Agent and links the article found from the task's pages as the start is
-        // confirmed (setAgent, linkArticle before Start); here they go with the change, recorded before it.
-        if (v.agentId !== undefined) {
-          const agent = await this.agents.taskAgent(v.agentId, actor, tx, project);
-          w.agentId = agent.id; w.agentName = agent.name;
-          w.history.push({ at, actor, action: 'setAgent', stage: w.stage, step: w.step, note: agent.name });
-        }
-        if (v.link !== undefined) {
-          const linked = { at, actor, action: 'linkArticle', stage: w.stage, step: w.step };
-          await this.articleFlow.link(project, taskId, w, v.link, at, tx, articleRead, linked);
-          w.history.push(linked);
-        }
-        const replaced: ReplacedPlaybook = { id: from.id, name: was.name, ...(was.system !== undefined ? { system: was.system } : {}), ...(was.edited !== undefined ? { edited: was.edited } : {}), version: from.version, attempt: attemptOf(w), stages: from.stages.map(s => ({ key: s.key, name: s.name, kind: s.kind })) };
-        event.from = replaced;
-        w.attempt = attemptOf(w) + 1;
-        w.flow = undefined; w.playbook = undefined; w.stage = 'plan'; w.stageIndex = undefined; w.step = 0; w.results = [];
-        w.release = undefined; w.delivery = undefined; w.repo = undefined; w.pages = undefined; w.startedPages = undefined;
-        w.latestRun = undefined; w.boardState = undefined; w.observeFrom = undefined; w.receipt = null; w.verification = null;
-        await this.beginFlow(project, taskId, task, w, v, tx, actor, actorName, at, event, articleRead, p => followPlaybook(p, was));
-        event.to = { id: w.playbook!.id, name: w.playbook!.name, system: w.playbook!.system === true, edited: w.playbook!.edited === true };
-      } else if (v.command === 'comment') {
-        // A message for the executor; the next run reads the latest ones.
-        if (w.stage === 'done') return fail(systemMessageText('taskDetail.taskDone'), 409);
-        event.comment = text(v.comment, 3000);
-        const { images, documents } = await this.linkMessageFiles(project, taskId, w, v, actor, tx);
-        if (images.length) event.images = images;
-        if (documents.length) event.documents = documents;
-      } else if (v.command === 'requestStageChanges' && w.stage === 'flow' && w.stageIndex === articleStepIndex(w) && w.flow?.stages[w.stageIndex]?.key === v.stageKey) {
-        // A change requested on the article step itself (2026-11-30): once its Agent stopped or failed, the version the
-        // task has is sent back to it with the request, the primary alone when the request is about the primary.
-        const index = w.stageIndex!, stage = w.flow!.stages[index], output = w.results[index];
-        if (!output?.article || output.id !== v.artifactId) return fail(systemMessageText('taskExecution.contentUpdatedRefreshBeforeReviewing'), 409);
-        if ((await this.list('run', project, taskId, tx) as Run[]).some(active)) return fail(systemMessageText('taskExecution.runInProgress'), 409);
-        const comment = text(v.comment, 3000);
-        event.comment = comment; event.artifactId = output.id;
-        const { images, documents } = await this.linkMessageFiles(project, taskId, w, v, actor, tx);
-        if (images.length) event.images = images;
-        if (documents.length) event.documents = documents;
-        this.articleFlow.aim(w, v.locale);
-        w.results[index] = { ...output, rejectedAt: at };
-        await this.put(this.key('review', project, taskId, randomUUID()), { kind: 'stage', stageKey: stage.key, stageIndex: index, artifactVersionId: output.id, decision: 'requestChanges', comment, ...(images.length ? { images } : {}), ...(documents.length ? { documents } : {}), reviewerId: actor, at, ...attemptField(w) }, tx);
-        await this.enterFlowStage(project, taskId, task, w, index, tx, actor, at);
-      } else if (v.command === 'approveStage' || v.command === 'requestStageChanges' || v.command === 'changePrimary') {
-        const { stage, index } = this.flowStage(w, v.stageKey, ['review']), producer = w.flow!.stages[index - 1], output = w.results[index - 1];
-        if (!output || output.id !== v.artifactId || output.rejectedAt) return fail(systemMessageText('taskExecution.contentUpdatedRefreshBeforeReviewing'), 409);
-        event.artifactId = output.id;
-        // Another primary language before it is approved (2026-10-30, T-58: a hand-off started in English when the
-        // project writes in Chinese): the step writes a new version in it, and the other languages, the one that was
-        // primary included, are translated once it is approved. Not once the primary is approved or a translation runs.
-        let feedback = '';
-        if (v.command === 'changePrimary') {
-          const d = w.delivery, locale = typeof v.locale === 'string' ? v.locale : '';
-          if (!output.article || d?.kind !== 'article' || !d.locales || d.locales.length < 2 || d.translateFrom) return fail(systemMessageText('taskExecution.primaryLocked'), 409);
-          if (!this.articleFlow.targets(project).find(t => t.id === d.targetId)?.locales.includes(locale)) return fail(systemMessageText('taskExecution.primaryNotTargetLanguage'), 400);
-          if (locale === d.locales[0]) return fail(systemMessageText('taskExecution.primaryUnchanged'), 409);
-          w.delivery = { ...d, locales: [locale, ...d.locales.filter(l => l !== locale)] };
-          event.note = locale;
-          feedback = optional(v.comment, 3000) || systemMessageText('taskExecution.primaryChangedComment', { 0: locale });
-        }
-        if (v.command === 'approveStage') {
-          this.articleFlow.settled(w);
-          // Review steps no longer have items to tick (2026-11-15): a stage snapshot that still lists them, and the
-          // `checked` an older client sends, are ignored.
-          // Changes outside the registered directories need an explicit yes before they can move on (SPEC §10).
-          if (output.pr?.outOfScope?.length && v.confirmOutOfScope !== true) return fail(systemMessageText('messages.confirmChangesOutsideAllowedScope', { 0: output.pr.outOfScope.join('、') }), 409);
-          // Files a publishing target exports would be rewritten by its exporter: they are published as articles instead.
-          if (output.pr?.protected?.length) return fail(systemMessageText('articles.protectedPaths', { 0: output.pr.protected.join('、') }), 409);
-          // The primary language approved while others are to follow: the Agent translates it before anything is published
-          // (2026-10-24). The step goes back to the Agent; the translated version comes back here for one Publish of all.
-          if (w.flow!.stages[index + 1]?.kind === 'release' && this.articleFlow.needsTranslation(w, output)) {
-            // The note says whether the other languages are translated or updated in place (2026-10-28).
-            event.note = await this.articleFlow.approvePrimary(w, output, actor, at, tx);
-            await this.put(this.key('review', project, taskId, randomUUID()), { kind: 'stage', stageKey: stage.key, stageIndex: index, artifactVersionId: output.id, decision: 'approvePrimary', reviewerId: actor, at, ...attemptField(w) }, tx);
-            await this.enterFlowStage(project, taskId, task, w, index - 1, tx, actor, at);
-          } else {
-            if (w.flow!.stages[index + 1]?.kind === 'release' && output.article) w.release = await this.articleFlow.release(project, task, w, output, optional(v.release?.note, 2000), tx);
-            else if (w.flow!.stages[index + 1]?.kind === 'release') {
-              const pr = output.pr, rel = v.release || {};
-              const base = { note: optional(rel.note, 2000) || pr?.release || task.title, pages: await this.releasePages(project, Array.isArray(rel.pages) ? rel.pages : pr?.pages || [], w, tx), ...(pr?.verifyText ? { verifyText: pr.verifyText } : {}) };
-              w.release = pr?.headSha ? { state: 'merging', pr: { number: pr.number, url: pr.url, headSha: pr.headSha }, ...base } : { state: 'not_seen', reason: 'manual', ...base };
-            }
-            w.results[index - 1] = { ...output, approvedAt: at, approvedBy: actor };
-            await this.put(this.key('review', project, taskId, randomUUID()), { kind: 'stage', stageKey: stage.key, stageIndex: index, artifactVersionId: output.id, decision: 'approve', reviewerId: actor, at, ...attemptField(w) }, tx);
-            await this.enterFlowStage(project, taskId, task, w, index + 1, tx, actor, at);
-            // An accepted document (a 方案 or 调研 playbook) goes into the knowledge base as “Agent 交付” (2026-10-08), so the
-            // daily analysis and later tasks know it; saved once the approval is committed.
-            // Content workshop posts are not: they are written for another platform (2026-11-13).
-            if (w.stage === 'done' && w.playbook?.kind === 'plan' && !w.repurpose && this.p.knowledge?.saveDelivery) {
-              const doc = w.results[index - 1]!, save = () => { void this.p.knowledge.saveDelivery(project, { taskId, title: task.title, text: doc.content }).catch(() => undefined); };
-              if (typeof tx?.afterCommit === 'function') tx.afterCommit(save); else save();
-            }
-            if (v.next) {
-              // Hand-over: the accepted document becomes the brief of a new task with the next playbook, started once this
-              // approval is committed (startHandedOver).
-              // The playbook's next steps as they are now, so a task started before they changed offers the current ones
-              // (2026-10-28: Keyword research gained Write blog post); the start's copy once the playbook is gone.
-              const nextSteps = (await this.playbooks.list(project, tx)).playbooks.find(p => p.id === w.playbook?.id)?.next ?? w.playbook?.next ?? [];
-              if (w.stage !== 'done' || w.playbook?.kind !== 'plan' || w.repurpose || !nextSteps.includes(v.next) || w.nextTaskId) return fail(systemMessageText('taskExecution.stepCannotHandedAnotherPlaybook'), 409);
-              const p = await this.playbooks.get(project, v.next, tx), accepted = w.results[index - 1]!;
-              // Titled as every handed-off task, by its playbook and the subject this task was about (task-title.ts).
-              const chain = { subject: task.evidence?.autoTitle?.subject || task.title, ...(task.evidence?.autoTitle?.locale ? { locale: task.evidence.autoTitle.locale } : {}) };
-              // The languages chosen with the hand-over, primary first (2026-10-30); the new task's start takes the ones its target has.
-              const handLocales = Array.isArray(v.nextLocales) ? [...new Set<string>(v.nextLocales.filter((l: unknown) => typeof l === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(l)))].slice(0, 20) : [];
-              const child = await this.repo('nrTasks').create({ values: { projectId: project, taskKey: `handoff:${taskId}:${randomUUID()}`, title: playbookTitle(p, chain.subject, chain.locale), brief: systemMessageText('messages.taskBriefDocumentDeliveredTask', { 0: task.title, 1: accepted.content }).slice(0, 30000), status: systemMessageText('common.pending'), evidence: { source: systemMessageText('taskExecution.chainedTask'), insight: task.evidence?.insight || null, context: taskContext(task.evidence?.context, task.evidence) || null, ...foundBy(task.evidence), handoff: { taskId, playbook: w.playbook.name, playbookOrigin: playbookOrigin(w.playbook), artifactId: accepted.id, content: accepted.content, ...(handLocales.length ? { locales: handLocales } : {}) }, autoTitle: chain, work: { schemaVersion: 2, revision: 0, stage: 'plan', plan: null, planVersion: 0, step: 0, results: [], ...(w.humanOwnerId ? { humanOwnerId: w.humanOwnerId, humanOwnerName: w.humanOwnerName } : {}), history: [{ at, actor, action: 'handoff', note: w.playbook.name, playbook: playbookOrigin(w.playbook) }], operations: [], receipt: null, verification: null, playbookId: p.id, prevTaskId: taskId, ...(task.evidence?.work?.contentId ? { contentId: task.evidence.work.contentId } : {}) } } }, transaction: tx });
-              w.nextTaskId = String(child.get ? child.get('id') : child.id); event.note = p.name; event.playbook = playbookOrigin(p); event.nextTaskId = w.nextTaskId;
-            }
-          }
-        } else {
-          const comment = feedback || text(v.comment, 3000);
-          if (!feedback) event.comment = comment;
-          // Images sent with the request (2026-11-03) go to the Agent with it, numbered as the person numbered them, and
-          // its documents (2026-11-15) with them.
-          const { images, documents } = feedback ? { images: [], documents: [] } : await this.linkMessageFiles(project, taskId, w, v, actor, tx);
-          if (images.length) event.images = images;
-          if (documents.length) event.documents = documents;
-          w.results[index - 1] = { ...output, rejectedAt: at };
-          // Asked about one language of an article with its others written (2026-11-30): the primary is rewritten alone.
-          if (!feedback) this.articleFlow.aim(w, v.locale);
-          // Feedback is filed under the stage that redoes the work, so its next run reads it.
-          await this.put(this.key('review', project, taskId, randomUUID()), { kind: 'stage', stageKey: producer.key, stageIndex: index - 1, artifactVersionId: output.id, decision: 'requestChanges', comment, ...(images.length ? { images } : {}), ...(documents.length ? { documents } : {}), reviewerId: actor, at, ...attemptField(w) }, tx);
-          await this.enterFlowStage(project, taskId, task, w, index - 1, tx, actor, at);
-        }
-      } else if (v.command === 'editStageOutput') {
-        const { index } = this.flowStage(w, v.stageKey, ['review']), producer = w.flow!.stages[index - 1], output = w.results[index - 1];
-        if (!output || output.id !== v.artifactId || output.rejectedAt) return fail(systemMessageText('taskExecution.contentUpdatedRefreshBeforeSaving'), 409);
-        const content = text(v.content), edit = isCarouselForm(w.repurpose?.form) ? await this.editedCards(project, taskId, w, output, content, v.cards, actor, tx) : null;
-        const artifact = await this.flowArtifact(project, taskId, w, producer.key, content, actor, at, tx, undefined, edit ? { cards: edit.cards } : {});
-        w.results[index - 1] = artifact; event.artifactId = artifact.id;
-        // A LinkedIn document's cards are its pages, which Activity names them by.
-        if (edit?.changed.length) { event.cards = edit.changed; if (w.repurpose?.form === 'linkedin-carousel') event.pages = true; }
-      } else if (v.command === 'recordManual') {
-        // Until the local Agent is connected, a person can make the repository change and record what was done.
-        const { stage, index } = this.flowStage(w, v.stageKey, ['agent']);
-        for (const r of (await this.list('run', project, taskId, tx)) as Run[]) {
-          if (r.status === 'running') return fail(systemMessageText('taskExecution.agentRunningStepWaitResult'), 409);
-          if (r.status === 'queued') {
-            await this.runtime.withdrawForManual(r, actor, tx);
-            await this.put(this.key('run', project, taskId, r.id), { ...r, status: 'failed', error: 'replaced_by_manual', endedAt: at }, tx);
-          }
-        }
-        const artifact = { ...(await this.flowArtifact(project, taskId, w, stage.key, text(v.content, 10000), actor, at, tx)), manual: true };
-        await this.put(this.key('artifact', project, taskId, artifact.id), artifact, tx);
-        w.results[index] = artifact; event.artifactId = artifact.id;
-        await this.enterFlowStage(project, taskId, task, w, index + 1, tx, actor, at);
-      } else if (recoveryRequest.command === 'recoverResult') {
-        const { index } = this.flowStage(w, recoveryRequest.stageKey, ['agent']);
-        const runs = await this.list('run', project, taskId, tx) as Run[];
-        const run = runs.find(r => r.id === recoveryRequest.runId);
-        if (!run || run.status !== 'failed' || run.error !== 'invalid_agent_result' || run.mode !== 'plan' || run.artifactId ||
-            w.latestRun?.id !== run.id || runs.some(active) || !canApplyRun(w, run) || w.flow?.stages[index + 1]?.kind !== 'review')
-          return fail(systemMessageText('agentResult.recoveryUnavailable'), 409);
-        await this.requireMember(run.actor);
-        await this.requireMember(run.ownerId);
-        const result = resultOf(recoverySummary, run.mode, (JSON.parse(run.input) as TaskInput).resultKind, run.taskId);
-        if (!result.ok) return fail(systemMessageText('agentResult.recoveryUnavailable'), 409);
-        const artifact = { ...(await this.flowArtifact(project, taskId, w, run.stepId, text(result.content), 'agent', at, tx)), runId: run.id, ...(result.report ? { report: result.report } : {}) };
-        await this.put(this.key('artifact', project, taskId, artifact.id), artifact, tx);
-        // Preserve the failed execution and its diagnostics; recovery is a separate audited action.
-        await this.put(this.key('run', project, taskId, run.id), { ...run, artifactId: artifact.id }, tx);
-        w.results[index] = artifact; w.boardState = undefined;
-        const recoveryEvent = event as { runId?: string; artifactId?: string };
-        recoveryEvent.runId = run.id; recoveryEvent.artifactId = artifact.id;
-        await this.enterFlowStage(project, taskId, task, w, index + 1, tx, actor, at);
-      } else if (v.command === 'retryStage') {
-        this.flowStage(w, v.stageKey, ['agent']);
-        await this.articleFlow.beforeRetry(w, tx);
-        await this.queueAgentRun(project, taskId, task, w, tx, actor, at);
-      } else if (v.command === 'cancelRun') {
-        // A queued run is dropped at once; a running one is stopped by the Agent program, which pushes nothing. A stop is
-        // the person's choice, not a failure (2026-11-11): the step waits to be started again, and Activity names it.
-        const r = ((await this.list('run', project, taskId, tx)) as Run[]).find(x => x.id === v.runId && active(x) && Boolean(x.pluginRunId));
-        if (!r) return fail(systemMessageText('taskExecution.noRunStop'), 409);
-        await this.put(this.key('run', project, taskId, r.id), r.status === 'queued' ? { ...r, status: 'failed', error: 'cancelled', endedAt: at } : { ...r, cancelRequested: true }, tx);
-        if (r.status === 'queued' && w.latestRun?.id === r.id) w.latestRun = { id: r.id, status: 'failed', stopped: true };
-        event.runId = r.id;
-        if (r.flowStage !== undefined && w.flow?.stages[r.flowStage]?.key === r.stepId) event.stageKey = r.stepId;
-      } else if (['retryMerge', 'markMerged', 'confirmLive', 'waitLonger'].includes(v.command)) {
-        const { index } = this.flowStage(w, v.stageKey, ['release']), r = w.release;
-        if (!r) return fail(systemMessageText('taskExecution.nothingPublish'), 409);
-        if (v.command === 'retryMerge') { if (r.state !== 'merge_failed') return fail(systemMessageText('taskExecution.noNeedMergeAgainNow'), 409); await this.queueMergeRun(project, taskId, task, w, tx, actor, at); }
-        else if (v.command === 'markMerged') {
-          // You merged on GitHub yourself; the live check continues as usual.
-          if (r.state !== 'merge_failed' && r.state !== 'merging') return fail(systemMessageText('taskExecution.prAlreadyMerged'), 409);
-          if ((await this.list('run', project, taskId, tx) as Run[]).some(x => x.status === 'running')) return fail(systemMessageText('taskExecution.agentMergingWaitResult'), 409);
-          for (const x of (await this.list('run', project, taskId, tx)) as Run[]) if (x.status === 'queued') {
-            await this.runtime.withdrawForManual(x, actor, tx);
-            await this.put(this.key('run', project, taskId, x.id), { ...x, status: 'failed', error: 'replaced_by_manual', endedAt: at }, tx);
-          }
-          w.release = { ...r, state: r.verifyText && r.pages.length ? 'verifying' : 'not_seen', ...(r.verifyText && r.pages.length ? {} : { reason: 'cannot_verify' }), error: undefined, mergedAt: at, checks: 0, nextCheckAt: at, deadline: new Date(Date.now() + 24 * HOUR).toISOString() };
-        } else if (v.command === 'confirmLive') {
-          if (!['verifying', 'not_seen', 'exporting', 'export_late', 'awaiting_cms'].includes(r.state)) return fail(systemMessageText('taskExecution.prNotMergedYet'), 409);
-          // I've published it: a draft waiting in the CMS was published there.
-          if (r.state === 'awaiting_cms') this.articleFlow.confirmCms(w, actor, at);
-          await this.goLive(project, taskId, task, w, tx, actor, at);
-        }
-        else if (r.state === 'export_late') w.release = { ...r, state: 'exporting', nextCheckAt: at, deadline: new Date(Date.now() + 24 * HOUR).toISOString() };
-        else { if (r.state !== 'not_seen' || r.reason) return fail(systemMessageText('taskExecution.noNeedWaitAnymore'), 409); w.release = { ...r, state: 'verifying', nextCheckAt: at, deadline: new Date(Date.now() + 24 * HOUR).toISOString() }; }
-        void index;
-      } else if (v.command === 'revertRelease') {
-        // 撤回: only a change merged through its PR can be undone this way; the revert PR is reviewed and merged on GitHub.
-        const r = w.release, repo = await this.repoOf(project, task, w, tx);
-        if (!r?.pr || !r.mergedAt) return fail(systemMessageText('taskExecution.mergedChangesReverted'), 409);
-        if (!repo) return fail(systemMessageText('taskExecution.connectRepositoryUnderDataSources'), 409);
-        if (w.revert && w.revert.state !== 'failed') return fail(systemMessageText('taskExecution.revertPrAlreadyOpened'), 409);
-        if ((await this.list('run', project, taskId, tx) as Run[]).some(active)) return fail(systemMessageText('taskExecution.runInProgress'), 409);
-        await this.queueRevertRun(project, taskId, task, w, r.pr, tx, actor, at); event.note = `PR #${r.pr.number}`;
-      } else if (v.command === 'cancelTask') {
-        // Stops the work: queued runs are dropped, a running local Agent is told to stop, an open PR is closed by the
-        // local Agent (its branch stays). Finished tasks are archived, not cancelled.
-        if (w.stage === 'done') return fail(systemMessageText('taskExecution.taskDoneArchived'), 409);
-        for (const r of (await this.list('run', project, taskId, tx)) as Run[]) {
-          if (r.status === 'queued') await this.put(this.key('run', project, taskId, r.id), { ...r, status: 'failed', error: 'cancelled', endedAt: at }, tx);
-          else if (r.status === 'running' && (Boolean(r.pluginRunId) || r.simulated)) await this.put(this.key('run', project, taskId, r.id), { ...r, cancelRequested: true }, tx);
-        }
-        w.cancelledAt = at; w.cancelledBy = actor; w.boardState = undefined; event.note = optional(v.reason, 500) || undefined;
-        // A PR an earlier closing already closed (the task was reopened before a new one) is not closed again.
-        const pr = [...w.results].reverse().find(a => a?.pr)?.pr, repo = await this.repoOf(project, task, w, tx);
-        if (pr && repo && w.release?.state !== 'live' && !w.release?.mergedAt && !(w.prClose?.number === pr.number && w.prClose.state === 'closed')) await this.queueCloseRun(project, taskId, w, pr, repo, tx, actor, at);
-      } else if (v.command === 'archiveTask') {
-        if ((await this.list('run', project, taskId, tx) as Run[]).some(r => active(r) && r.mode !== 'close')) return fail(systemMessageText('taskExecution.executorStillRunningWaitFinish'), 409);
-        const started = w.stage === 'flow' || (w.stage === 'work' && w.plan) || w.stage === 'execution' || w.stage === 'verification';
-        // Live and being observed counts as done: it can be put away (the observation keeps its results).
-        const live = w.stage === 'flow' && w.flow?.stages[w.stageIndex || 0]?.kind === 'observe';
-        if (started && !w.cancelledAt && !live) return fail(systemMessageText('taskExecution.taskProgressStopBeforeClosing'), 409);
-        w.archivedAt = at; w.archivedBy = actor;
-      } else if (v.command === 'reopenReview') {
-        // Content workshop (2026-11-13): an approved adaptation goes back to its review, to be edited and approved again.
-        const last = (w.flow?.stages.length ?? 0) - 1, output = w.results[last - 1];
-        if (!w.repurpose || w.stage !== 'done' || w.flow?.stages[last]?.kind !== 'review' || !output || output.rejectedAt) return fail(systemMessageText('workshop.reopenUnavailable'), 409);
-        const { approvedAt: _approvedAt, approvedBy: _approvedBy, ...kept } = output;
-        w.results[last - 1] = kept; w.stage = 'flow'; w.stageIndex = last; w.boardState = undefined; event.stageKey = w.flow!.stages[last].key;
-      } else if (v.command === 'unarchiveTask') {
-        // Reopen (2026-10-29 user decision): every closed task, back where it was closed with what was done and approved
-        // (shared/task-reopen.ts). A task stopped halfway goes back to its step; an Agent step waits to be started again.
-        if (!w.archivedAt && !w.cancelledAt) return fail(systemMessageText('taskExecution.taskNotArchived'), 409);
-        const runs = await this.list('run', project, taskId, tx) as Run[], back = reopening(w, runs);
-        if (back.wait) return fail(systemMessageText('taskExecution.reopenWhileStopping'), 409);
-        // Closing the PR had not started: it is dropped and the change stays open for its review.
-        if (back.keepsChange) {
-          for (const r of runs) if (r.mode === 'close' && r.status === 'queued') await this.put(this.key('run', project, taskId, r.id), { ...r, status: 'failed', error: 'cancelled', endedAt: at }, tx);
-          w.prClose = undefined;
-        }
-        // Going back before a release leaves what it was to publish (the closed PR, or a publish that never merged).
-        if (back.stageIndex !== undefined && back.stageIndex !== (w.stageIndex ?? 0)) { w.stageIndex = back.stageIndex; w.release = undefined; }
-        if (w.stage === 'flow' && w.flow?.stages[w.stageIndex ?? 0]) event.stageKey = w.flow.stages[w.stageIndex ?? 0].key;
-        if (back.restart) event.note = back.restart;
-        w.cancelledAt = undefined; w.cancelledBy = undefined; w.archivedAt = undefined; w.archivedBy = undefined;
-        if (w.release?.state === 'publishing') this.articleFlow.kick(project, taskId, tx);
-      } else if (v.command === 'confirmPublish') {
-        const { index } = this.flowStage(w, v.stageKey, ['publish']);
-        let url = '';
-        if (v.url) { try { const u = new URL(text(v.url, 2000)); if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password) throw Error(); url = u.href; } catch { return fail(systemMessageText('taskExecution.enterValidPageUrl')); } }
-        w.receipt = { note: text(v.note, 5000), url, recordedAt: at, recordedBy: actor };
-        await this.enterFlowStage(project, taskId, task, w, index + 1, tx, actor, at);
-      } else if (!(await this.articleFlow.command(project, taskId, task, w, v, actor, at, tx, articleRead, event))) return fail(systemMessageText('taskWork.actionNotSupported'));
+      const outcome = await this.applyCommand({
+        project,
+        taskId,
+        task,
+        w,
+        v,
+        actor,
+        actorName,
+        tx,
+        at,
+        event,
+        snoozeZone,
+        recoverySummary,
+        articleRead,
+        followPlaybook,
+      });
+      if (outcome === 'unchanged') return this.view(project, taskId, tx);
       w.history.push(event, ...after);
       await this.save(task, w, tx); await this.put(opKey, { hash, at, actor }, tx);
       return this.view(project, taskId, tx);
@@ -1170,6 +843,1770 @@ export class TaskService {
     }
     return this.withAgent(project, data, actor);
   }
+
+  private async applyCommand(
+    ctx: CommandContext,
+  ): Promise<'unchanged' | 'save'> {
+    switch (ctx.v.command) {
+      case 'moveWork':
+        return this.moveWork(ctx);
+      case 'startSimple':
+        await this.startSimple(ctx);
+        break;
+      case 'linkContent':
+        await this.linkContent(ctx);
+        break;
+      case 'takeOwnership':
+      case 'setOwner':
+      case 'setAgent':
+        await this.changeMembers(ctx);
+        break;
+      case 'setCollaborators':
+        await this.setCollaborators(ctx);
+        break;
+      case 'linkPage':
+        await this.linkPage(ctx);
+        break;
+      case 'savePlan':
+      case 'approvePlan':
+        await this.updatePlan(ctx);
+        break;
+      case 'saveResult':
+      case 'approveResult':
+      case 'requestChanges':
+        await this.updateResult(ctx);
+        break;
+      case 'replan':
+        this.replan(ctx);
+        break;
+      case 'recordExecution':
+        this.recordExecution(ctx);
+        break;
+      case 'verify':
+        this.verify(ctx);
+        break;
+      case 'snoozeTask':
+        await this.snoozeTask(ctx);
+        break;
+      case 'unsnoozeTask':
+        this.unsnoozeTask(ctx);
+        break;
+      case 'selectPlaybook':
+      case 'startTask':
+        await this.selectOrStartPlaybook(ctx);
+        break;
+      case RESTART_ACTION:
+        await this.restartPlaybook(ctx);
+        break;
+      case 'comment':
+        await this.addComment(ctx);
+        break;
+      case 'approveStage':
+      case 'requestStageChanges':
+      case 'changePrimary':
+        await this.reviewStage(ctx);
+        break;
+      case 'editStageOutput':
+        await this.editStageOutput(ctx);
+        break;
+      case 'recordManual':
+        await this.recordManual(ctx);
+        break;
+      case 'recoverResult':
+        await this.recoverResult(ctx);
+        break;
+      case 'retryStage':
+        await this.retryStage(ctx);
+        break;
+      case 'cancelRun':
+        await this.cancelRun(ctx);
+        break;
+      case 'revertRelease':
+        await this.revertRelease(ctx);
+        break;
+      case 'cancelTask':
+        await this.cancelTask(ctx);
+        break;
+      case 'archiveTask':
+        await this.archiveTask(ctx);
+        break;
+      case 'reopenReview':
+        this.reopenReview(ctx);
+        break;
+      case 'unarchiveTask':
+        await this.unarchiveTask(ctx);
+        break;
+      case 'confirmPublish':
+        await this.confirmPublish(ctx);
+        break;
+      case 'retryMerge':
+      case 'markMerged':
+      case 'confirmLive':
+      case 'waitLonger':
+        await this.updateRelease(ctx);
+        break;
+      default:
+        await this.applyArticleCommand(ctx);
+    }
+    return 'save';
+  }
+
+  private async applyArticleCommand({
+    project,
+    taskId,
+    task,
+    w,
+    v,
+    actor,
+    tx,
+    at,
+    event,
+    articleRead,
+  }: CommandContext) {
+    if (
+      !(await this.articleFlow.command(
+        project,
+        taskId,
+        task,
+        w,
+        v,
+        actor,
+        at,
+        tx,
+        articleRead,
+        event,
+      ))
+    )
+      return fail(systemMessageText('taskWork.actionNotSupported'));
+  }
+
+  private async moveWork(ctx: CommandContext): Promise<'unchanged' | 'save'> {
+    const { project, taskId, w, tx, event } = ctx;
+    if (!isOneOf(['todo', 'doing', 'review', 'done'], ctx.v.state))
+      return fail(systemMessageText('taskExecution.invalidWorkState'));
+    // A column has no order of its own (2026-11-02: the board shows each column newest activity first), so a move
+    // within the task's column changes nothing and records nothing; an old client's beforeId is ignored.
+    const from = boardState(w);
+    if (from === ctx.v.state) return 'unchanged';
+    const runs: Run[] = await this.list('run', project, taskId, tx);
+    if (runs.some(active))
+      return fail(
+        systemMessageText('taskExecution.waitCurrentRunFinishBefore'),
+        409,
+      );
+    if (ctx.v.state === 'review' && !w.results.some((a) => a && !a.rejectedAt))
+      return fail(
+        systemMessageText('taskExecution.saveDeliverableConfirmFirst'),
+        409,
+      );
+    if (ctx.v.state === 'done') this.checkCompletion(ctx);
+    // Reopening a completed card changes planning status only; receipt and prior approval remain historical facts.
+    w.boardState = ctx.v.state;
+    event.previous = from;
+    event.note = ctx.v.state;
+    return 'save';
+  }
+
+  private checkCompletion({ w, v }: CommandContext) {
+    if (v.confirm !== true)
+      return fail(
+        systemMessageText('taskExecution.confirmWorkDoneMovingNot'),
+        409,
+      );
+    if (w.flow) {
+      if (w.stage !== 'done')
+        return fail(
+          systemMessageText('messages.followWorkflowStage', {
+            0: w.flow.stages[w.stageIndex || 0]?.name,
+          }),
+          409,
+        );
+    } else if (w.kind === 'research') {
+      if (
+        !w.results.some((a) => a?.approvedAt && !a.rejectedAt) ||
+        w.stage !== 'execution'
+      )
+        return fail(
+          systemMessageText(
+            'taskExecution.reviewCompleteResearchDeliverableFirst',
+          ),
+          409,
+        );
+    } else if (!w.receipt?.note || !['verification', 'done'].includes(w.stage))
+      return fail(
+        systemMessageText('taskExecution.recordActualPublishRunResult'),
+        409,
+      );
+  }
+
+  private async startSimple({
+    project,
+    taskId,
+    w,
+    v,
+    actor,
+    actorName,
+    tx,
+    at,
+  }: CommandContext) {
+    await this.member(actor, tx);
+    if (w.stage !== 'plan' || w.plan)
+      return fail(systemMessageText('taskExecution.planExistsKeepAdjust'), 409);
+    if (!isOneOf(['content', 'research'], v.kind))
+      return fail(systemMessageText('taskExecution.pickContentChangeResearch'));
+    const scope = text(v.scope, 5000);
+    w.simple = true;
+    w.kind = v.kind;
+    w.humanOwnerId = actor;
+    w.humanOwnerName = actorName;
+    w.plan = planInput({
+      deliverable: scope.slice(0, 2000),
+      verification: systemMessageText(
+        'taskExecution.afterPublishingDeliveryWatchAvailable',
+      ),
+      steps: [
+        {
+          title: systemMessageText('taskExecution.completeConfirmedWork'),
+          owner: 'human',
+          instruction: scope,
+          acceptance: systemMessageText(
+            'taskExecution.stayWithinConfirmedScopeCheck',
+          ),
+        },
+      ],
+    });
+    w.planVersion++;
+    w.approvedPlanVersion = w.planVersion;
+    w.stage = 'work';
+    w.boardState = 'doing';
+    await this.put(
+      this.key('plan', project, taskId, String(w.planVersion)),
+      { version: w.planVersion, plan: w.plan, createdAt: at, createdBy: actor },
+      tx,
+    );
+    await this.put(
+      this.key('review', project, taskId, randomUUID()),
+      {
+        kind: 'plan',
+        planVersion: w.planVersion,
+        decision: 'approve',
+        reviewerId: actor,
+        at,
+      },
+      tx,
+    );
+  }
+
+  private async linkContent({ project, w, v, tx }: CommandContext) {
+    if (w.stage !== 'plan')
+      return fail(
+        systemMessageText('taskExecution.linkPageBeforeConfirmingScope'),
+        409,
+      );
+    if (typeof v.contentId !== 'string' || !/^[a-f0-9]{64}$/.test(v.contentId))
+      return fail(systemMessageText('taskExecution.invalidContentNumber'));
+    if (
+      !(await this.snapshot(
+        this.key('content', project, 'index', v.contentId),
+        tx,
+      ))
+    )
+      return fail(
+        systemMessageText('taskExecution.contentNotBelongProject'),
+        404,
+      );
+    w.contentId = v.contentId;
+  }
+
+  private async changeMembers({
+    project,
+    taskId,
+    w,
+    v,
+    actor,
+    actorName,
+    tx,
+    event,
+  }: CommandContext) {
+    if (v.command === 'takeOwnership') {
+      await this.member(actor, tx);
+      w.humanOwnerId = actor;
+      w.humanOwnerName = actorName;
+    } else if (v.command === 'setOwner') {
+      // A run's result is applied only for the owner who started it, so the owner changes between runs.
+      if (((await this.list('run', project, taskId, tx)) as Run[]).some(active))
+        return fail(
+          systemMessageText('taskExecution.executorRunningChangeOwnerAfter'),
+          409,
+        );
+      const m = await this.member(v.userId, tx);
+      w.humanOwnerId = m.id;
+      w.humanOwnerName = m.name;
+      event.note = m.name;
+    } else {
+      if (w.stage === 'done')
+        return fail(
+          systemMessageText('taskExecution.taskCompleteExecutionAgentCannot'),
+          409,
+        );
+      if (((await this.list('run', project, taskId, tx)) as Run[]).some(active))
+        return fail(
+          systemMessageText('taskDetail.taskQueuedRunningWaitFinish'),
+          409,
+        );
+      if (v.agentId === null) {
+        w.agentId = undefined;
+        w.agentName = undefined;
+      } else {
+        const agent = await this.agents.taskAgent(
+          v.agentId,
+          actor,
+          tx,
+          project,
+        );
+        w.agentId = agent.id;
+        w.agentName = agent.name;
+      }
+      event.note = w.agentName || '';
+    }
+  }
+
+  private async setCollaborators({ w, v, tx, event }: CommandContext) {
+    if (!Array.isArray(v.userIds) || v.userIds.length > 20)
+      return fail(systemMessageText('taskExecution.up20Collaborators'));
+    const ids = [...new Set(v.userIds.map(String))],
+      people = [];
+    for (const id of ids) people.push(await this.member(id, tx));
+    w.collaborators = people;
+    event.note = people.map((p) => p.name).join('、');
+  }
+
+  private async linkPage({ project, w, v, tx, event }: CommandContext) {
+    // Related pages (2026-12-02): `url` adds a page to the list, or with `unlink` takes that page off it; an empty
+    // `url` clears the list. At most MAX_TASK_PAGES, each page once whatever address of it.
+    const linked = linkedPagesOf(w);
+    if (v.url === '' || v.url === null) {
+      w.linkedPages = [];
+      event.note = '';
+      return;
+    }
+    const url = text(v.url, 2000),
+      s: SiteState = await this.snapshot(`site-content:${project}`, tx);
+    const identity = pageIdentity(s),
+      key = pageKey(url, identity),
+      same = (u: string) =>
+        u === url || Boolean(key && pageKey(u, identity) === key);
+    if (v.unlink === true) {
+      const gone = linked.find((p) => same(p.url));
+      if (!gone)
+        return fail(systemMessageText('taskExecution.pageNotLinked'), 409);
+      w.linkedPages = linked.filter((p) => p !== gone);
+      event.note = gone.title || gone.url;
+      event.unlinked = true;
+    } else {
+      if (linked.some((p) => same(p.url)))
+        return fail(systemMessageText('taskExecution.pageAlreadyLinked'), 409);
+      if (linked.length >= MAX_TASK_PAGES)
+        return fail(systemMessageText('taskExecution.relatedPagesFull'), 409);
+      const added = await this.linkablePage(project, url, s);
+      if (!added)
+        return fail(
+          systemMessageText('taskExecution.pageNotWebsiteContentPage'),
+          404,
+        );
+      w.linkedPages = [...linked, added];
+      event.note = added.title || added.url;
+    }
+  }
+
+  private async updatePlan({
+    project,
+    taskId,
+    w,
+    v,
+    actor,
+    tx,
+    at,
+  }: CommandContext) {
+    if (v.command === 'savePlan') {
+      if (w.stage !== 'plan')
+        return fail(systemMessageText('taskWork.goBackPlanStageFirst'), 409);
+      w.plan = planInput(v.plan);
+      w.planVersion++;
+      w.approvedPlanVersion = undefined;
+      await this.put(
+        this.key('plan', project, taskId, String(w.planVersion)),
+        {
+          version: w.planVersion,
+          plan: w.plan,
+          createdAt: at,
+          createdBy: actor,
+        },
+        tx,
+      );
+    } else {
+      if (w.stage !== 'plan' || !w.plan || !w.humanOwnerId)
+        return fail(
+          systemMessageText('taskExecution.savePlanAssignPersonOwner'),
+          409,
+        );
+      w.approvedPlanVersion = w.planVersion;
+      w.stage = 'work';
+      w.boardState = undefined;
+      await this.put(
+        this.key('review', project, taskId, randomUUID()),
+        {
+          kind: 'plan',
+          planVersion: w.planVersion,
+          decision: 'approve',
+          reviewerId: actor,
+          at,
+        },
+        tx,
+      );
+    }
+  }
+
+  private async updateResult({
+    project,
+    taskId,
+    w,
+    v,
+    actor,
+    tx,
+    at,
+    event,
+  }: CommandContext) {
+    if (v.command === 'saveResult') {
+      const versions = await this.list('artifact', project, taskId, tx);
+      const artifact = makeArtifact(w, v.content, actor, at, versions);
+      await this.put(
+        this.key('artifact', project, taskId, artifact.id),
+        artifact,
+        tx,
+      );
+      w.results[w.step] = artifact;
+      w.boardState = undefined;
+      event.artifactId = artifact.id;
+    } else {
+      const a = assertReview(w, v.artifactId);
+      w.boardState = undefined;
+      const review = {
+        kind: 'artifact',
+        artifactVersionId: a.id,
+        decision: v.command === 'approveResult' ? 'approve' : 'requestChanges',
+        reviewerId: actor,
+        at,
+        comment: v.command === 'requestChanges' ? text(v.comment, 3000) : '',
+      };
+      await this.put(
+        this.key('review', project, taskId, randomUUID()),
+        review,
+        tx,
+      );
+      event.artifactId = a.id;
+      event.comment = review.comment;
+      if (v.command === 'approveResult') {
+        w.results[w.step] = { ...a, approvedAt: at, approvedBy: actor };
+        w.step++;
+        if (w.step >= w.plan!.steps.length) w.stage = 'execution';
+      } else w.results[w.step] = { ...a, rejectedAt: at };
+    }
+  }
+
+  private replan({ w, event }: CommandContext) {
+    if (!w.plan) return fail(systemMessageText('taskWork.noPlanAdjustYet'));
+    event.previous = {
+      plan: w.plan,
+      planVersion: w.planVersion,
+      results: w.results,
+      receipt: w.receipt,
+      verification: w.verification,
+    };
+    w.boardState = undefined;
+    w.simple = false;
+    w.stage = 'plan';
+    w.approvedPlanVersion = undefined;
+    w.step = 0;
+    w.results = [];
+    w.receipt = null;
+    w.verification = null;
+  }
+
+  private recordExecution({ w, v, actor, at }: CommandContext) {
+    if (w.stage !== 'execution')
+      return fail(systemMessageText('taskWork.deliverablesReviewedFirst'), 409);
+    let url = '';
+    if (v.url) {
+      try {
+        const u = new URL(text(v.url, 2000));
+        if (
+          !['http:', 'https:'].includes(u.protocol) ||
+          u.username ||
+          u.password
+        )
+          throw Error();
+        url = u.href;
+      } catch {
+        return fail(systemMessageText('taskWork.enterValidUrlResult'));
+      }
+    }
+    w.boardState = undefined;
+    w.receipt = {
+      note: text(v.note, 5000),
+      url,
+      recordedAt: at,
+      recordedBy: actor,
+    };
+    w.stage = 'verification';
+  }
+
+  private verify({ w, v, actor, at, event }: CommandContext) {
+    if (
+      !['verification', 'done'].includes(w.stage) ||
+      !w.receipt?.note ||
+      !isOneOf(['met', 'unmet', 'inconclusive'], v.outcome)
+    )
+      return fail(
+        systemMessageText('taskExecution.recordRunPickVerificationVerdict'),
+        409,
+      );
+    w.boardState = undefined;
+    event.previous = w.verification;
+    w.verification = {
+      outcome: v.outcome,
+      note: text(v.note, 10000),
+      at,
+      actor,
+    };
+    if (v.outcome !== 'inconclusive') w.stage = 'done';
+  }
+
+  private async snoozeTask({
+    project,
+    taskId,
+    w,
+    v,
+    actor,
+    actorName,
+    tx,
+    at,
+    event,
+    snoozeZone,
+  }: CommandContext) {
+    // Put aside until a day (snooze.ts): not once finished or closed, nor while an Agent run is queued or running.
+    const runs: Run[] = await this.list('run', project, taskId, tx);
+    if (
+      w.stage === 'done' ||
+      w.cancelledAt ||
+      w.archivedAt ||
+      runs.some(active)
+    )
+      return fail(systemMessageText('taskExecution.cannotSnooze'), 409);
+    const day = typeof v.day === 'string' ? v.day : '',
+      until = snoozeInstant(day, snoozeZone);
+    if (!until || until.getTime() <= Date.now())
+      return fail(systemMessageText('taskExecution.snoozeDayFuture'));
+    const reason =
+      typeof v.reason === 'string' ? v.reason.trim().slice(0, 500) : '';
+    event.action = w.snooze ? 'snoozeChanged' : 'snoozeTask';
+    event.note = day;
+    if (reason && reason !== (w.snooze?.reason || '')) event.comment = reason;
+    w.snooze = {
+      until: until.toISOString(),
+      day,
+      ...(reason ? { reason } : {}),
+      at,
+      by: actor,
+      byName: actorName,
+    };
+  }
+
+  private unsnoozeTask({ w, event }: CommandContext) {
+    if (!w.snooze)
+      return fail(systemMessageText('taskExecution.notSnoozed'), 409);
+    event.note = w.snooze.day;
+    w.snooze = null;
+  }
+
+  private async selectOrStartPlaybook({
+    project,
+    taskId,
+    task,
+    w,
+    v,
+    actor,
+    actorName,
+    tx,
+    at,
+    event,
+    articleRead,
+    followPlaybook,
+  }: CommandContext) {
+    if (v.command === 'selectPlaybook') {
+      if (w.stage !== 'plan' || w.plan || w.flow)
+        return fail(
+          systemMessageText('taskExecution.taskStartedPlaybookCannotChange'),
+          409,
+        );
+      const p = await this.playbooks.get(project, v.playbookId, tx);
+      fitsWork(p, w);
+      w.playbookId = p.id;
+      event.note = p.name;
+      event.playbook = playbookOrigin(p);
+      await followPlaybook(p);
+    } else {
+      if (w.stage !== 'plan' || w.plan || w.flow)
+        return fail(systemMessageText('taskExecution.taskStarted'), 409);
+      await this.beginFlow(
+        project,
+        taskId,
+        task,
+        w,
+        v,
+        tx,
+        actor,
+        actorName,
+        at,
+        event,
+        articleRead,
+        followPlaybook,
+      );
+    }
+  }
+
+  private async restartPlaybook({
+    project,
+    taskId,
+    task,
+    w,
+    v,
+    actor,
+    actorName,
+    tx,
+    at,
+    event,
+    articleRead,
+    followPlaybook,
+  }: CommandContext) {
+    // Change playbook (2026-11-11, shared/playbook-change.ts): the task starts again from the first step of the
+    // playbook chosen, in one transaction, as Start does. Its brief, pages, attachments, owner, Agent and messages
+    // stay; the earlier playbook's progress is cleared, and its runs, reviews and versions stay in Activity under
+    // the attempt they belong to, which nothing read by step key or position reads again.
+    const blocked = playbookChangeBlock(
+      w,
+      (await this.list('run', project, taskId, tx)) as Run[],
+    );
+    if (blocked)
+      return fail(systemMessageText(PLAYBOOK_CHANGE_BLOCKED[blocked]), 409);
+    // The playbook is named: without one the start would take the task's own again.
+    await this.playbooks.get(project, v.playbookId, tx);
+    const from = w.flow!,
+      was = w.playbook || from;
+    // The start card saves the only Agent and links the article found from the task's pages as the start is
+    // confirmed (setAgent, linkArticle before Start); here they go with the change, recorded before it.
+    if (v.agentId !== undefined) {
+      const agent = await this.agents.taskAgent(v.agentId, actor, tx, project);
+      w.agentId = agent.id;
+      w.agentName = agent.name;
+      w.history.push({
+        at,
+        actor,
+        action: 'setAgent',
+        stage: w.stage,
+        step: w.step,
+        note: agent.name,
+      });
+    }
+    if (v.link !== undefined) {
+      const linked = {
+        at,
+        actor,
+        action: 'linkArticle',
+        stage: w.stage,
+        step: w.step,
+      };
+      await this.articleFlow.link(
+        project,
+        taskId,
+        w,
+        v.link,
+        at,
+        tx,
+        articleRead,
+        linked,
+      );
+      w.history.push(linked);
+    }
+    const replaced: ReplacedPlaybook = {
+      id: from.id,
+      name: was.name,
+      ...(was.system !== undefined ? { system: was.system } : {}),
+      ...(was.edited !== undefined ? { edited: was.edited } : {}),
+      version: from.version,
+      attempt: attemptOf(w),
+      stages: from.stages.map((s) => ({
+        key: s.key,
+        name: s.name,
+        kind: s.kind,
+      })),
+    };
+    event.from = replaced;
+    w.attempt = attemptOf(w) + 1;
+    w.flow = undefined;
+    w.playbook = undefined;
+    w.stage = 'plan';
+    w.stageIndex = undefined;
+    w.step = 0;
+    w.results = [];
+    w.release = undefined;
+    w.delivery = undefined;
+    w.repo = undefined;
+    w.pages = undefined;
+    w.startedPages = undefined;
+    w.latestRun = undefined;
+    w.boardState = undefined;
+    w.observeFrom = undefined;
+    w.receipt = null;
+    w.verification = null;
+    await this.beginFlow(
+      project,
+      taskId,
+      task,
+      w,
+      v,
+      tx,
+      actor,
+      actorName,
+      at,
+      event,
+      articleRead,
+      (p) => followPlaybook(p, was),
+    );
+    event.to = {
+      id: w.playbook!.id,
+      name: w.playbook!.name,
+      system: w.playbook!.system === true,
+      edited: w.playbook!.edited === true,
+    };
+  }
+
+  private async addComment({
+    project,
+    taskId,
+    w,
+    v,
+    actor,
+    tx,
+    event,
+  }: CommandContext) {
+    // A message for the executor; the next run reads the latest ones.
+    if (w.stage === 'done')
+      return fail(systemMessageText('taskDetail.taskDone'), 409);
+    event.comment = text(v.comment, 3000);
+    const { images, documents } = await this.linkMessageFiles(
+      project,
+      taskId,
+      w,
+      v,
+      actor,
+      tx,
+    );
+    if (images.length) event.images = images;
+    if (documents.length) event.documents = documents;
+  }
+
+  private async reviewStage(ctx: CommandContext) {
+    const { project, taskId, w, actor, tx, at, event } = ctx;
+    if (
+      ctx.v.command === 'requestStageChanges' &&
+      w.stage === 'flow' &&
+      w.stageIndex === articleStepIndex(w) &&
+      w.flow?.stages[w.stageIndex]?.key === ctx.v.stageKey
+    ) {
+      return this.requestArticleChanges(ctx);
+    }
+    const { stage, index } = this.flowStage(w, ctx.v.stageKey, ['review']),
+      producer = w.flow!.stages[index - 1],
+      output = w.results[index - 1];
+    if (!output || output.id !== ctx.v.artifactId || output.rejectedAt)
+      return fail(
+        systemMessageText('taskExecution.contentUpdatedRefreshBeforeReviewing'),
+        409,
+      );
+    event.artifactId = output.id;
+    if (ctx.v.command === 'approveStage')
+      return this.approveStage(ctx, stage, index, output);
+    const feedback =
+      ctx.v.command === 'changePrimary' ? this.changePrimary(ctx, output) : '';
+    const comment = feedback || text(ctx.v.comment, 3000);
+    if (!feedback) event.comment = comment;
+    // Images sent with the request (2026-11-03) go to the Agent with it, numbered as the person numbered them, and
+    // its documents (2026-11-15) with them.
+    const { images, documents } = feedback
+      ? { images: [], documents: [] }
+      : await this.linkMessageFiles(project, taskId, w, ctx.v, actor, tx);
+    if (images.length) event.images = images;
+    if (documents.length) event.documents = documents;
+    w.results[index - 1] = { ...output, rejectedAt: at };
+    // Asked about one language of an article with its others written (2026-11-30): the primary is rewritten alone.
+    if (!feedback) this.articleFlow.aim(w, ctx.v.locale);
+    // Feedback is filed under the stage that redoes the work, so its next run reads it.
+    await this.put(
+      this.key('review', project, taskId, randomUUID()),
+      {
+        kind: 'stage',
+        stageKey: producer.key,
+        stageIndex: index - 1,
+        artifactVersionId: output.id,
+        decision: 'requestChanges',
+        comment,
+        ...(images.length ? { images } : {}),
+        ...(documents.length ? { documents } : {}),
+        reviewerId: actor,
+        at,
+        ...attemptField(w),
+      },
+      tx,
+    );
+    await this.enterFlowStage(
+      project,
+      taskId,
+      ctx.task,
+      w,
+      index - 1,
+      tx,
+      actor,
+      at,
+    );
+  }
+
+  private async requestArticleChanges({
+    project,
+    taskId,
+    task,
+    w,
+    v,
+    actor,
+    tx,
+    at,
+    event,
+  }: CommandContext) {
+    // A change requested on the article step itself (2026-11-30): once its Agent stopped or failed, the version the
+    // task has is sent back to it with the request, the primary alone when the request is about the primary.
+    const index = w.stageIndex!,
+      stage = w.flow!.stages[index],
+      output = w.results[index];
+    if (!output?.article || output.id !== v.artifactId)
+      return fail(
+        systemMessageText('taskExecution.contentUpdatedRefreshBeforeReviewing'),
+        409,
+      );
+    if (((await this.list('run', project, taskId, tx)) as Run[]).some(active))
+      return fail(systemMessageText('taskExecution.runInProgress'), 409);
+    const comment = text(v.comment, 3000);
+    event.comment = comment;
+    event.artifactId = output.id;
+    const { images, documents } = await this.linkMessageFiles(
+      project,
+      taskId,
+      w,
+      v,
+      actor,
+      tx,
+    );
+    if (images.length) event.images = images;
+    if (documents.length) event.documents = documents;
+    this.articleFlow.aim(w, v.locale);
+    w.results[index] = { ...output, rejectedAt: at };
+    await this.put(
+      this.key('review', project, taskId, randomUUID()),
+      {
+        kind: 'stage',
+        stageKey: stage.key,
+        stageIndex: index,
+        artifactVersionId: output.id,
+        decision: 'requestChanges',
+        comment,
+        ...(images.length ? { images } : {}),
+        ...(documents.length ? { documents } : {}),
+        reviewerId: actor,
+        at,
+        ...attemptField(w),
+      },
+      tx,
+    );
+    await this.enterFlowStage(project, taskId, task, w, index, tx, actor, at);
+  }
+
+  private changePrimary(
+    { project, w, v, event }: CommandContext,
+    output: Artifact,
+  ) {
+    // Another primary language before it is approved (2026-10-30, T-58: a hand-off started in English when the
+    // project writes in Chinese): the step writes a new version in it, and the other languages, the one that was
+    // primary included, are translated once it is approved. Not once the primary is approved or a translation runs.
+    const d = w.delivery,
+      locale = typeof v.locale === 'string' ? v.locale : '';
+    if (
+      !output.article ||
+      d?.kind !== 'article' ||
+      !d.locales ||
+      d.locales.length < 2 ||
+      d.translateFrom
+    )
+      return fail(systemMessageText('taskExecution.primaryLocked'), 409);
+    if (
+      !this.articleFlow
+        .targets(project)
+        .find((t) => t.id === d.targetId)
+        ?.locales.includes(locale)
+    )
+      return fail(
+        systemMessageText('taskExecution.primaryNotTargetLanguage'),
+        400,
+      );
+    if (locale === d.locales[0])
+      return fail(systemMessageText('taskExecution.primaryUnchanged'), 409);
+    w.delivery = {
+      ...d,
+      locales: [locale, ...d.locales.filter((l) => l !== locale)],
+    };
+    event.note = locale;
+    return (
+      optional(v.comment, 3000) ||
+      systemMessageText('taskExecution.primaryChangedComment', { 0: locale })
+    );
+  }
+
+  private async approveStage(
+    ctx: CommandContext,
+    stage: Stage,
+    index: number,
+    output: Artifact,
+  ) {
+    const { project, taskId, w, actor, tx, at, event } = ctx;
+    this.articleFlow.settled(w);
+    // Review steps no longer have items to tick (2026-11-15): a stage snapshot that still lists them, and the
+    // `checked` an older client sends, are ignored.
+    // Changes outside the registered directories need an explicit yes before they can move on (SPEC §10).
+    if (output.pr?.outOfScope?.length && ctx.v.confirmOutOfScope !== true)
+      return fail(
+        systemMessageText('messages.confirmChangesOutsideAllowedScope', {
+          0: output.pr.outOfScope.join('、'),
+        }),
+        409,
+      );
+    // Files a publishing target exports would be rewritten by its exporter: they are published as articles instead.
+    if (output.pr?.protected?.length)
+      return fail(
+        systemMessageText('articles.protectedPaths', {
+          0: output.pr.protected.join('、'),
+        }),
+        409,
+      );
+    // The primary language approved while others are to follow: the Agent translates it before anything is published
+    // (2026-10-24). The step goes back to the Agent; the translated version comes back here for one Publish of all.
+    if (
+      w.flow!.stages[index + 1]?.kind === 'release' &&
+      this.articleFlow.needsTranslation(w, output)
+    ) {
+      // The note says whether the other languages are translated or updated in place (2026-10-28).
+      event.note = await this.articleFlow.approvePrimary(
+        w,
+        output,
+        actor,
+        at,
+        tx,
+      );
+      await this.put(
+        this.key('review', project, taskId, randomUUID()),
+        {
+          kind: 'stage',
+          stageKey: stage.key,
+          stageIndex: index,
+          artifactVersionId: output.id,
+          decision: 'approvePrimary',
+          reviewerId: actor,
+          at,
+          ...attemptField(w),
+        },
+        tx,
+      );
+      await this.enterFlowStage(
+        project,
+        taskId,
+        ctx.task,
+        w,
+        index - 1,
+        tx,
+        actor,
+        at,
+      );
+      return;
+    }
+    if (w.flow!.stages[index + 1]?.kind === 'release')
+      await this.prepareRelease(ctx, output);
+    w.results[index - 1] = { ...output, approvedAt: at, approvedBy: actor };
+    await this.put(
+      this.key('review', project, taskId, randomUUID()),
+      {
+        kind: 'stage',
+        stageKey: stage.key,
+        stageIndex: index,
+        artifactVersionId: output.id,
+        decision: 'approve',
+        reviewerId: actor,
+        at,
+        ...attemptField(w),
+      },
+      tx,
+    );
+    await this.enterFlowStage(
+      project,
+      taskId,
+      ctx.task,
+      w,
+      index + 1,
+      tx,
+      actor,
+      at,
+    );
+    this.saveAcceptedDocument(ctx, index);
+    if (ctx.v.next) await this.handOff(ctx, index);
+  }
+
+  private async prepareRelease(
+    { project, task, w, v, tx }: CommandContext,
+    output: Artifact,
+  ) {
+    if (output.article) {
+      w.release = await this.articleFlow.release(
+        project,
+        task,
+        w,
+        output,
+        optional(v.release?.note, 2000),
+        tx,
+      );
+      return;
+    }
+    const pr = output.pr,
+      rel = v.release || {};
+    const base = {
+      note: optional(rel.note, 2000) || pr?.release || task.title,
+      pages: await this.releasePages(
+        project,
+        Array.isArray(rel.pages) ? rel.pages : pr?.pages || [],
+        w,
+        tx,
+      ),
+      ...(pr?.verifyText ? { verifyText: pr.verifyText } : {}),
+    };
+    w.release = pr?.headSha
+      ? {
+          state: 'merging',
+          pr: { number: pr.number, url: pr.url, headSha: pr.headSha },
+          ...base,
+        }
+      : { state: 'not_seen', reason: 'manual', ...base };
+  }
+
+  private saveAcceptedDocument(
+    { project, taskId, task, w, tx }: CommandContext,
+    index: number,
+  ) {
+    // An accepted document (a plan or research playbook) goes into the knowledge base as an Agent delivery (2026-10-08), so the
+    // daily analysis and later tasks know it; saved once the approval is committed.
+    // Content workshop posts are not: they are written for another platform (2026-11-13).
+    if (
+      w.stage === 'done' &&
+      w.playbook?.kind === 'plan' &&
+      !w.repurpose &&
+      this.p.knowledge?.saveDelivery
+    ) {
+      const doc = w.results[index - 1]!,
+        save = () => {
+          void this.p.knowledge
+            .saveDelivery(project, {
+              taskId,
+              title: task.title,
+              text: doc.content,
+            })
+            .catch(() => undefined);
+        };
+      if (typeof tx?.afterCommit === 'function') tx.afterCommit(save);
+      else save();
+    }
+  }
+
+  private async handOff(
+    { project, taskId, task, w, v, actor, tx, at, event }: CommandContext,
+    index: number,
+  ) {
+    // Hand-over: the accepted document becomes the brief of a new task with the next playbook, started once this
+    // approval is committed (startHandedOver).
+    // The playbook's next steps as they are now, so a task started before they changed offers the current ones
+    // (2026-10-28: Keyword research gained Write blog post); the start's copy once the playbook is gone.
+    const nextSteps =
+      (await this.playbooks.list(project, tx)).playbooks.find(
+        (p) => p.id === w.playbook?.id,
+      )?.next ??
+      w.playbook?.next ??
+      [];
+    if (
+      w.stage !== 'done' ||
+      w.playbook?.kind !== 'plan' ||
+      w.repurpose ||
+      !isOneOf(nextSteps, v.next) ||
+      w.nextTaskId
+    )
+      return fail(
+        systemMessageText('taskExecution.stepCannotHandedAnotherPlaybook'),
+        409,
+      );
+    const p = await this.playbooks.get(project, v.next, tx),
+      accepted = w.results[index - 1]!;
+    // Titled as every handed-off task, by its playbook and the subject this task was about (task-title.ts).
+    const chain = {
+      subject: task.evidence?.autoTitle?.subject || task.title,
+      ...(task.evidence?.autoTitle?.locale
+        ? { locale: task.evidence.autoTitle.locale }
+        : {}),
+    };
+    // The languages chosen with the hand-over, primary first (2026-10-30); the new task's start takes the ones its target has.
+    const handLocales = Array.isArray(v.nextLocales)
+      ? [
+          ...new Set<string>(
+            v.nextLocales.filter(
+              (l: unknown) =>
+                typeof l === 'string' &&
+                /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(l),
+            ),
+          ),
+        ].slice(0, 20)
+      : [];
+    const child = await this.repo('nrTasks').create({
+      values: {
+        projectId: project,
+        taskKey: `handoff:${taskId}:${randomUUID()}`,
+        title: playbookTitle(p, chain.subject, chain.locale),
+        brief: systemMessageText('messages.taskBriefDocumentDeliveredTask', {
+          0: task.title,
+          1: accepted.content,
+        }).slice(0, 30000),
+        status: systemMessageText('common.pending'),
+        evidence: {
+          source: systemMessageText('taskExecution.chainedTask'),
+          insight: task.evidence?.insight || null,
+          context: taskContext(task.evidence?.context, task.evidence) || null,
+          ...foundBy(task.evidence),
+          handoff: {
+            taskId,
+            playbook: w.playbook.name,
+            playbookOrigin: playbookOrigin(w.playbook),
+            artifactId: accepted.id,
+            content: accepted.content,
+            ...(handLocales.length ? { locales: handLocales } : {}),
+          },
+          autoTitle: chain,
+          work: {
+            schemaVersion: 2,
+            revision: 0,
+            stage: 'plan',
+            plan: null,
+            planVersion: 0,
+            step: 0,
+            results: [],
+            ...(w.humanOwnerId
+              ? {
+                  humanOwnerId: w.humanOwnerId,
+                  humanOwnerName: w.humanOwnerName,
+                }
+              : {}),
+            history: [
+              {
+                at,
+                actor,
+                action: 'handoff',
+                note: w.playbook.name,
+                playbook: playbookOrigin(w.playbook),
+              },
+            ],
+            operations: [],
+            receipt: null,
+            verification: null,
+            playbookId: p.id,
+            prevTaskId: taskId,
+            ...(task.evidence?.work?.contentId
+              ? { contentId: task.evidence.work.contentId }
+              : {}),
+          },
+        },
+      },
+      transaction: tx,
+    });
+    w.nextTaskId = String(child.get ? child.get('id') : child.id);
+    event.note = p.name;
+    event.playbook = playbookOrigin(p);
+    event.nextTaskId = w.nextTaskId;
+  }
+
+  private async editStageOutput({
+    project,
+    taskId,
+    w,
+    v,
+    actor,
+    tx,
+    at,
+    event,
+  }: CommandContext) {
+    const { index } = this.flowStage(w, v.stageKey, ['review']),
+      producer = w.flow!.stages[index - 1],
+      output = w.results[index - 1];
+    if (!output || output.id !== v.artifactId || output.rejectedAt)
+      return fail(
+        systemMessageText('taskExecution.contentUpdatedRefreshBeforeSaving'),
+        409,
+      );
+    const content = text(v.content),
+      edit = isCarouselForm(w.repurpose?.form)
+        ? await this.editedCards(
+            project,
+            taskId,
+            w,
+            output,
+            content,
+            v.cards,
+            actor,
+            tx,
+          )
+        : null;
+    const artifact = await this.flowArtifact(
+      project,
+      taskId,
+      w,
+      producer.key,
+      content,
+      actor,
+      at,
+      tx,
+      undefined,
+      edit ? { cards: edit.cards } : {},
+    );
+    w.results[index - 1] = artifact;
+    event.artifactId = artifact.id;
+    // A LinkedIn document's cards are its pages, which Activity names them by.
+    if (edit?.changed.length) {
+      event.cards = edit.changed;
+      if (w.repurpose?.form === 'linkedin-carousel') event.pages = true;
+    }
+  }
+
+  private async recordManual({
+    project,
+    taskId,
+    task,
+    w,
+    v,
+    actor,
+    tx,
+    at,
+    event,
+  }: CommandContext) {
+    // Until the local Agent is connected, a person can make the repository change and record what was done.
+    const { stage, index } = this.flowStage(w, v.stageKey, ['agent']);
+    for (const r of (await this.list('run', project, taskId, tx)) as Run[]) {
+      if (r.status === 'running')
+        return fail(
+          systemMessageText('taskExecution.agentRunningStepWaitResult'),
+          409,
+        );
+      if (r.status === 'queued') {
+        await this.runtime.withdrawForManual(r, actor, tx);
+        await this.put(
+          this.key('run', project, taskId, r.id),
+          { ...r, status: 'failed', error: 'replaced_by_manual', endedAt: at },
+          tx,
+        );
+      }
+    }
+    const artifact = {
+      ...(await this.flowArtifact(
+        project,
+        taskId,
+        w,
+        stage.key,
+        text(v.content, 10000),
+        actor,
+        at,
+        tx,
+      )),
+      manual: true,
+    };
+    await this.put(
+      this.key('artifact', project, taskId, artifact.id),
+      artifact,
+      tx,
+    );
+    w.results[index] = artifact;
+    event.artifactId = artifact.id;
+    await this.enterFlowStage(
+      project,
+      taskId,
+      task,
+      w,
+      index + 1,
+      tx,
+      actor,
+      at,
+    );
+  }
+
+  private async recoverResult({
+    project,
+    taskId,
+    task,
+    w,
+    v,
+    actor,
+    tx,
+    at,
+    event,
+    recoverySummary,
+  }: CommandContext) {
+    const { index } = this.flowStage(w, v.stageKey, ['agent']);
+    const runs = (await this.list('run', project, taskId, tx)) as Run[];
+    const run = runs.find((r) => r.id === v.runId);
+    if (
+      !run ||
+      run.status !== 'failed' ||
+      run.error !== 'invalid_agent_result' ||
+      run.mode !== 'plan' ||
+      run.artifactId ||
+      w.latestRun?.id !== run.id ||
+      runs.some(active) ||
+      !canApplyRun(w, run) ||
+      w.flow?.stages[index + 1]?.kind !== 'review'
+    )
+      return fail(systemMessageText('agentResult.recoveryUnavailable'), 409);
+    await this.requireMember(run.actor);
+    await this.requireMember(run.ownerId);
+    const result = resultOf(
+      recoverySummary,
+      run.mode,
+      (JSON.parse(run.input) as TaskInput).resultKind,
+      run.taskId,
+    );
+    if (!result.ok)
+      return fail(systemMessageText('agentResult.recoveryUnavailable'), 409);
+    const artifact = {
+      ...(await this.flowArtifact(
+        project,
+        taskId,
+        w,
+        run.stepId,
+        text(result.content),
+        'agent',
+        at,
+        tx,
+      )),
+      runId: run.id,
+      ...(result.report ? { report: result.report } : {}),
+    };
+    await this.put(
+      this.key('artifact', project, taskId, artifact.id),
+      artifact,
+      tx,
+    );
+    // Preserve the failed execution and its diagnostics; recovery is a separate audited action.
+    await this.put(
+      this.key('run', project, taskId, run.id),
+      { ...run, artifactId: artifact.id },
+      tx,
+    );
+    w.results[index] = artifact;
+    w.boardState = undefined;
+    const recoveryEvent = event as { runId?: string; artifactId?: string };
+    recoveryEvent.runId = run.id;
+    recoveryEvent.artifactId = artifact.id;
+    await this.enterFlowStage(
+      project,
+      taskId,
+      task,
+      w,
+      index + 1,
+      tx,
+      actor,
+      at,
+    );
+  }
+
+  private async retryStage({
+    project,
+    taskId,
+    task,
+    w,
+    v,
+    actor,
+    tx,
+    at,
+  }: CommandContext) {
+    this.flowStage(w, v.stageKey, ['agent']);
+    await this.articleFlow.beforeRetry(w, tx);
+    await this.queueAgentRun(project, taskId, task, w, tx, actor, at);
+  }
+
+  private async cancelRun({
+    project,
+    taskId,
+    w,
+    v,
+    tx,
+    at,
+    event,
+  }: CommandContext) {
+    // A queued run is dropped at once; a running one is stopped by the Agent program, which pushes nothing. A stop is
+    // the person's choice, not a failure (2026-11-11): the step waits to be started again, and Activity names it.
+    const r = ((await this.list('run', project, taskId, tx)) as Run[]).find(
+      (x) => x.id === v.runId && active(x) && Boolean(x.pluginRunId),
+    );
+    if (!r) return fail(systemMessageText('taskExecution.noRunStop'), 409);
+    await this.put(
+      this.key('run', project, taskId, r.id),
+      r.status === 'queued'
+        ? { ...r, status: 'failed', error: 'cancelled', endedAt: at }
+        : { ...r, cancelRequested: true },
+      tx,
+    );
+    if (r.status === 'queued' && w.latestRun?.id === r.id)
+      w.latestRun = { id: r.id, status: 'failed', stopped: true };
+    event.runId = r.id;
+    if (
+      r.flowStage !== undefined &&
+      w.flow?.stages[r.flowStage]?.key === r.stepId
+    )
+      event.stageKey = r.stepId;
+  }
+
+  private async revertRelease({
+    project,
+    taskId,
+    task,
+    w,
+    actor,
+    tx,
+    at,
+    event,
+  }: CommandContext) {
+    // Revert: only a change merged through its PR can be undone this way; the revert PR is reviewed and merged on GitHub.
+    const r = w.release,
+      repo = await this.repoOf(project, task, w, tx);
+    if (!r?.pr || !r.mergedAt)
+      return fail(
+        systemMessageText('taskExecution.mergedChangesReverted'),
+        409,
+      );
+    if (!repo)
+      return fail(
+        systemMessageText('taskExecution.connectRepositoryUnderDataSources'),
+        409,
+      );
+    if (w.revert && w.revert.state !== 'failed')
+      return fail(
+        systemMessageText('taskExecution.revertPrAlreadyOpened'),
+        409,
+      );
+    if (((await this.list('run', project, taskId, tx)) as Run[]).some(active))
+      return fail(systemMessageText('taskExecution.runInProgress'), 409);
+    await this.queueRevertRun(project, taskId, task, w, r.pr, tx, actor, at);
+    event.note = `PR #${r.pr.number}`;
+  }
+
+  private async cancelTask({
+    project,
+    taskId,
+    task,
+    w,
+    v,
+    actor,
+    tx,
+    at,
+    event,
+  }: CommandContext) {
+    // Stops the work: queued runs are dropped, a running local Agent is told to stop, an open PR is closed by the
+    // local Agent (its branch stays). Finished tasks are archived, not cancelled.
+    if (w.stage === 'done')
+      return fail(systemMessageText('taskExecution.taskDoneArchived'), 409);
+    for (const r of (await this.list('run', project, taskId, tx)) as Run[]) {
+      if (r.status === 'queued')
+        await this.put(
+          this.key('run', project, taskId, r.id),
+          { ...r, status: 'failed', error: 'cancelled', endedAt: at },
+          tx,
+        );
+      else if (
+        r.status === 'running' &&
+        (Boolean(r.pluginRunId) || r.simulated)
+      )
+        await this.put(
+          this.key('run', project, taskId, r.id),
+          { ...r, cancelRequested: true },
+          tx,
+        );
+    }
+    w.cancelledAt = at;
+    w.cancelledBy = actor;
+    w.boardState = undefined;
+    event.note = optional(v.reason, 500) || undefined;
+    // A PR an earlier closing already closed (the task was reopened before a new one) is not closed again.
+    const pr = [...w.results].reverse().find((a) => a?.pr)?.pr,
+      repo = await this.repoOf(project, task, w, tx);
+    if (
+      pr &&
+      repo &&
+      w.release?.state !== 'live' &&
+      !w.release?.mergedAt &&
+      !(w.prClose?.number === pr.number && w.prClose.state === 'closed')
+    )
+      await this.queueCloseRun(project, taskId, w, pr, repo, tx, actor, at);
+  }
+
+  private async archiveTask({
+    project,
+    taskId,
+    w,
+    actor,
+    tx,
+    at,
+  }: CommandContext) {
+    if (
+      ((await this.list('run', project, taskId, tx)) as Run[]).some(
+        (r) => active(r) && r.mode !== 'close',
+      )
+    )
+      return fail(
+        systemMessageText('taskExecution.executorStillRunningWaitFinish'),
+        409,
+      );
+    const started =
+      w.stage === 'flow' ||
+      (w.stage === 'work' && w.plan) ||
+      w.stage === 'execution' ||
+      w.stage === 'verification';
+    // Live and being observed counts as done: it can be put away (the observation keeps its results).
+    const live =
+      w.stage === 'flow' &&
+      w.flow?.stages[w.stageIndex || 0]?.kind === 'observe';
+    if (started && !w.cancelledAt && !live)
+      return fail(
+        systemMessageText('taskExecution.taskProgressStopBeforeClosing'),
+        409,
+      );
+    w.archivedAt = at;
+    w.archivedBy = actor;
+  }
+
+  private reopenReview({ w, event }: CommandContext) {
+    // Content workshop (2026-11-13): an approved adaptation goes back to its review, to be edited and approved again.
+    const last = (w.flow?.stages.length ?? 0) - 1,
+      output = w.results[last - 1];
+    if (
+      !w.repurpose ||
+      w.stage !== 'done' ||
+      w.flow?.stages[last]?.kind !== 'review' ||
+      !output ||
+      output.rejectedAt
+    )
+      return fail(systemMessageText('workshop.reopenUnavailable'), 409);
+    const {
+      approvedAt: _approvedAt,
+      approvedBy: _approvedBy,
+      ...kept
+    } = output;
+    w.results[last - 1] = kept;
+    w.stage = 'flow';
+    w.stageIndex = last;
+    w.boardState = undefined;
+    event.stageKey = w.flow.stages[last].key;
+  }
+
+  private async dropQueuedClose(
+    { project, taskId, w, tx, at }: CommandContext,
+    runs: Run[],
+  ) {
+    for (const r of runs)
+      if (r.mode === 'close' && r.status === 'queued')
+        await this.put(
+          this.key('run', project, taskId, r.id),
+          { ...r, status: 'failed', error: 'cancelled', endedAt: at },
+          tx,
+        );
+    w.prClose = undefined;
+  }
+
+  private async unarchiveTask(ctx: CommandContext) {
+    const { project, taskId, w, tx, event } = ctx;
+    // Reopen (2026-10-29 user decision): every closed task, back where it was closed with what was done and approved
+    // (shared/task-reopen.ts). A task stopped halfway goes back to its step; an Agent step waits to be started again.
+    if (!w.archivedAt && !w.cancelledAt)
+      return fail(systemMessageText('taskExecution.taskNotArchived'), 409);
+    const runs = (await this.list('run', project, taskId, tx)) as Run[],
+      back = reopening(w, runs);
+    if (back.wait)
+      return fail(systemMessageText('taskExecution.reopenWhileStopping'), 409);
+    // Closing the PR had not started: it is dropped and the change stays open for its review.
+    if (back.keepsChange) {
+      await this.dropQueuedClose(ctx, runs);
+    }
+    // Going back before a release leaves what it was to publish (the closed PR, or a publish that never merged).
+    if (
+      back.stageIndex !== undefined &&
+      back.stageIndex !== (w.stageIndex ?? 0)
+    ) {
+      w.stageIndex = back.stageIndex;
+      w.release = undefined;
+    }
+    if (w.stage === 'flow' && w.flow?.stages[w.stageIndex ?? 0])
+      event.stageKey = w.flow.stages[w.stageIndex ?? 0].key;
+    if (back.restart) event.note = back.restart;
+    w.cancelledAt = undefined;
+    w.cancelledBy = undefined;
+    w.archivedAt = undefined;
+    w.archivedBy = undefined;
+    if (w.release?.state === 'publishing')
+      this.articleFlow.kick(project, taskId, tx);
+  }
+
+  private async confirmPublish({
+    project,
+    taskId,
+    task,
+    w,
+    v,
+    actor,
+    tx,
+    at,
+  }: CommandContext) {
+    const { index } = this.flowStage(w, v.stageKey, ['publish']);
+    let url = '';
+    if (v.url) {
+      try {
+        const u = new URL(text(v.url, 2000));
+        if (
+          !['http:', 'https:'].includes(u.protocol) ||
+          u.username ||
+          u.password
+        )
+          throw Error();
+        url = u.href;
+      } catch {
+        return fail(systemMessageText('taskExecution.enterValidPageUrl'));
+      }
+    }
+    w.receipt = {
+      note: text(v.note, 5000),
+      url,
+      recordedAt: at,
+      recordedBy: actor,
+    };
+    await this.enterFlowStage(
+      project,
+      taskId,
+      task,
+      w,
+      index + 1,
+      tx,
+      actor,
+      at,
+    );
+  }
+
+  private async updateRelease(ctx: CommandContext) {
+    const { project, taskId, w, actor, tx, at } = ctx;
+    this.flowStage(w, ctx.v.stageKey, ['release']);
+    const r = w.release;
+    if (!r) return fail(systemMessageText('taskExecution.nothingPublish'), 409);
+    if (ctx.v.command === 'retryMerge') {
+      if (r.state !== 'merge_failed')
+        return fail(
+          systemMessageText('taskExecution.noNeedMergeAgainNow'),
+          409,
+        );
+      await this.queueMergeRun(project, taskId, ctx.task, w, tx, actor, at);
+    } else if (ctx.v.command === 'markMerged') {
+      await this.markMerged(ctx, r);
+    } else if (ctx.v.command === 'confirmLive') {
+      if (
+        ![
+          'verifying',
+          'not_seen',
+          'exporting',
+          'export_late',
+          'awaiting_cms',
+        ].includes(r.state)
+      )
+        return fail(systemMessageText('taskExecution.prNotMergedYet'), 409);
+      // I've published it: a draft waiting in the CMS was published there.
+      if (r.state === 'awaiting_cms') this.articleFlow.confirmCms(w, actor, at);
+      await this.goLive(project, taskId, ctx.task, w, tx, actor, at);
+    } else if (r.state === 'export_late')
+      w.release = {
+        ...r,
+        state: 'exporting',
+        nextCheckAt: at,
+        deadline: new Date(Date.now() + 24 * HOUR).toISOString(),
+      };
+    else {
+      if (r.state !== 'not_seen' || r.reason)
+        return fail(systemMessageText('taskExecution.noNeedWaitAnymore'), 409);
+      w.release = {
+        ...r,
+        state: 'verifying',
+        nextCheckAt: at,
+        deadline: new Date(Date.now() + 24 * HOUR).toISOString(),
+      };
+    }
+  }
+
+  private async markMerged(
+    { project, taskId, w, actor, tx, at }: CommandContext,
+    r: NonNullable<Work['release']>,
+  ) {
+    // You merged on GitHub yourself; the live check continues as usual.
+    if (r.state !== 'merge_failed' && r.state !== 'merging')
+      return fail(systemMessageText('taskExecution.prAlreadyMerged'), 409);
+    if (
+      ((await this.list('run', project, taskId, tx)) as Run[]).some(
+        (x) => x.status === 'running',
+      )
+    )
+      return fail(
+        systemMessageText('taskExecution.agentMergingWaitResult'),
+        409,
+      );
+    for (const x of (await this.list('run', project, taskId, tx)) as Run[])
+      if (x.status === 'queued') {
+        await this.runtime.withdrawForManual(x, actor, tx);
+        await this.put(
+          this.key('run', project, taskId, x.id),
+          { ...x, status: 'failed', error: 'replaced_by_manual', endedAt: at },
+          tx,
+        );
+      }
+    w.release = {
+      ...r,
+      state: r.verifyText && r.pages.length ? 'verifying' : 'not_seen',
+      ...(r.verifyText && r.pages.length ? {} : { reason: 'cannot_verify' }),
+      error: undefined,
+      mergedAt: at,
+      checks: 0,
+      nextCheckAt: at,
+      deadline: new Date(Date.now() + 24 * HOUR).toISOString(),
+    };
+  }
+
   // Start: the playbook's snapshot, the pages and where the change goes, the repository, then its first step. The
   // start of a task and a change of playbook (restartWithPlaybook) both run it, on a task not started or cleared.
   private async beginFlow(project: string, taskId: string, task: any, w: Work, v: any, tx: any, actor: string, actorName: string, at: string, event: any, articleRead: any, followPlaybook: (p: { name: string; system?: boolean; edited?: boolean }) => Promise<void>) {
@@ -1637,7 +3074,7 @@ export class TaskService {
         await this.p.project(project); ctx.body = await fn(project, v, ctx); await next();
       } catch (e: any) { ctx.throw(e.status || 502, e.status ? e.message : systemMessageText('taskExecution.taskRequestNotCompleteEdits')); }
     };
-    const update = (project: string, v: any, c: any) => this.update(project, v, String(c.auth.user.id), c.auth.user.nickname || c.auth.user.username || String(c.auth.user.id));
+    const update = (project: string, v: TaskCommand, c: any) => this.update(project, v, String(c.auth.user.id), c.auth.user.nickname || c.auth.user.username || String(c.auth.user.id));
     this.p.app.resourceManager.define({ name:'nrContentIndex', actions:{createWork:wrap((p,v,c)=>this.createContentWork(p,v,String(c.auth.user.id),c.auth.user.nickname||c.auth.user.username||String(c.auth.user.id))),list:wrap(p=>this.contentList(p)),save:wrap((p,v,c)=>this.contentSave(p,v,String(c.auth.user.id)))} });
     this.p.app.acl.allow('nrContentIndex',['list','save','createWork'],'loggedIn');
     this.p.app.resourceManager.define({ name: 'nrPlaybooks', actions: { list: wrap(p => this.playbooks.list(p)), save: wrap((p, v) => this.playbooks.save(p, v)), copy: wrap((p, v) => this.playbooks.copy(p, v)), remove: wrap((p, v) => this.playbooks.remove(p, v)), restore: wrap((p, v) => this.playbooks.restore(p, v)), draft: wrap(async (p, v) => draftPlaybook(v, await this.playbooks.list(p), await this.p.project(p), (system: string, user: string) => this.provider.complete(system, user))) } });

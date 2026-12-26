@@ -571,206 +571,1634 @@ function ArticleReviewCard({data,stage,out,article:a,session,act,busy,members,st
   {body}
  </StageCard>;
 }
-function CurrentCard({data,update,busy,list,members}:{data:Data;update:Update;busy:boolean;list?:PlaybookList;members:Member[]}){
- const w=data.work,stages=w.flow!.stages,index=w.stageIndex||0,stage=stages[index];
- const navigate=useNavigate(),tech=useTechnicalDetails(),{me}=useMe(),{allowed}=useContext(TaskAccess),{manualAsk,pickAgent,messageAgent,handedOver,changePlaybook}=useContext(TaskActions),articleEdit=useArticleEdit();const [manualOpen,setManual]=useTaskDraft('manual',false,false),[scopeOk,setScopeOk]=useState(false),[cardEdit,setCardEdit]=useState<CardSelection|null>(null);
- // Complete this step manually, asked from the task menu: opens the form here once per request, not again on remount.
- const handledAsk=useRef(manualAsk);
- useEffect(()=>{if(manualAsk!==handledAsk.current){handledAsk.current=manualAsk;setManual(true);}},[manualAsk,setManual]);
- const [editingOpen,setEditing]=useTaskDraft('editing',false,false),[draft,setDraft]=useTaskDraft('draft',w.results[index-1]?.content||''),[record,setRecord]=useTaskDraft('record',''),[note,setNote]=useTaskDraft('note',''),[url,setUrl]=useTaskDraft('url','');
- const manual=manualOpen||Boolean(record),editing=editingOpen||draft!==(w.results[index-1]?.content||'');
- // What can follow the accepted document: the playbook's next steps as they are now, as the server checks them
- // (2026-10-28), or the start's copy when the playbook is gone; the first is preselected until another is chosen.
- const name=(id:string)=>playbookNameOf(id,list);
- const current=list?.playbooks.find(p=>p.id===w.playbook?.id),last=stages.slice(index+1).every(s=>s.kind==='observe'),nextOptions=(w.playbook?.kind==='plan'&&last?current?.next??w.playbook.next:[]).filter(id=>name(id));
- const [chosen,setNext]=useState<string>(),next=chosen===''||(chosen&&nextOptions.includes(chosen))?chosen:nextOptions[0]||'',
- // The primary language of the article a handed-over playbook writes (2026-10-30): the project's AI content language
- // when its target has it, else the target's first; the others are translated after it is approved.
- nextPlaybook=list?.playbooks.find(p=>p.id===next),handTarget=next?handoffTarget(data,nextPlaybook,translatesArticle(nextPlaybook)):null,handAll=handTarget?.locales||[],
- [handPrimary,setHandPrimary]=useState<string>(),handLang=handPrimary&&handAll.includes(handPrimary)?handPrimary:defaultLocales(handAll,data.language)[0]||'',nextLocales=handAll.length>1?[handLang,...handAll.filter(l=>l!==handLang)]:undefined,[relNote,setRelNote]=useTaskDraft('release',w.results[index-1]?.pr?.release||'');
- const {clear}=useTaskDraftStatus();
- const act=async(command:string,body:object)=>{const result=await update(command,{stageKey:stage.key,...body});if(result&&['editStageOutput','recordManual','confirmPublish','approveStage','requestStageChanges'].includes(command))clear();return result;};
- // The step's runs under the current playbook: an earlier playbook's step under the same key is another step.
- const stageRuns=data.runs.filter(r=>r.stepId===stage.key&&r.planVersion===0&&sameAttempt(r,w)).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))),cur=stageRuns[0];
- const producer=stages[index-1],out=w.results[index-1];
- // Changes are asked for in Activity's message box, the one place feedback is written (2026-10-28 user report: a
- // message sent there while the task waited for review only reached the next run): the button takes the person there.
- const requestButton=<Button variant="outline" disabled={busy} onClick={messageAgent}>{$t('taskDetail.requestChanges')}</Button>;
- const techLinkTo=(tab:TechnicalTab)=><Button variant="link" size="sm" className="h-auto font-normal self-start p-0 text-muted-foreground" onClick={()=>tech.open(tab)}><Code2/>{$t('taskDetail.technicalDetails')}</Button>,techLink=techLinkTo('runs');
- const progress=$t('taskDetail.currentProgress');
- if(stage.kind==='review'&&stages[index+1]?.kind==='release'){
-  const pr=out?.pr;
-  if(!out)return <StageCard error title={displayStageName(stage)} sub={$t('taskDetail.noChangesViewRefreshTry')}/>;
-  const by=versionLine(out);
+type StepAction = {
+  busy: boolean;
+  act: (command: string, body: object) => Promise<Data | undefined>;
+};
+type StepProps = StepAction & { data: Data; stage: Stage };
+type ReleaseProps = StepAction & {
+  data: Data;
+  r: NonNullable<Work['release']>;
+};
+function CurrentCard({
+  data,
+  update,
+  busy,
+  list,
+  members,
+}: {
+  data: Data;
+  update: Update;
+  busy: boolean;
+  list?: PlaybookList;
+  members: Member[];
+}) {
+  const w = data.work,
+    stages = w.flow!.stages,
+    index = w.stageIndex || 0,
+    stage = stages[index];
+  const { clear } = useTaskDraftStatus();
+  const act = async (command: string, body: object) => {
+    const result = await update(command, { stageKey: stage.key, ...body });
+    if (
+      result &&
+      [
+        'editStageOutput',
+        'recordManual',
+        'confirmPublish',
+        'approveStage',
+        'requestStageChanges',
+      ].includes(command)
+    )
+      clear();
+    return result;
+  };
+
+  const props = { data, stage, act, busy };
+  if (stage.kind === 'review') {
+    const out = w.results[index - 1];
+    if (stages[index + 1]?.kind === 'release')
+      return <ReleaseReview {...props} out={out} members={members} />;
+    if (!out)
+      return (
+        <StageCard
+          error
+          title={displayStageName(stage)}
+          sub={$t('taskDetail.nothingReviewRefreshTryAgain')}
+        />
+      );
+    return <OutputReview {...props} out={out} list={list} />;
+  }
+  if (stage.kind === 'release') return <ReleaseCard {...props} />;
+  if (stage.kind === 'agent')
+    return <ExecutionCard {...props} update={update} members={members} />;
+  return <ConfirmPublish stage={stage} act={act} busy={busy} />;
+}
+
+function ConfirmPublish({ stage, act, busy }: StepAction & { stage: Stage }) {
+  const [note, setNote] = useTaskDraft('note', ''),
+    [url, setUrl] = useTaskDraft('url', '');
+  return (
+    <StageCard
+      title={$t('common.confirmPublish')}
+      sub={$t('taskDetail.prReviewApprovedConfirmAfter')}
+      actions={
+        <Button
+          disabled={busy || !note.trim()}
+          onClick={() => void act('confirmPublish', { note, url })}
+        >
+          {$t('common.confirmedPublished')}
+        </Button>
+      }
+    >
+      <Field
+        label={$t('taskDetail.publishedPageOptional')}
+        htmlFor={`${stage.key}-url`}
+      >
+        <Input
+          id={`${stage.key}-url`}
+          aria-label={$t('taskDetail.publishedPage')}
+          value={url}
+          disabled={busy}
+          onChange={(e) => setUrl(e.target.value)}
+        />
+      </Field>
+      <Field
+        label={$t('taskDetail.releaseNotes')}
+        htmlFor={`${stage.key}-note`}
+      >
+        <Textarea
+          id={`${stage.key}-note`}
+          aria-label={$t('taskDetail.releaseNotes')}
+          rows={3}
+          value={note}
+          disabled={busy}
+          placeholder={$t('taskDetail.whichPrMergedWhenWent')}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </Field>
+    </StageCard>
+  );
+}
+
+function RequestChanges({ busy }: { busy: boolean }) {
+  const { messageAgent } = useContext(TaskActions);
+  // Changes are asked for in Activity's message box, the one place feedback is written (2026-10-28 user report: a
+  // message sent there while the task waited for review only reached the next run): the button takes the person there.
+  return (
+    <Button variant='outline' disabled={busy} onClick={messageAgent}>
+      {$t('taskDetail.requestChanges')}
+    </Button>
+  );
+}
+
+function TechnicalLink({ tab = 'runs' }: { tab?: TechnicalTab }) {
+  const tech = useTechnicalDetails();
+  return (
+    <Button
+      variant='link'
+      size='sm'
+      className='h-auto font-normal self-start p-0 text-muted-foreground'
+      onClick={() => tech.open(tab)}
+    >
+      <Code2 />
+      {$t('taskDetail.technicalDetails')}
+    </Button>
+  );
+}
+
+function ReleaseReview({
+  data,
+  stage,
+  out,
+  busy,
+  act,
+  members,
+}: StepProps & { out: Artifact | null | undefined; members: Member[] }) {
+  const w = data.work,
+    articleEdit = useArticleEdit();
+  const [scopeOk, setScopeOk] = useState(false),
+    [relNote, setRelNote] = useTaskDraft('release', out?.pr?.release || '');
+  const pr = out?.pr;
+  if (!out)
+    return (
+      <StageCard
+        error
+        title={displayStageName(stage)}
+        sub={$t('taskDetail.noChangesViewRefreshTry')}
+      />
+    );
+  const by = versionLine(out);
   // An article to publish to a target, reviewed by editing it (task-detail/article-edit.tsx). It has no release note to
   // write: no target receives one, and the task's record keeps the Agent's summary (2026-10-24).
-  if(out.article&&articleEdit)return <ArticleReviewCard data={data} stage={stage} out={out} article={out.article} session={articleEdit} act={act} busy={busy} members={members}/>;
-  if(out.article)return <StageCard title={displayStageName(stage)} sub={by} at={out.createdAt}><ArticleReview key={out.id} data={data} article={out.article} {...agentNotes(out)} readerTo={(lang,view)=>`article?lang=${encodeURIComponent(lang)}&view=${view}`}/></StageCard>;
-  const missing=Boolean(pr?.outOfScope?.length&&!scopeOk);
-  return <StageCard title={(pr||data.task.evidence?.simulated)?$t('taskDetail.pageChangeReady'):$t('taskDetail.madeChangeYourselfAfterConfirm')} sub={by} at={out.createdAt}
-   actions={<><Button disabled={busy||missing} onClick={()=>void act('approveStage',{artifactId:out.id,release:{note:relNote},...(pr?.outOfScope?.length?{confirmOutOfScope:scopeOk}:{})})}><Rocket/>{$t((mockSettingsAvailable() || data.task.evidence?.simulated) ? 'taskDetail.approveAndSimulatePublish' : 'taskDetail.approveAndPublish')}</Button>{requestButton}<InfoTip label={$t('taskDetail.aboutPublishing')}>{(mockSettingsAvailable() || data.task.evidence?.simulated)?$t('taskDetail.simulatedReleaseDescription'):$t('taskDetail.publishHint')}</InfoTip></>}>
-   <LastFeedback w={w} stage={stage} out={out}/>
-   <PageChange pr={pr} content={out.content}/>
-   <ScopeConfirm pr={pr} ok={scopeOk} setOk={setScopeOk} busy={busy}/>
-   <ReleaseNote value={relNote} onChange={setRelNote} busy={busy} open={relNote!==(pr?.release||'')}/>
-  </StageCard>;
- }
- if(stage.kind==='release'){
-  const r=w.release,queued=cur?.status==='queued';
-  if(!r)return <StageCard error title={displayStageName(stage)} sub={$t('taskDetail.nothingPublishRefreshTryAgain')}/>;
-  // Article releases (article-release.tsx): saved in the target, exported, then the same page check as a PR.
-  if(r.article){
-   // Several targets: each has a row with its state; the title and the one action follow the aggregate.
-   const act2=allowed,rows=<TargetRows data={data} r={r}/>,sole=soleConflict(r),published=<PublishedArticle data={data}/>;
-   if(r.state==='publishing')return <StageCard label={progress} spinning title={publishingTitle(data,r)} sub={$t('articleTask.publishingHint')}>{rows}{published}</StageCard>;
-   if(r.state==='publish_failed')return <StageCard error title={$t('articleTask.publishFailed')} sub={failedSub(r)} actions={act2?<PendingButton disabled={busy} onClick={()=>act('retryPublish',{})}>{$t('articleTask.retry')}</PendingButton>:undefined}>{rows}{techLinkTo('result')}{published}</StageCard>;
-   if(r.state==='publish_conflict')return <StageCard title={conflictHeading(data,r)} actions={act2&&canRebase(r)?<PendingButton disabled={busy} onClick={()=>act('rebaseArticle',{})}>{$t('articleTask.reviewAgain')}</PendingButton>:undefined}>{rows}{sole&&!r.also&&<ConflictBody data={data} r={sole}/>}{published}</StageCard>;
-   if(r.state==='exporting')return <StageCard label={progress} title={$t('articleTask.exporting',{0:exportingNames(data,r)})} sub={$t('articleTask.exportingHint')} actions={act2?<Button variant='ghost' disabled={busy} onClick={()=>void act('confirmLive',{})}>{$t('taskDetail.iConfirmLive')}</Button>:undefined}>{rows}<PageLinks pages={r.pages}/><DriftNotice data={data} r={r}/>{published}</StageCard>;
-   if(r.state==='awaiting_cms'){
-    // A new article waits in the CMS as a draft (2026-11-12) until a person publishes it there: seen by the half-hourly
-    // check (article-flow.ts checkCms) or said with I've published it. A draft the CMS no longer has is pushed again.
-    const gone=missingDrafts(r),primaryGone=gone.some(l=>l.a===r.article),open=cmsLink(data,r.article),c=r.article?.cms;
-    const last=c?.at?$t(c.status==='unseen'?'taskDetail.lastCheckedNotSeenYet':'articleTask.lastCheckedStillDraft',{0:when(c.at)}):'';
-    const openButton=open?<Button nativeButton={false} variant={primaryGone?'outline':'default'} render={<a href={open} target='_blank' rel='noreferrer'/>}>{$t('articleTask.openCms')}<ExternalLink/></Button>:null;
-    const repush=act2&&gone.length?<PendingButton variant={primaryGone?'default':'outline'} disabled={busy} onClick={()=>act('repushDraft',{})}>{$t('articleTask.repushDraft')}</PendingButton>:null;
-    return <StageCard title={$t(primaryGone?'articleTask.draftMissing':'articleTask.awaitingCms')} sub={primaryGone?$t('articleTask.draftMissingHint'):$t('articleTask.awaitingCmsHint',{0:last}).trim()}
-     actions={<>{primaryGone?<>{repush}{openButton}</>:<>{openButton}{repush}{act2&&<Button variant='ghost' disabled={busy} onClick={()=>void act('confirmLive',{})}>{$t('articleTask.iPublishedIt')}</Button>}</>}</>}><CmsRows data={data} r={r}/><DriftNotice data={data} r={r}/>{published}</StageCard>;
-   }
-   if(r.state==='export_late')return <StageCard title={$t('articleTask.exportLate')} sub={$t('articleTask.exportLateHint',{0:exportingNames(data,r)})} actions={act2?<><Button disabled={busy} onClick={()=>void act('confirmLive',{})}>{$t('taskDetail.iConfirmLive')}</Button><Button variant='outline' disabled={busy} onClick={()=>void act('waitLonger',{})}>{$t('common.waitAnother24Hours')}</Button></>:undefined}>{rows}<PageLinks pages={r.pages}/>{published}</StageCard>;
-  }
-  const manualMark=<Button variant="ghost" disabled={busy} onClick={()=>void act('markMerged',{})}>{$t('taskDetail.publishedManually')}</Button>;
-  if(r.state==='merging')return <StageCard label={progress} spinning title={$t('taskDetail.publishing')} sub={queued&&!data.agent?.online?<>{$t('taskDetail.agentComputerOfflinePublish')} <Button variant="link" size="sm" className="h-auto font-normal p-0 align-baseline" onClick={()=>navigate('/agents')}>{$t('common.manageAgents')}</Button></>:$t('taskDetail.publishingHint')} actions={queued?manualMark:undefined}/>;
-  if(r.state==='merge_failed')return <StageCard error title={$t('taskDetail.publishFailed')} sub={cur?.restartedAt?$t('taskDetail.publishRestartHint'):$t('taskDetail.publishFailedHint')} actions={<><Button disabled={busy} onClick={()=>void act('retryMerge',{})}>{$t('taskDetail.tryAgain')}</Button>{manualMark}</>}>{techLink}</StageCard>;
-  const live=<Button variant={r.state==='verifying'?'ghost':'default'} disabled={busy} onClick={()=>void act('confirmLive',{})}>{$t('taskDetail.iConfirmLive')}</Button>;
-  if(r.state==='verifying')return <StageCard label={progress} title={$t('taskDetail.waitingSiteUpdate')} sub={$t('taskDetail.waitingSiteUpdateHint',{0:r.lastCheckAt?$t('taskDetail.lastCheckedNotSeenYet',{0:when(r.lastCheckAt)}):''})} actions={live}><TargetRows data={data} r={r}/><PageLinks pages={r.pages}/><DriftNotice data={data} r={r}/></StageCard>;
-  const [title,sub]=r.reason==='manual'?[$t('taskDetail.waitingConfirmLive'),$t('taskDetail.madeChangeYourselfConfirmOnce')]:r.reason==='cannot_verify'?[$t('taskDetail.publishedWaitingConfirmLive'),$t('taskDetail.changeNoTextCheckedWeb')]:[$t('taskDetail.changeNotSeenLiveAfter'),$t('taskDetail.siteMayNotHaveUpdated')];
-  return <StageCard title={title} sub={sub} actions={<>{live}{!r.reason&&<Button variant='outline' disabled={busy} onClick={()=>void act('waitLonger',{})}>{$t('common.waitAnother24Hours')}</Button>}</>}><TargetRows data={data} r={r}/><PageLinks pages={r.pages}/><DriftNotice data={data} r={r}/></StageCard>;
- }
- if(stage.kind==='review'){
-  const missing=Boolean(out?.pr?.outOfScope?.length&&!scopeOk);
-  const label=w.repurpose?$t('workshop.approve'):nextOptions.length&&next?$t('taskDetail.acceptHandAgent',{0:name(next)}):stages[index+1]?.kind==='agent'?$t('taskDetail.approveHand',{0:getStageExecutor().agent}):stages[index+1]?.kind==='publish'?$t('taskDetail.approvePublish'):$t('taskDetail.accept');
-  const by=out?versionLine(out):'';
-  if(!out)return <StageCard error title={displayStageName(stage)} sub={$t('taskDetail.nothingReviewRefreshTryAgain')}/>;
+  if (out.article && articleEdit)
+    return (
+      <ArticleReviewCard
+        data={data}
+        stage={stage}
+        out={out}
+        article={out.article}
+        session={articleEdit}
+        act={act}
+        busy={busy}
+        members={members}
+      />
+    );
+  if (out.article)
+    return (
+      <StageCard title={displayStageName(stage)} sub={by} at={out.createdAt}>
+        <ArticleReview
+          key={out.id}
+          data={data}
+          article={out.article}
+          {...agentNotes(out)}
+          readerTo={(lang, view) =>
+            `article?lang=${encodeURIComponent(lang)}&view=${view}`
+          }
+        />
+      </StageCard>
+    );
+  const missing = Boolean(pr?.outOfScope?.length && !scopeOk);
+  const simulated = mockSettingsAvailable() || data.task.evidence?.simulated;
+  return (
+    <StageCard
+      title={
+        pr || data.task.evidence?.simulated
+          ? $t('taskDetail.pageChangeReady')
+          : $t('taskDetail.madeChangeYourselfAfterConfirm')
+      }
+      sub={by}
+      at={out.createdAt}
+      actions={
+        <>
+          <Button
+            disabled={busy || missing}
+            onClick={() =>
+              void act('approveStage', {
+                artifactId: out.id,
+                release: { note: relNote },
+                ...(pr?.outOfScope?.length
+                  ? { confirmOutOfScope: scopeOk }
+                  : {}),
+              })
+            }
+          >
+            <Rocket />
+            {$t(
+              simulated
+                ? 'taskDetail.approveAndSimulatePublish'
+                : 'taskDetail.approveAndPublish',
+            )}
+          </Button>
+          <RequestChanges busy={busy} />
+          <InfoTip label={$t('taskDetail.aboutPublishing')}>
+            {simulated
+              ? $t('taskDetail.simulatedReleaseDescription')
+              : $t('taskDetail.publishHint')}
+          </InfoTip>
+        </>
+      }
+    >
+      <LastFeedback w={w} stage={stage} out={out} />
+      <PageChange pr={pr} content={out.content} />
+      <ScopeConfirm pr={pr} ok={scopeOk} setOk={setScopeOk} busy={busy} />
+      <ReleaseNote
+        value={relNote}
+        onChange={setRelNote}
+        busy={busy}
+        open={relNote !== (pr?.release || '')}
+      />
+    </StageCard>
+  );
+}
+
+function useHandoff(data: Data, list?: PlaybookList) {
+  const w = data.work,
+    stages = w.flow!.stages,
+    index = w.stageIndex || 0;
+  // What can follow the accepted document: the playbook's next steps as they are now, as the server checks them
+  // (2026-10-28), or the start's copy when the playbook is gone; the first is preselected until another is chosen.
+  const name = (id: string) => playbookNameOf(id, list);
+  const current = list?.playbooks.find((p) => p.id === w.playbook?.id),
+    last = stages.slice(index + 1).every((s) => s.kind === 'observe'),
+    nextOptions = (
+      w.playbook?.kind === 'plan' && last
+        ? (current?.next ?? w.playbook.next)
+        : []
+    ).filter((id) => name(id));
+  const [chosen, setChosen] = useState<string>(),
+    next =
+      chosen === '' || (chosen && nextOptions.includes(chosen))
+        ? chosen
+        : nextOptions[0] || '',
+    // The primary language of the article a handed-over playbook writes (2026-10-30): the project's AI content language
+    // when its target has it, else the target's first; the others are translated after it is approved.
+    nextPlaybook = list?.playbooks.find((p) => p.id === next),
+    handTarget = next
+      ? handoffTarget(data, nextPlaybook, translatesArticle(nextPlaybook))
+      : null,
+    handAll = handTarget?.locales || [],
+    [handPrimary, setHandPrimary] = useState<string>(),
+    handLang =
+      handPrimary && handAll.includes(handPrimary)
+        ? handPrimary
+        : defaultLocales(handAll, data.language)[0] || '',
+    nextLocales =
+      handAll.length > 1
+        ? [handLang, ...handAll.filter((l) => l !== handLang)]
+        : undefined;
+  return {
+    next,
+    nextOptions,
+    nextLocales,
+    name,
+    setChosen,
+    handTarget,
+    handAll,
+    handLang,
+    setHandPrimary,
+  };
+}
+type Handoff = ReturnType<typeof useHandoff>;
+function ContinueWith({
+  handoff,
+  stage,
+  busy,
+}: {
+  handoff: Handoff;
+  stage: Stage;
+  busy: boolean;
+}) {
+  const {
+    nextOptions,
+    next,
+    setChosen,
+    name,
+    handTarget,
+    handAll,
+    handLang,
+    setHandPrimary,
+  } = handoff;
+  if (!nextOptions.length) return null;
+  return (
+    <>
+      {' '}
+      {
+        <Field label={$t('taskDetail.continue')} id={`${stage.key}-next`}>
+          <Select
+            value={next || NONE}
+            disabled={busy}
+            onValueChange={(v) => {
+              if (v != null) setChosen(v === NONE ? '' : String(v));
+            }}
+          >
+            <SelectTrigger
+              className='w-full'
+              aria-labelledby={`${stage.key}-next`}
+            >
+              <SelectValue>
+                {(v: string) =>
+                  v === NONE ? $t('taskDetail.notContinue') : name(v)
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent className='min-w-(--anchor-width)'>
+              {nextOptions.map((id) => (
+                <SelectItem key={id} value={id}>
+                  {name(id)}
+                </SelectItem>
+              ))}
+              <SelectItem value={NONE}>
+                {$t('taskDetail.notContinue')}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+      }
+      {handTarget && (
+        <HandoffLanguage
+          id={`${stage.key}-hand`}
+          all={handAll}
+          primary={handLang}
+          draft={Boolean(handTarget.status)}
+          busy={busy}
+          onChange={setHandPrimary}
+        />
+      )}
+    </>
+  );
+}
+
+function approveLabel(w: Work, { nextOptions, next, name }: Handoff) {
+  const stages = w.flow!.stages,
+    index = w.stageIndex || 0;
+  return w.repurpose
+    ? $t('workshop.approve')
+    : nextOptions.length && next
+      ? $t('taskDetail.acceptHandAgent', { 0: name(next) })
+      : stages[index + 1]?.kind === 'agent'
+        ? $t('taskDetail.approveHand', { 0: getStageExecutor().agent })
+        : stages[index + 1]?.kind === 'publish'
+          ? $t('taskDetail.approvePublish')
+          : $t('taskDetail.accept');
+}
+
+function ReviewResult({
+  data,
+  out,
+  onEditCard,
+}: {
+  data: Data;
+  out: Artifact;
+  onEditCard?: (card: CardSelection) => void;
+}) {
+  if (out.pr) return <PageChange pr={out.pr} content={out.content} />;
+  const fallback = (
+    <Reading>
+      <Markdown content={out.content} />
+    </Reading>
+  );
+  if (data.work.repurpose)
+    return (
+      <RepurposeResult
+        data={data}
+        out={out}
+        review
+        onEditCard={onEditCard}
+        fallback={fallback}
+      />
+    );
+  const replies = repliesOf(data.work, out.content);
+  return replies.length ? <ReplyDrafts items={replies} /> : fallback;
+}
+
+function OutputReview({
+  data,
+  stage,
+  busy,
+  act,
+  out,
+  list,
+}: StepProps & { out: Artifact; list?: PlaybookList }) {
+  const w = data.work,
+    index = w.stageIndex || 0,
+    producer = w.flow!.stages[index - 1];
+  const [scopeOk, setScopeOk] = useState(false),
+    [cardEdit, setCardEdit] = useState<CardSelection | null>(null);
+  const [editingOpen, setEditing] = useTaskDraft('editing', false, false),
+    [draft, setDraft] = useTaskDraft('draft', out.content || '');
+  const editing = editingOpen || draft !== (out.content || '');
+  const handoff = useHandoff(data, list),
+    { next, nextLocales } = handoff;
+  const { handedOver } = useContext(TaskActions);
+  const approve = async () => {
+    const d = await act('approveStage', {
+      artifactId: out.id,
+      ...(next ? { next, ...(nextLocales ? { nextLocales } : {}) } : {}),
+      ...(out.pr?.outOfScope?.length ? { confirmOutOfScope: scopeOk } : {}),
+    });
+    if (next && d?.work.nextTaskId) handedOver(String(d.work.nextTaskId));
+  };
+  const missing = Boolean(out?.pr?.outOfScope?.length && !scopeOk);
   // Carousel cards are edited card by card and drawn again in this browser at the place's size (XhsCardEditor), with the
   // brand kit's style for the logo and for a set that does not record its own; a version without images, or whose cards a
   // Skill drew, is edited by asking the Agent.
-  const carousel=w.repurpose&&isCarouselForm(w.repurpose.form)?w.repurpose.form:null;
-  const cardStyle=carousel&&out.cards?.images.length&&!drawnBySkill(out.cards.style)?data.repurpose?.cardStyle:undefined;
-  return <StageCard title={w.repurpose?repurposeReviewTitle(w.repurpose):$t('taskDetail.resultReady',{0:producer.name})} sub={by} at={out.createdAt}
-   actions={editing?<><Button disabled={busy||!draft.trim()} onClick={()=>void act('editStageOutput',{artifactId:out.id,content:draft})}>{$t('taskDetail.saveChanges')}</Button><Button variant="ghost" onClick={()=>{setEditing(false);setDraft(w.results[index-1]?.content||'');}}>{$t('common.cancel')}</Button></>
-    :<><Button disabled={busy||missing} onClick={()=>void act('approveStage',{artifactId:out.id,...(nextOptions.length&&next?{next,...(nextLocales?{nextLocales}:{})}:{}),...(out.pr?.outOfScope?.length?{confirmOutOfScope:scopeOk}:{})}).then(d=>{if(d&&nextOptions.length&&next&&d.work.nextTaskId)handedOver(String(d.work.nextTaskId));})}>{label}</Button>{requestButton}{(!carousel||cardStyle)&&<Button variant="ghost" disabled={busy} onClick={()=>{if(cardStyle)setCardEdit(cardToEdit(out.content,out.cards?.overflow));else{setDraft(out.content);setEditing(true);}}}><Pencil/>{$t('taskDetail.editDirectly')}</Button>}</>}>
-   <LastFeedback w={w} stage={stage} out={out}/>
-   {cardEdit!==null&&cardStyle&&carousel&&<XhsCardEditor form={carousel} out={out} current={cardStyle} initial={cardEdit} onClose={()=>setCardEdit(null)} onSave={edit=>act('editStageOutput',{artifactId:out.id,...edit}).then(Boolean)}/>}
-   {editing?<MarkdownEditor aria-label={$t('taskDetail.editContent')} value={draft} disabled={busy} onChange={e=>{setDraft(e.target.value);}} preview={value=><Markdown content={value}/>}/>:<>
-    {out.pr?<PageChange pr={out.pr} content={out.content}/>:w.repurpose?<RepurposeResult data={data} out={out} review onEditCard={cardStyle&&!busy?setCardEdit:undefined} fallback={<Reading><Markdown content={out.content}/></Reading>}/>:(()=>{const r=repliesOf(w,out.content);return r.length?<ReplyDrafts items={r}/>:<Reading><Markdown content={out.content}/></Reading>;})()}
-    <ScopeConfirm pr={out.pr} ok={scopeOk} setOk={setScopeOk} busy={busy}/>
-    {out.report&&<ReportNotes report={out.report}/>}
-    {nextOptions.length>0&&<Field label={$t('taskDetail.continue')} id={`${stage.key}-next`}><Select value={next||NONE} disabled={busy} onValueChange={v=>{if(v!=null)setNext(v===NONE?'':String(v));}}>
-     <SelectTrigger className="w-full" aria-labelledby={`${stage.key}-next`}><SelectValue>{(v:string)=>v===NONE?$t('taskDetail.notContinue'):name(v)}</SelectValue></SelectTrigger>
-     <SelectContent className="min-w-(--anchor-width)">{nextOptions.map(id=><SelectItem key={id} value={id}>{name(id)}</SelectItem>)}<SelectItem value={NONE}>{$t('taskDetail.notContinue')}</SelectItem></SelectContent>
-    </Select></Field>}
-    {nextOptions.length>0&&handTarget&&<HandoffLanguage id={`${stage.key}-hand`} all={handAll} primary={handLang} draft={Boolean(handTarget.status)} busy={busy} onChange={setHandPrimary}/>}
-   </>}
-  </StageCard>;
- }
- if(stage.kind==='agent'){
-  const approved=[...w.results.slice(0,index)].reverse().find(r=>r?.approvedAt&&!r.rejectedAt),source=approved?stages[w.results.indexOf(approved)]:undefined;
-  const agent=data.agent,isActive=cur&&active(cur),canRun=Boolean(agent?.options?.some(a=>a.id===agent.agentId&&a.type==='demo'))||Boolean(agent?.repo)||withoutRepo(stage,stages)||w.delivery?.kind==='article';
+  const carousel =
+    w.repurpose && isCarouselForm(w.repurpose.form) ? w.repurpose.form : null;
+  const cardStyle =
+    carousel && out.cards?.images.length && !drawnBySkill(out.cards.style)
+      ? data.repurpose?.cardStyle
+      : undefined;
+
+  const edit = () => {
+    if (cardStyle) setCardEdit(cardToEdit(out.content, out.cards?.overflow));
+    else {
+      setDraft(out.content);
+      setEditing(true);
+    }
+  };
+  return (
+    <StageCard
+      title={
+        w.repurpose
+          ? repurposeReviewTitle(w.repurpose)
+          : $t('taskDetail.resultReady', { 0: producer.name })
+      }
+      sub={versionLine(out)}
+      at={out.createdAt}
+      actions={
+        editing ? (
+          <>
+            <Button
+              disabled={busy || !draft.trim()}
+              onClick={() =>
+                void act('editStageOutput', {
+                  artifactId: out.id,
+                  content: draft,
+                })
+              }
+            >
+              {$t('taskDetail.saveChanges')}
+            </Button>
+            <Button
+              variant='ghost'
+              onClick={() => {
+                setEditing(false);
+                setDraft(out.content || '');
+              }}
+            >
+              {$t('common.cancel')}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button disabled={busy || missing} onClick={() => void approve()}>
+              {approveLabel(w, handoff)}
+            </Button>
+            <RequestChanges busy={busy} />
+            {(!carousel || cardStyle) && (
+              <Button variant='ghost' disabled={busy} onClick={edit}>
+                <Pencil />
+                {$t('taskDetail.editDirectly')}
+              </Button>
+            )}
+          </>
+        )
+      }
+    >
+      <LastFeedback w={w} stage={stage} out={out} />
+      {cardEdit !== null && cardStyle && carousel && (
+        <XhsCardEditor
+          form={carousel}
+          out={out}
+          current={cardStyle}
+          initial={cardEdit}
+          onClose={() => setCardEdit(null)}
+          onSave={(edit) =>
+            act('editStageOutput', { artifactId: out.id, ...edit }).then(
+              Boolean,
+            )
+          }
+        />
+      )}
+      {editing ? (
+        <MarkdownEditor
+          aria-label={$t('taskDetail.editContent')}
+          value={draft}
+          disabled={busy}
+          onChange={(e) => {
+            setDraft(e.target.value);
+          }}
+          preview={(value) => <Markdown content={value} />}
+        />
+      ) : (
+        <>
+          <ReviewResult
+            data={data}
+            out={out}
+            onEditCard={cardStyle && !busy ? setCardEdit : undefined}
+          />
+          <ScopeConfirm
+            pr={out.pr}
+            ok={scopeOk}
+            setOk={setScopeOk}
+            busy={busy}
+          />
+          {out.report && <ReportNotes report={out.report} />}
+          <ContinueWith handoff={handoff} stage={stage} busy={busy} />
+        </>
+      )}
+    </StageCard>
+  );
+}
+
+function runsForStage(data: Data, stage: Stage) {
+  const w = data.work;
+  // The step's runs under the current playbook: an earlier playbook's step under the same key is another step.
+  return data.runs
+    .filter(
+      (r) => r.stepId === stage.key && r.planVersion === 0 && sameAttempt(r, w),
+    )
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+}
+
+function ReleaseCard({ data, stage, act, busy }: StepProps) {
+  const r = data.work.release;
+  if (!r)
+    return (
+      <StageCard
+        error
+        title={displayStageName(stage)}
+        sub={$t('taskDetail.nothingPublishRefreshTryAgain')}
+      />
+    );
+
+  const props = { data, r, act, busy };
+  if (r.article) {
+    switch (r.state) {
+      case 'awaiting_cms':
+        return <CmsRelease {...props} />;
+      case 'publishing':
+      case 'publish_failed':
+      case 'publish_conflict':
+      case 'exporting':
+      case 'export_late':
+        return <ArticleRelease {...props} />;
+    }
+  }
+  if (r.state === 'merging' || r.state === 'merge_failed')
+    return <MergeCard {...props} cur={runsForStage(data, stage)[0]} />;
+  return <LiveCheck {...props} />;
+}
+
+function CmsRelease({ data, r, busy, act }: ReleaseProps) {
+  const { allowed } = useContext(TaskAccess),
+    published = <PublishedArticle data={data} />;
+  // A new article waits in the CMS as a draft (2026-11-12) until a person publishes it there: seen by the half-hourly
+  // check (article-flow.ts checkCms) or said with I've published it. A draft the CMS no longer has is pushed again.
+  const gone = missingDrafts(r),
+    primaryGone = gone.some((l) => l.a === r.article),
+    open = cmsLink(data, r.article),
+    c = r.article?.cms;
+  const last = c?.at
+    ? $t(
+        c.status === 'unseen'
+          ? 'taskDetail.lastCheckedNotSeenYet'
+          : 'articleTask.lastCheckedStillDraft',
+        { 0: when(c.at) },
+      )
+    : '';
+  const openButton = open ? (
+    <Button
+      nativeButton={false}
+      variant={primaryGone ? 'outline' : 'default'}
+      render={<a href={open} target='_blank' rel='noreferrer' />}
+    >
+      {$t('articleTask.openCms')}
+      <ExternalLink />
+    </Button>
+  ) : null;
+  const repush =
+    allowed && gone.length ? (
+      <PendingButton
+        variant={primaryGone ? 'default' : 'outline'}
+        disabled={busy}
+        onClick={() => act('repushDraft', {})}
+      >
+        {$t('articleTask.repushDraft')}
+      </PendingButton>
+    ) : null;
+  return (
+    <StageCard
+      title={$t(
+        primaryGone ? 'articleTask.draftMissing' : 'articleTask.awaitingCms',
+      )}
+      sub={
+        primaryGone
+          ? $t('articleTask.draftMissingHint')
+          : $t('articleTask.awaitingCmsHint', { 0: last }).trim()
+      }
+      actions={
+        <>
+          {primaryGone ? (
+            <>
+              {repush}
+              {openButton}
+            </>
+          ) : (
+            <>
+              {openButton}
+              {repush}
+              {allowed && (
+                <Button
+                  variant='ghost'
+                  disabled={busy}
+                  onClick={() => void act('confirmLive', {})}
+                >
+                  {$t('articleTask.iPublishedIt')}
+                </Button>
+              )}
+            </>
+          )}
+        </>
+      }
+    >
+      <CmsRows data={data} r={r} />
+      <DriftNotice data={data} r={r} />
+      {published}
+    </StageCard>
+  );
+}
+
+function ArticleRelease({ data, r, act, busy }: ReleaseProps) {
+  const { allowed } = useContext(TaskAccess);
+  const progress = $t('taskDetail.currentProgress');
+  // Several targets: each has a row with its state; the title and the one action follow the aggregate.
+  const rows = <TargetRows data={data} r={r} />,
+    sole = soleConflict(r),
+    published = <PublishedArticle data={data} />;
+  if (r.state === 'publishing')
+    return (
+      <StageCard
+        label={progress}
+        spinning
+        title={publishingTitle(data, r)}
+        sub={$t('articleTask.publishingHint')}
+      >
+        {rows}
+        {published}
+      </StageCard>
+    );
+  if (r.state === 'publish_failed')
+    return (
+      <StageCard
+        error
+        title={$t('articleTask.publishFailed')}
+        sub={failedSub(r)}
+        actions={
+          allowed ? (
+            <PendingButton
+              disabled={busy}
+              onClick={() => act('retryPublish', {})}
+            >
+              {$t('articleTask.retry')}
+            </PendingButton>
+          ) : undefined
+        }
+      >
+        {rows}
+        <TechnicalLink tab='result' />
+        {published}
+      </StageCard>
+    );
+  if (r.state === 'publish_conflict')
+    return (
+      <StageCard
+        title={conflictHeading(data, r)}
+        actions={
+          allowed && canRebase(r) ? (
+            <PendingButton
+              disabled={busy}
+              onClick={() => act('rebaseArticle', {})}
+            >
+              {$t('articleTask.reviewAgain')}
+            </PendingButton>
+          ) : undefined
+        }
+      >
+        {rows}
+        {sole && !r.also && <ConflictBody data={data} r={sole} />}
+        {published}
+      </StageCard>
+    );
+  if (r.state === 'exporting')
+    return (
+      <StageCard
+        label={progress}
+        title={$t('articleTask.exporting', { 0: exportingNames(data, r) })}
+        sub={$t('articleTask.exportingHint')}
+        actions={
+          allowed ? (
+            <Button
+              variant='ghost'
+              disabled={busy}
+              onClick={() => void act('confirmLive', {})}
+            >
+              {$t('taskDetail.iConfirmLive')}
+            </Button>
+          ) : undefined
+        }
+      >
+        {rows}
+        <PageLinks pages={r.pages} />
+        <DriftNotice data={data} r={r} />
+        {published}
+      </StageCard>
+    );
+  return (
+    <StageCard
+      title={$t('articleTask.exportLate')}
+      sub={$t('articleTask.exportLateHint', { 0: exportingNames(data, r) })}
+      actions={
+        allowed ? (
+          <>
+            <Button disabled={busy} onClick={() => void act('confirmLive', {})}>
+              {$t('taskDetail.iConfirmLive')}
+            </Button>
+            <Button
+              variant='outline'
+              disabled={busy}
+              onClick={() => void act('waitLonger', {})}
+            >
+              {$t('common.waitAnother24Hours')}
+            </Button>
+          </>
+        ) : undefined
+      }
+    >
+      {rows}
+      <PageLinks pages={r.pages} />
+      {published}
+    </StageCard>
+  );
+}
+
+function MergeCard({ data, r, busy, act, cur }: ReleaseProps & { cur?: Run }) {
+  const queued = cur?.status === 'queued',
+    navigate = useNavigate();
+  const progress = $t('taskDetail.currentProgress');
+  const manualMark = (
+    <Button
+      variant='ghost'
+      disabled={busy}
+      onClick={() => void act('markMerged', {})}
+    >
+      {$t('taskDetail.publishedManually')}
+    </Button>
+  );
+  if (r.state === 'merging')
+    return (
+      <StageCard
+        label={progress}
+        spinning
+        title={$t('taskDetail.publishing')}
+        sub={
+          queued && !data.agent?.online ? (
+            <>
+              {$t('taskDetail.agentComputerOfflinePublish')}{' '}
+              <Button
+                variant='link'
+                size='sm'
+                className='h-auto font-normal p-0 align-baseline'
+                onClick={() => void navigate('/agents')}
+              >
+                {$t('common.manageAgents')}
+              </Button>
+            </>
+          ) : (
+            $t('taskDetail.publishingHint')
+          )
+        }
+        actions={queued ? manualMark : undefined}
+      />
+    );
+  return (
+    <StageCard
+      error
+      title={$t('taskDetail.publishFailed')}
+      sub={
+        cur?.restartedAt
+          ? $t('taskDetail.publishRestartHint')
+          : $t('taskDetail.publishFailedHint')
+      }
+      actions={
+        <>
+          <Button disabled={busy} onClick={() => void act('retryMerge', {})}>
+            {$t('taskDetail.tryAgain')}
+          </Button>
+          {manualMark}
+        </>
+      }
+    >
+      <TechnicalLink />
+    </StageCard>
+  );
+}
+
+function LiveCheck({ data, r, busy, act }: ReleaseProps) {
+  const progress = $t('taskDetail.currentProgress');
+  const live = (
+    <Button
+      variant={r.state === 'verifying' ? 'ghost' : 'default'}
+      disabled={busy}
+      onClick={() => void act('confirmLive', {})}
+    >
+      {$t('taskDetail.iConfirmLive')}
+    </Button>
+  );
+  if (r.state === 'verifying')
+    return (
+      <StageCard
+        label={progress}
+        title={$t('taskDetail.waitingSiteUpdate')}
+        sub={$t('taskDetail.waitingSiteUpdateHint', {
+          0: r.lastCheckAt
+            ? $t('taskDetail.lastCheckedNotSeenYet', { 0: when(r.lastCheckAt) })
+            : '',
+        })}
+        actions={live}
+      >
+        <TargetRows data={data} r={r} />
+        <PageLinks pages={r.pages} />
+        <DriftNotice data={data} r={r} />
+      </StageCard>
+    );
+  const [title, sub] =
+    r.reason === 'manual'
+      ? [
+          $t('taskDetail.waitingConfirmLive'),
+          $t('taskDetail.madeChangeYourselfConfirmOnce'),
+        ]
+      : r.reason === 'cannot_verify'
+        ? [
+            $t('taskDetail.publishedWaitingConfirmLive'),
+            $t('taskDetail.changeNoTextCheckedWeb'),
+          ]
+        : [
+            $t('taskDetail.changeNotSeenLiveAfter'),
+            $t('taskDetail.siteMayNotHaveUpdated'),
+          ];
+  return (
+    <StageCard
+      title={title}
+      sub={sub}
+      actions={
+        <>
+          {live}
+          {!r.reason && (
+            <Button
+              variant='outline'
+              disabled={busy}
+              onClick={() => void act('waitLonger', {})}
+            >
+              {$t('common.waitAnother24Hours')}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <TargetRows data={data} r={r} />
+      <PageLinks pages={r.pages} />
+      <DriftNotice data={data} r={r} />
+    </StageCard>
+  );
+}
+
+function useManualRecord() {
+  const { manualAsk } = useContext(TaskActions);
+  const [manualOpen, setManual] = useTaskDraft('manual', false, false),
+    [record, setRecord] = useTaskDraft('record', '');
+  // Complete this step manually, asked from the task menu: opens the form here once per request, not again on remount.
+  const handledAskRef = useRef(manualAsk);
+  useEffect(() => {
+    if (manualAsk !== handledAskRef.current) {
+      handledAskRef.current = manualAsk;
+      setManual(true);
+    }
+  }, [manualAsk, setManual]);
+
+  return {
+    manual: manualOpen || Boolean(record),
+    record,
+    setRecord,
+    setManual,
+  };
+}
+type ManualRecord = ReturnType<typeof useManualRecord>;
+function executionState(data: Data, stage: Stage) {
+  const w = data.work,
+    stages = w.flow!.stages,
+    stageRuns = runsForStage(data, stage),
+    cur: Run | undefined = stageRuns[0];
+  const agent = data.agent,
+    isActive = cur && active(cur),
+    canRun =
+      Boolean(
+        agent?.options?.some(
+          (a) => a.id === agent.agentId && a.type === 'demo',
+        ),
+      ) ||
+      Boolean(agent?.repo) ||
+      withoutRepo(stage, stages) ||
+      w.delivery?.kind === 'article';
   // Reopened after the closing stopped this step or withdrew its change (shared/task-reopen.ts): until it is started
   // again it waits for a person, rather than reading as a failure.
-  const restart=restartOf(w);
+  const restart = restartOf(w);
   // Stopped by a person (2026-11-11): not a failure. The card says who stopped it and when, and offers to start it
   // again or with another playbook; it is left out of how often the step failed in a row (failure-model.ts).
-  const stopped=cur?.status==='failed'&&cur.error==='cancelled'&&!restart;
-  const failure=cur?.status==='failed'&&!restart&&!stopped?failureOf(cur,data):undefined;
+  const stopped =
+    cur?.status === 'failed' && cur.error === 'cancelled' && !restart;
+  const failure =
+    cur?.status === 'failed' && !restart && !stopped
+      ? failureOf(cur, data)
+      : undefined;
   // How often the step failed in a row, and for the same cause (failure-model.ts): after the same cause twice the card
   // says what to fix first and no longer suggests Try again (2026-10-24 user decision).
-  const {failures,same}=failure?failureStreak(stageRuns,failure.group,data):{failures:0,same:0},repeated=same>=2&&Boolean(failure?.fix);
+  const { failures, same } = failure
+      ? failureStreak(stageRuns, failure.group, data)
+      : { failures: 0, same: 0 },
+    repeated = same >= 2 && Boolean(failure?.fix);
+
+  return {
+    cur,
+    isActive,
+    canRun,
+    restart,
+    stopped,
+    failure,
+    failures,
+    same,
+    repeated,
+  };
+}
+type ExecutionState = ReturnType<typeof executionState>;
+function useRunningArticle(data: Data, manual: boolean) {
+  const w = data.work,
+    articleEdit = useArticleEdit();
   // The article step's latest version, edited on the card while the step runs, failed or stopped (2026-11-30). Languages
   // filled in by hand go to review with Send for review, which leads once every language has text.
-  const reviewedHere=w.delivery?.kind==='article'&&!manual?reviewedArticle(data):null,artP=reviewedHere&&!reviewedHere.review?articleProgress(data,reviewedHere.article,articleEdit?.form):null;
-  const art=reviewedHere&&artP&&!reviewedHere.review?{out:reviewedHere.out,article:reviewedHere.article,p:artP,sendFirst:artP.started&&artP.others.length>0&&artP.others.every(l=>artP.translated.includes(l))&&!artP.writing.length}:null;
-  const retry=cur?.status!=='running'&&cur?.status!=='queued'&&canRun&&<Button variant={(failure&&(NO_RETRY.has(failure.group)||repeated))||art?.sendFirst?'outline':'default'} disabled={busy||(!hasTaskAgent(data)&&(agent?.options||[]).length!==1)} onClick={()=>void (async()=>{
-   // Try again works from the article as the card shows it: its edits are made a version first (2026-11-30).
-   if(art&&articleEdit?.changed&&!await articleEdit.version())return;await withUsableAgent(data,update,'retryStage',{stageKey:stage.key});})()}>{restart||stopped?$t('taskDetail.startStepAgain'):cur?$t('taskDetail.tryAgain'):$t('taskDetail.handOffAgent')}</Button>;
+  const reviewedHere =
+      w.delivery?.kind === 'article' && !manual ? reviewedArticle(data) : null,
+    artP =
+      reviewedHere && !reviewedHere.review
+        ? articleProgress(data, reviewedHere.article, articleEdit?.form)
+        : null;
+  const art =
+    reviewedHere && artP && !reviewedHere.review
+      ? {
+          out: reviewedHere.out,
+          article: reviewedHere.article,
+          p: artP,
+          sendFirst:
+            artP.started &&
+            artP.others.length > 0 &&
+            artP.others.every((l) => artP.translated.includes(l)) &&
+            !artP.writing.length,
+        }
+      : null;
+
+  return art;
+}
+type RunningArticle = ReturnType<typeof useRunningArticle>;
+type RunProps = { state: ExecutionState; data: Data; stage: Stage };
+function RetryStep({
+  state,
+  data,
+  stage,
+  art,
+  busy,
+  update,
+}: RunProps & { art: RunningArticle; busy: boolean; update: Update }) {
+  const { cur, canRun, failure, repeated, restart, stopped } = state,
+    agent = data.agent,
+    articleEdit = useArticleEdit();
+  return (
+    cur?.status !== 'running' &&
+    cur?.status !== 'queued' &&
+    canRun && (
+      <Button
+        variant={
+          (failure && (NO_RETRY.has(failure.group) || repeated)) ||
+          art?.sendFirst
+            ? 'outline'
+            : 'default'
+        }
+        disabled={
+          busy || (!hasTaskAgent(data) && (agent?.options || []).length !== 1)
+        }
+        onClick={() =>
+          void (async () => {
+            // Try again works from the article as the card shows it: its edits are made a version first (2026-11-30).
+            if (art && articleEdit?.changed && !(await articleEdit.version()))
+              return;
+            await withUsableAgent(data, update, 'retryStage', {
+              stageKey: stage.key,
+            });
+          })()
+        }
+      >
+        {restart || stopped
+          ? $t('taskDetail.startStepAgain')
+          : cur
+            ? $t('taskDetail.tryAgain')
+            : $t('taskDetail.handOffAgent')}
+      </Button>
+    )
+  );
+}
+
+function ExecutionActions({
+  state,
+  data,
+  stage,
+  art,
+  form,
+  busy,
+  act,
+  update,
+}: RunProps &
+  StepAction & { art: RunningArticle; form: ManualRecord; update: Update }) {
+  const { pickAgent, messageAgent, changePlaybook } = useContext(TaskActions);
+  const { record, setRecord, setManual } = form;
+  const { cur, failure, stopped, isActive, repeated } = state,
+    agent = data.agent;
+  if (form.manual)
+    return (
+      <>
+        <Button
+          disabled={busy || !record.trim()}
+          onClick={() => void act('recordManual', { content: record })}
+        >
+          {$t('taskDetail.recordContinue')}
+        </Button>
+        <Button
+          variant='ghost'
+          onClick={() => {
+            setManual(false);
+            setRecord('');
+          }}
+        >
+          {$t('common.cancel')}
+        </Button>
+      </>
+    );
   // Every Agent on the computer meets a shared failure alike, so switching is not offered (2026-10-24 user decision).
-  const switchAgent=(stopped||(failure&&failure.group!=='restart'&&!failure.shared))&&(agent?.options||[]).length>1&&<Button variant="outline" disabled={busy} onClick={pickAgent}>{$t('taskDetail.switchAgent')}</Button>;
-  const actions=!manual?<>
-   {repeated&&switchAgent}
-   {retry}
-   {stopped&&changePlaybook&&<Button variant='outline' disabled={busy} onClick={changePlaybook}>{$t('taskDetail.changePlaybook')}</Button>}
-   {cur?.status==='failed'&&cur.error==='invalid_agent_result'&&cur.mode==='plan'&&!cur.artifactId&&<Button variant='outline' disabled={busy} title={$t('agentResult.recoverHint')} onClick={()=>void act('recoverResult',{runId:cur.id})}>{$t('agentResult.recover')}</Button>}
-   {isActive&&<Button variant="outline" disabled={busy||Boolean(cur.cancelRequested)} onClick={async()=>{if(await confirmAction({title:() => ($t('taskDetail.stopCurrentRun',{0:data.task.title})),description:() => ($t('taskDetail.stoppingNotUndoPushedChanges')),action:'common.stop'}))void update('cancelRun',{runId:cur.id});}}><Square/>{$t('common.stop')}</Button>}
-   {!repeated&&switchAgent}
-   {(failure||stopped)&&<Button variant="ghost" disabled={busy} onClick={messageAgent}>{$t('taskDetail.messageAgent')}</Button>}
-  </>:<><Button disabled={busy||!record.trim()} onClick={()=>void act('recordManual',{content:record})}>{$t('taskDetail.recordContinue')}</Button><Button variant="ghost" onClick={()=>{setManual(false);setRecord('');}}>{$t('common.cancel')}</Button></>;
-  const recordLabel=readsOnly(stage)?(stage.mode==='analyze'?$t('taskDetail.analysisResult'):$t('taskDetail.plan')):$t('taskDetail.changeHistory');
-  const body=manual||(!isActive&&!manual&&canRun&&!hasTaskAgent(data)&&(agent?.options||[]).length!==1)||(approved&&source)?<>{manual&&<Field label={recordLabel} htmlFor={`${stage.key}-record`}>{readsOnly(stage)
-    // A document written by hand is written beside its rendering, as the Agent's documents are edited.
-    ?<MarkdownEditor id={`${stage.key}-record`} aria-label={recordLabel} value={record} disabled={busy} placeholder={stage.mode==='analyze'?$t('taskDetail.writeAnalysisResult'):$t('taskDetail.whichFilesSectionsChangeWhat')} onChange={e=>{setRecord(e.target.value);}} preview={value=><Markdown content={value}/>}/>
-    :<Textarea id={`${stage.key}-record`} aria-label={recordLabel} rows={4} value={record} disabled={busy} placeholder={$t('taskDetail.prLinkWhichFilesContent')} onChange={e=>{setRecord(e.target.value);}}/>}</Field>}
-   {!isActive&&!manual&&canRun&&<NeedsAgent data={data}/>}
-   {approved&&source&&<Reveal label={$t('taskDetail.viewApprovedInput',{0:source.name})}><Reading><Markdown content={approved.content}/></Reading></Reveal>}</>:undefined;
-  if(!canRun)return <StageCard error title={displayStageName(stage)} sub={<>{$t('taskDetail.noWebsiteSourceRepositoryConnectedMessage')} <Button variant="link" size="sm" className="h-auto font-normal p-0 align-baseline" onClick={()=>navigate('/connections?source=repo')}>{$t('common.goDataSources')}</Button></>} actions={actions}>{body}</StageCard>;
-  // Started again by the system after NocoReach restarted (retryAfterRestart on the server): say why it runs again.
-  const restarted=cur?.autoRetry?<p className={text.muted}>{$t('taskDetail.restartRetried')}</p>:null;
+  const switchAgent = (stopped ||
+    (failure && failure.group !== 'restart' && !failure.shared)) &&
+    (agent?.options || []).length > 1 && (
+      <Button variant='outline' disabled={busy} onClick={pickAgent}>
+        {$t('taskDetail.switchAgent')}
+      </Button>
+    );
+  return (
+    <>
+      {repeated && switchAgent}
+      <RetryStep
+        state={state}
+        data={data}
+        stage={stage}
+        art={art}
+        busy={busy}
+        update={update}
+      />
+      {stopped && changePlaybook && (
+        <Button variant='outline' disabled={busy} onClick={changePlaybook}>
+          {$t('taskDetail.changePlaybook')}
+        </Button>
+      )}
+      {cur?.status === 'failed' &&
+        cur.error === 'invalid_agent_result' &&
+        cur.mode === 'plan' &&
+        !cur.artifactId && (
+          <Button
+            variant='outline'
+            disabled={busy}
+            title={$t('agentResult.recoverHint')}
+            onClick={() => void act('recoverResult', { runId: cur.id })}
+          >
+            {$t('agentResult.recover')}
+          </Button>
+        )}
+      {isActive && (
+        <Button
+          variant='outline'
+          disabled={busy || Boolean(cur.cancelRequested)}
+          onClick={() =>
+            void (async () => {
+              if (
+                await confirmAction({
+                  title: () =>
+                    $t('taskDetail.stopCurrentRun', { 0: data.task.title }),
+                  description: () =>
+                    $t('taskDetail.stoppingNotUndoPushedChanges'),
+                  action: 'common.stop',
+                })
+              )
+                void update('cancelRun', { runId: cur.id });
+            })()
+          }
+        >
+          <Square />
+          {$t('common.stop')}
+        </Button>
+      )}
+      {!repeated && switchAgent}
+      {(failure || stopped) && (
+        <Button variant='ghost' disabled={busy} onClick={messageAgent}>
+          {$t('taskDetail.messageAgent')}
+        </Button>
+      )}
+    </>
+  );
+}
+
+function manualField(
+  stage: Stage,
+  busy: boolean,
+  { record, setRecord }: ManualRecord,
+) {
+  const recordLabel = readsOnly(stage)
+    ? stage.mode === 'analyze'
+      ? $t('taskDetail.analysisResult')
+      : $t('taskDetail.plan')
+    : $t('taskDetail.changeHistory');
+  return (
+    <Field label={recordLabel} htmlFor={`${stage.key}-record`}>
+      {readsOnly(stage) ? (
+        // A document written by hand is written beside its rendering, as the Agent's documents are edited.
+        <MarkdownEditor
+          id={`${stage.key}-record`}
+          aria-label={recordLabel}
+          value={record}
+          disabled={busy}
+          placeholder={
+            stage.mode === 'analyze'
+              ? $t('taskDetail.writeAnalysisResult')
+              : $t('taskDetail.whichFilesSectionsChangeWhat')
+          }
+          onChange={(e) => {
+            setRecord(e.target.value);
+          }}
+          preview={(value) => <Markdown content={value} />}
+        />
+      ) : (
+        <Textarea
+          id={`${stage.key}-record`}
+          aria-label={recordLabel}
+          rows={4}
+          value={record}
+          disabled={busy}
+          placeholder={$t('taskDetail.prLinkWhichFilesContent')}
+          onChange={(e) => {
+            setRecord(e.target.value);
+          }}
+        />
+      )}
+    </Field>
+  );
+}
+
+function executionBody(
+  { data, stage, state }: RunProps,
+  busy: boolean,
+  form: ManualRecord,
+) {
+  const w = data.work,
+    index = w.stageIndex || 0,
+    stages = w.flow!.stages,
+    agent = data.agent,
+    { isActive, canRun } = state,
+    { manual } = form;
+  const approved = [...w.results.slice(0, index)]
+      .reverse()
+      .find((r) => r?.approvedAt && !r.rejectedAt),
+    source = approved ? stages[w.results.indexOf(approved)] : undefined;
+  return manual ||
+    (!isActive &&
+      !manual &&
+      canRun &&
+      !hasTaskAgent(data) &&
+      (agent?.options || []).length !== 1) ||
+    (approved && source) ? (
+    <>
+      {manual && manualField(stage, busy, form)}
+      {!isActive && !manual && canRun && <NeedsAgent data={data} />}
+      {approved && source && (
+        <Reveal label={$t('taskDetail.viewApprovedInput', { 0: source.name })}>
+          <Reading>
+            <Markdown content={approved.content} />
+          </Reading>
+        </Reveal>
+      )}
+    </>
+  ) : undefined;
+}
+
+function workingTitle({ data, stage, state: { cur } }: RunProps) {
+  const w = data.work;
   // While the Agent writes the other languages after an approved primary (2026-10-24), the card says so: translating,
   // or updating in place the ones the article has (2026-10-28).
   // The run names the languages it writes (2026-11-30: Try again leaves the ones filled in by hand).
-  const plan=otherLanguages(data),own=cur?.writes?.filter(l=>l!==plan.primary),translating=w.delivery?.translateFrom&&!w.release?(own?.length?own:plan.write):[],names=(l:string[])=>joinNames(l.map(x=>localeName(x,getCurrentLocale()))),from=localeName(plan.primary,getCurrentLocale());
-  const updating=plan.updating.filter(l=>translating.includes(l)),fresh=translating.filter(l=>!updating.includes(l));
-  const working=!translating.length?$t('taskDetail.agentWorking',{0:stage.name}):!updating.length?$t('articleTask.translating',{0:names(translating)}):fresh.length?$t('articleTask.updatingAndTranslating',{0:from,1:names(updating),2:names(fresh)}):$t('articleTask.updating',{0:from,1:names(updating)});
-  // The article card on the article step (2026-11-30, T-98): from the first version on, the article stays whatever the
-  // run is doing; its first line says what that is, and a failure no longer takes the article's place.
-  if(art&&articleEdit){
-   const writes=cur?.writes||[],translation=art.p.started&&!writes.includes(art.p.primary)&&w.delivery?.rewrite!=='primary';
-   const doing=!translation&&(w.delivery?.locales||[]).length>1?$t('articleCard.revising',{0:localeName(art.p.primary,getCurrentLocale())}):working;
-   const send={primary:art.sendFirst};
-   let head:StepHead;
-   if(restart&&!isActive)head={title:displayStageName(stage),sub:$t(restart==='withdrawn'?'taskDetail.restartWithdrawn':'taskDetail.restartStopped'),actions,send};
-   else if(cur?.status==='queued')head={label:progress,title:doing,sub:agent?.online?$t('taskDetail.handedOffAgentStartingNow'):<>{$t('taskDetail.agentComputerOffline')} <Button variant="link" size="sm" className="h-auto font-normal p-0 align-baseline" onClick={()=>navigate('/agents')}>{$t('common.manageAgents')}</Button></>,actions,notes:restarted};
-   else if(cur?.status==='running')head={label:progress,spinning:true,title:<>{doing}{cur.cancelRequested?$t('taskDetail.stoppingAside'):''}</>,sub:$t('taskDetail.agentWorkingFor',{0:since(cur.createdAt)}),actions,notes:restarted};
-   else if(stopped){const e=[...(w.history||[])].reverse().find(x=>x.action==='cancelRun'&&x.runId===cur.id),self=Boolean(me?.id&&e?.actor===me.id),who=self?me?.name||$t('common.you'):(e?.actor&&members.find(m=>m.id===e.actor)?.name)||$t('common.member');
-    head={title:<><Square aria-hidden="true" className="size-4 shrink-0 text-muted-foreground"/>{self?$t('taskDetail.stoppedTitle'):$t('taskDetail.stoppedByTitle',{0:who})}</>,sub:$t('taskDetail.stoppedBody',{0:who,1:when(e?.at||cur.endedAt||cur.createdAt),2:displayStageName(stage)}),actions,send};}
-   else if(failure){const {why,next,fix,group}=failure,streak=repeated?$t('taskDetail.failureRepeated',{0:same}):failures>=2?$t('taskDetail.failureStreak',{0:failures}):'';
-    head={error:true,title:translation?$t('articleCard.translateFailed'):$t('taskDetail.agentDidNotFinish'),sub:<>{sentences(why,group==='toolLogin'&&agent?.online&&$t('taskDetail.failureOnlineMeans'))}{streak?<span className="text-muted-foreground"> · {streak}</span>:null}</>,
-     notes:<div className="flex flex-col items-start gap-1"><p className={text.muted}>{sentences(repeated?$t('taskDetail.failureRepeatedNext',{0:fix}):next,failure.shared&&$t('taskDetail.failureSharedComputer'),translation&&$t('articleCard.translationFailedNote',{0:localeName(art.p.primary,getCurrentLocale()),1:languageNames(art.p.others)}))}</p>{techLink}</div>,actions,send};}
-   else head={title:displayStageName(stage),sub:$t('taskDetail.stepDoneAgent',{0:stage.instruction}),actions,send};
-   return <ArticleReviewCard data={data} stage={stage} out={art.out} article={art.article} session={articleEdit} act={act} busy={busy} members={members} step={head}/>;
+  const plan = otherLanguages(data),
+    own = cur?.writes?.filter((l) => l !== plan.primary),
+    translating =
+      w.delivery?.translateFrom && !w.release
+        ? own?.length
+          ? own
+          : plan.write
+        : [],
+    names = (l: string[]) =>
+      joinNames(l.map((x) => localeName(x, getCurrentLocale()))),
+    from = localeName(plan.primary, getCurrentLocale());
+  const updating = plan.updating.filter((l) => translating.includes(l)),
+    fresh = translating.filter((l) => !updating.includes(l));
+  return !translating.length
+    ? $t('taskDetail.agentWorking', { 0: stage.name })
+    : !updating.length
+      ? $t('articleTask.translating', { 0: names(translating) })
+      : fresh.length
+        ? $t('articleTask.updatingAndTranslating', {
+            0: from,
+            1: names(updating),
+            2: names(fresh),
+          })
+        : $t('articleTask.updating', { 0: from, 1: names(updating) });
+}
+
+function stoppedDetails(
+  w: Work,
+  cur: Run,
+  stage: Stage,
+  members: Member[],
+  me: ReturnType<typeof useMe>['me'],
+) {
+  // Who stopped it and when, from the stop Activity records; a page change stopped halfway may have touched the site.
+  const e = [...(w.history || [])]
+      .reverse()
+      .find((x) => x.action === 'cancelRun' && x.runId === cur.id),
+    self = Boolean(me?.id && e?.actor === me.id);
+  const who = self
+    ? me?.name || $t('common.you')
+    : (e?.actor && members.find((m) => m.id === e.actor)?.name) ||
+      $t('common.member');
+
+  return {
+    title: (
+      <>
+        <Square
+          aria-hidden='true'
+          className='size-4 shrink-0 text-muted-foreground'
+        />
+        {self
+          ? $t('taskDetail.stoppedTitle')
+          : $t('taskDetail.stoppedByTitle', { 0: who })}
+      </>
+    ),
+    message: $t('taskDetail.stoppedBody', {
+      0: who,
+      1: when(e?.at || cur.endedAt || cur.createdAt),
+      2: displayStageName(stage),
+    }),
+  };
+}
+
+function failureDetails(
+  { failure, failures, repeated, same }: ExecutionState,
+  agent: Data['agent'],
+) {
+  const { why, next, fix, group, shared } = failure!,
+    streak = repeated
+      ? $t('taskDetail.failureRepeated', { 0: same })
+      : failures >= 2
+        ? $t('taskDetail.failureStreak', { 0: failures })
+        : '';
+
+  return {
+    reason: (
+      <>
+        {sentences(
+          why,
+          group === 'toolLogin' &&
+            agent?.online &&
+            $t('taskDetail.failureOnlineMeans'),
+        )}
+        {streak ? (
+          <span className='text-muted-foreground'> · {streak}</span>
+        ) : null}
+      </>
+    ),
+    suggestion: repeated
+      ? $t('taskDetail.failureRepeatedNext', { 0: fix })
+      : next,
+    shared: shared && $t('taskDetail.failureSharedComputer'),
+  };
+}
+
+function FailedRun({
+  data,
+  stage,
+  state,
+  actions,
+  body,
+  form,
+}: RunProps & { actions: ReactNode; body: ReactNode; form: ManualRecord }) {
+  const { allowed } = useContext(TaskAccess),
+    { manual, setManual, setRecord } = form,
+    cur = state.cur;
+  const { reason, suggestion, shared } = failureDetails(state, data.agent);
+  // What the run got before it stopped (TaskService.partialOf), read with the run the page holds in full; a step that
+  // only reads can be finished with it by hand.
+  const partial = data.execution?.runId === cur.id ? data.partial : null,
+    use =
+      partial && allowed && readsOnly(stage)
+        ? () => {
+            setRecord(partial.content);
+            setManual(true);
+          }
+        : undefined;
+  // One notice (2026-10-23 user request): the reason in a sentence, how often it has happened, what helps; the
+  // actions above do what the sentence suggests.
+  return (
+    <StageCard
+      error
+      title={$t('taskDetail.agentDidNotFinish')}
+      actions={actions}
+    >
+      <div className='flex flex-col gap-1'>
+        <p className={text.body}>{reason}</p>
+        <p className={text.muted}>{sentences(suggestion, shared)}</p>
+      </div>
+      {partial && !manual && <GotSoFar partial={partial} onUse={use} />}
+      {body}
+      <TechnicalLink />
+    </StageCard>
+  );
+}
+
+function articleHeading(
+  { data, state }: RunProps,
+  art: NonNullable<RunningArticle>,
+  working: string,
+  actions: ReactNode,
+) {
+  const { cur } = state,
+    w = data.work;
+  const writes = cur?.writes || [],
+    translation =
+      art.p.started &&
+      !writes.includes(art.p.primary) &&
+      w.delivery?.rewrite !== 'primary';
+  const doing =
+    !translation && (w.delivery?.locales || []).length > 1
+      ? $t('articleCard.revising', {
+          0: localeName(art.p.primary, getCurrentLocale()),
+        })
+      : working;
+  return { translation, doing, send: { primary: art.sendFirst }, actions };
+}
+
+function stoppedHeading(
+  details: ReturnType<typeof stoppedDetails>,
+  w: Work,
+  actions: ReactNode,
+  send: StepHead['send'],
+) {
+  const { title, message } = details;
+  if (send) return { title, sub: message, actions, send };
+  return {
+    title,
+    actions,
+    notes: (
+      <p className={text.body}>
+        {sentences(
+          message,
+          w.playbook?.kind === 'build' && $t('taskDetail.stoppedSiteNote'),
+        )}
+      </p>
+    ),
+  };
+}
+
+function QueuedHint({ online }: { online?: boolean }) {
+  const navigate = useNavigate();
+  return online ? (
+    $t('taskDetail.handedOffAgentStartingNow')
+  ) : (
+    <>
+      {$t('taskDetail.agentComputerOffline')}{' '}
+      <Button
+        variant='link'
+        size='sm'
+        className='h-auto font-normal p-0 align-baseline'
+        onClick={() => void navigate('/agents')}
+      >
+        {$t('common.manageAgents')}
+      </Button>
+    </>
+  );
+}
+
+function useExecutionHead(
+  props: RunProps,
+  art: RunningArticle,
+  actions: ReactNode,
+  manual: boolean,
+  members: Member[],
+) {
+  const { data, stage, state } = props,
+    w = data.work,
+    agent = data.agent,
+    { me } = useMe();
+  const { restart, isActive, cur, stopped, failure } = state;
+  const working = workingTitle(props);
+  const article = art ? articleHeading(props, art, working, actions) : null,
+    doing = article?.doing ?? working,
+    send = article?.send;
+  const progress = $t('taskDetail.currentProgress');
+  // Started again by the system after NocoReach restarted (retryAfterRestart on the server): say why it runs again.
+  const restarted = cur?.autoRetry ? (
+    <p className={text.muted}>{$t('taskDetail.restartRetried')}</p>
+  ) : null;
+
+  if (restart && !isActive && !manual)
+    return {
+      title: displayStageName(stage),
+      sub: $t(
+        restart === 'withdrawn'
+          ? 'taskDetail.restartWithdrawn'
+          : 'taskDetail.restartStopped',
+      ),
+      actions,
+      send,
+    };
+  if (cur?.status === 'queued')
+    return {
+      label: progress,
+      title: doing,
+      sub: <QueuedHint online={agent?.online} />,
+      actions,
+      notes: restarted,
+    };
+  if (cur?.status === 'running')
+    return {
+      label: progress,
+      spinning: true,
+      title: (
+        <>
+          {doing}
+          {cur.cancelRequested ? $t('taskDetail.stoppingAside') : ''}
+        </>
+      ),
+      sub: $t('taskDetail.agentWorkingFor', { 0: since(cur.createdAt) }),
+      actions,
+      notes: restarted,
+    };
+
+  if (stopped && !manual)
+    return stoppedHeading(
+      stoppedDetails(w, cur, stage, members, me),
+      w,
+      actions,
+      send,
+    );
+  if (failure && art && article) return articleFailure(props, art, article);
+  return {
+    title: displayStageName(stage),
+    sub: $t('taskDetail.stepDoneAgent', { 0: stage.instruction }),
+    actions,
+    send,
+  };
+}
+
+function articleFailure(
+  { state, data }: RunProps,
+  art: NonNullable<RunningArticle>,
+  { translation, actions, send }: ReturnType<typeof articleHeading>,
+) {
+  const { reason, suggestion, shared } = failureDetails(state, data.agent);
+  return {
+    error: true,
+    title: translation
+      ? $t('articleCard.translateFailed')
+      : $t('taskDetail.agentDidNotFinish'),
+    sub: reason,
+    notes: (
+      <div className='flex flex-col items-start gap-1'>
+        <p className={text.muted}>
+          {sentences(
+            suggestion,
+            shared,
+            translation &&
+              $t('articleCard.translationFailedNote', {
+                0: localeName(art.p.primary, getCurrentLocale()),
+                1: languageNames(art.p.others),
+              }),
+          )}
+        </p>
+        <TechnicalLink />
+      </div>
+    ),
+    actions,
+    send,
+  };
+}
+
+function ExecutionCard({
+  data,
+  stage,
+  act,
+  busy,
+  update,
+  members,
+}: StepProps & { update: Update; members: Member[] }) {
+  const navigate = useNavigate(),
+    form = useManualRecord(),
+    articleEdit = useArticleEdit();
+  const state = executionState(data, stage),
+    props = { data, stage, state };
+  const art = useRunningArticle(data, form.manual);
+  const actions = (
+    <ExecutionActions
+      {...props}
+      act={act}
+      busy={busy}
+      update={update}
+      art={art}
+      form={form}
+    />
+  );
+  const body = executionBody(props, busy, form);
+  const head: StepHead = useExecutionHead(
+    props,
+    art,
+    actions,
+    form.manual,
+    members,
+  );
+  const { canRun, failure } = state;
+  if (!canRun)
+    return (
+      <StageCard
+        error
+        title={displayStageName(stage)}
+        sub={
+          <>
+            {$t('taskDetail.noWebsiteSourceRepositoryConnectedMessage')}{' '}
+            <Button
+              variant='link'
+              size='sm'
+              className='h-auto font-normal p-0 align-baseline'
+              onClick={() => void navigate('/connections?source=repo')}
+            >
+              {$t('common.goDataSources')}
+            </Button>
+          </>
+        }
+        actions={actions}
+      >
+        {body}
+      </StageCard>
+    );
+  if (art && articleEdit) {
+    return (
+      <ArticleReviewCard
+        data={data}
+        stage={stage}
+        out={art.out}
+        article={art.article}
+        session={articleEdit}
+        act={act}
+        busy={busy}
+        members={members}
+        step={head}
+      />
+    );
   }
-  if(restart&&!isActive&&!manual)return <StageCard title={displayStageName(stage)} sub={$t(restart==='withdrawn'?'taskDetail.restartWithdrawn':'taskDetail.restartStopped')} actions={actions}>{body}</StageCard>;
-  if(cur?.status==='queued')return <StageCard label={progress} title={working} sub={agent?.online?$t('taskDetail.handedOffAgentStartingNow'):<>{$t('taskDetail.agentComputerOffline')} <Button variant="link" size="sm" className="h-auto font-normal p-0 align-baseline" onClick={()=>navigate('/agents')}>{$t('common.manageAgents')}</Button></>} actions={actions}>{restarted}{body}</StageCard>;
-  if(cur?.status==='running')return <StageCard label={progress} spinning title={<>{working}{cur.cancelRequested?$t('taskDetail.stoppingAside'):''}</>} sub={$t('taskDetail.agentWorkingFor',{0:since(cur.createdAt)})} actions={actions}>{restarted}{body}</StageCard>;
-  if(stopped&&!manual){
-   // Who stopped it and when, from the stop Activity records; a page change stopped halfway may have touched the site.
-   const e=[...(w.history||[])].reverse().find(x=>x.action==='cancelRun'&&x.runId===cur.id),self=Boolean(me?.id&&e?.actor===me.id);
-   const who=self?me?.name||$t('common.you'):(e?.actor&&members.find(m=>m.id===e.actor)?.name)||$t('common.member');
-   return <StageCard title={<><Square aria-hidden="true" className="size-4 shrink-0 text-muted-foreground"/>{self?$t('taskDetail.stoppedTitle'):$t('taskDetail.stoppedByTitle',{0:who})}</>} actions={actions}>
-    <p className={text.body}>{sentences($t('taskDetail.stoppedBody',{0:who,1:when(e?.at||cur.endedAt||cur.createdAt),2:displayStageName(stage)}),w.playbook?.kind==='build'&&$t('taskDetail.stoppedSiteNote'))}</p>
-    {body}</StageCard>;
-  }
-  if(cur?.status==='failed'&&failure){
-   const {why,next,fix,group,shared}=failure,streak=repeated?$t('taskDetail.failureRepeated',{0:same}):failures>=2?$t('taskDetail.failureStreak',{0:failures}):'';
-   // What the run got before it stopped (TaskService.partialOf), read with the run the page holds in full; a step that
-   // only reads can be finished with it by hand.
-   const partial=data.execution?.runId===cur.id?data.partial:null,use=partial&&allowed&&readsOnly(stage)?()=>{setRecord(partial.content);setManual(true);}:undefined;
-   // One notice (2026-10-23 user request): the reason in a sentence, how often it has happened, what helps; the
-   // actions above do what the sentence suggests.
-   return <StageCard error title={$t('taskDetail.agentDidNotFinish')} actions={actions}>
-    <div className="flex flex-col gap-1">
-     <p className={text.body}>{sentences(why,group==='toolLogin'&&agent?.online&&$t('taskDetail.failureOnlineMeans'))}{streak?<span className="text-muted-foreground"> · {streak}</span>:null}</p>
-     <p className={text.muted}>{sentences(repeated?$t('taskDetail.failureRepeatedNext',{0:fix}):next,shared&&$t('taskDetail.failureSharedComputer'))}</p>
-    </div>
-    {partial&&!manual&&<GotSoFar partial={partial} onUse={use}/>}
-    {body}{techLink}</StageCard>;
-  }
-  return <StageCard title={displayStageName(stage)} sub={$t('taskDetail.stepDoneAgent',{0:stage.instruction})} actions={actions}>{body}</StageCard>;
- }
- return <StageCard title={$t('common.confirmPublish')} sub={$t('taskDetail.prReviewApprovedConfirmAfter')}
-  actions={<Button disabled={busy||!note.trim()} onClick={()=>void act('confirmPublish',{note,url})}>{$t('common.confirmedPublished')}</Button>}>
-  <Field label={$t('taskDetail.publishedPageOptional')} htmlFor={`${stage.key}-url`}><Input id={`${stage.key}-url`} aria-label={$t('taskDetail.publishedPage')} value={url} disabled={busy} onChange={e=>setUrl(e.target.value)}/></Field>
-  <Field label={$t('taskDetail.releaseNotes')} htmlFor={`${stage.key}-note`}><Textarea id={`${stage.key}-note`} aria-label={$t('taskDetail.releaseNotes')} rows={3} value={note} disabled={busy} placeholder={$t('taskDetail.whichPrMergedWhenWent')} onChange={e=>setNote(e.target.value)}/></Field>
- </StageCard>;
+
+  if (failure)
+    return <FailedRun {...props} actions={actions} body={body} form={form} />;
+  return (
+    <StageCard {...head}>
+      {head.label || head.notes ? (
+        <>
+          {head.notes}
+          {body}
+        </>
+      ) : (
+        body
+      )}
+    </StageCard>
+  );
 }
 // The empty choice of a Select (Do not continue), which cannot hold "".
 const NONE='__none__';

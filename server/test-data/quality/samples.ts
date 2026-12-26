@@ -132,7 +132,10 @@ export async function generateSamples(
   const access = host.db.access!;
   const { project, domain, owner } = input;
   const manual = app.container.resolve(manualTasksToken);
-  const command = async (taskId: string, values: Record<string, unknown>) => {
+  const command = async (
+    taskId: string,
+    values: Record<string, unknown> & { command: string },
+  ) => {
     const { work } = await host.taskExecution.view(project, taskId);
     await host.taskExecution.update(
       project,
