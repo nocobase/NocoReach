@@ -22,6 +22,7 @@ import { SparklesIcon } from 'lucide-react';
 import { z } from 'zod';
 import { $legacyText, $t } from '#i18n';
 import { RouteDialog } from '#components/route-dialog';
+import { useBusinessAccess } from '#hooks/use-business-access';
 import { Button } from '#components/ui/button';
 import { Input } from '#components/ui/input';
 import { Textarea } from '#components/ui/textarea';
@@ -68,7 +69,23 @@ const LATER = 'later';
 export default function TaskCreatePage() {
   const { project } = useProject();
   const { session } = useAuthentication();
-  return project && session ? (
+  const navigate = useNavigate();
+  const location = useLocation();
+  // The same business action the server checks on create: a member without the tasks capability in this project
+  // (a view-only member) goes back to Tasks instead of filling in a form that would be refused.
+  const access = useBusinessAccess('nrTasks.createManual', project?.id ?? null);
+  const denied = !!project && !access.isPending && !access.can;
+  // Once open, the form stays while another project's access is read, so its stale-draft notice still shows.
+  const [opened, setOpened] = useState(false);
+  if (access.can && !opened) setOpened(true);
+  useEffect(() => {
+    if (denied)
+      void navigate(
+        { pathname: '/actions', search: location.search },
+        { replace: true },
+      );
+  }, [denied, navigate, location.search]);
+  return project && session && !denied && opened ? (
     <CreateTask
       projectId={String(project.id)}
       projectName={project.name}

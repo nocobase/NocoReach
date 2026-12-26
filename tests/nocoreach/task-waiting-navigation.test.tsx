@@ -18,6 +18,7 @@ import type { Work } from '../../client/pages/task-execution-types';
 
 const fixture = vi.hoisted(() => ({
   admin: false,
+  create: true,
   projectId: 7,
   records: vi.fn(),
 }));
@@ -28,6 +29,12 @@ vi.mock('../../client/pages/me', async (original) => ({
     isAdmin: fixture.admin,
     can: () => true,
     mine: (owner?: string | null) => (owner ? owner === 'me' : fixture.admin),
+  }),
+}));
+vi.mock('../../client/hooks/use-business-access', () => ({
+  useBusinessAccess: (action: string) => ({
+    can: action === 'nrTasks.createManual' ? fixture.create : true,
+    isPending: false,
   }),
 }));
 vi.mock('../../client/pages/reach-data', () => ({
@@ -88,11 +95,12 @@ afterEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
   fixture.admin = false;
+  fixture.create = true;
   fixture.projectId = 7;
 });
 async function setup(entry = '/insights', locale = 'zh-CN') {
   fixture.records.mockImplementation(async (projectId: number) =>
-    projectId === 7 ? tasks : [makeTask(8, 'todo')],
+    projectId === 7 ? tasks : projectId === 9 ? [] : [makeTask(8, 'todo')],
   );
   const runtime = new I18nRuntime({
     defaultLocale: locale,
@@ -306,4 +314,27 @@ test('the board keeps recent finished tasks and opens the Done list for the olde
   } finally {
     tasks.pop();
   }
+});
+test.each([true, false])(
+  'New task shows only to a member who may create tasks (may create: %s)',
+  async (create) => {
+    fixture.create = create;
+    await setup('/actions', 'en-US');
+    await screen.findByText('Fixture task 3');
+    expect(
+      screen.queryAllByRole('button', { name: $t('manualTask.newTask') }),
+    ).toHaveLength(create ? 1 : 0);
+  },
+);
+test('an empty task list offers New task only to a member who may create tasks', async () => {
+  fixture.create = false;
+  fixture.projectId = 9;
+  await setup('/actions', 'en-US');
+  await screen.findByText($t('manualTask.emptyTitle'));
+  expect(
+    screen.queryByRole('button', { name: $t('manualTask.newTask') }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByText($t('manualTask.createHint')),
+  ).not.toBeInTheDocument();
 });
