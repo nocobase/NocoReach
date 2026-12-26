@@ -3,6 +3,7 @@ import {
   ARTICLE_CAPABILITIES,
   articleLocales,
   articleTargetSchema,
+  storedArticleTargetSchema,
   TARGET_ID,
   type ArticleTarget,
   type ArticleTargetView,
@@ -37,7 +38,7 @@ const stored = z.object({
   targets: z
     .array(
       z.object({
-        target: articleTargetSchema,
+        target: storedArticleTargetSchema,
         secret: secret.optional(),
         gitToken: secret.optional(),
         // The latest Check (2026-10-29), kept for the settings it read with: saving the target drops it.
@@ -114,6 +115,7 @@ export class ArticleTargets {
   constructor(
     private readonly variables: LegacyVariables,
     private readonly fetcherFor: FetcherFor,
+    private readonly validateSite?: (id: string, url: URL) => Promise<void>,
   ) {}
   private key(id: string) {
     return `NOREACH_ARTICLE_TARGETS_${projectId(id)}`;
@@ -206,7 +208,18 @@ export class ArticleTargets {
         : [];
     });
   }
-  async save(id: string, values: Record<string, unknown>) {
+  save(id: string, values: Record<string, unknown>) {
+    return this.saveTarget(id, values, false);
+  }
+  // Only the isolated data generators create offline placeholders. No route accepts this mode.
+  saveFixture(id: string, values: Record<string, unknown>) {
+    return this.saveTarget(id, values, true);
+  }
+  private async saveTarget(
+    id: string,
+    values: Record<string, unknown>,
+    fixture: boolean,
+  ) {
     const old = this.stored(id);
     if (values.revision !== old.revision) fail('stale', 409);
     const parsed = articleTargetSchema.safeParse(values.target);
@@ -256,6 +269,17 @@ export class ArticleTargets {
       fail(
         previous && !sameEndpoint ? 'secretForNewEndpoint' : 'secretRequired',
       );
+    if (fixture) {
+      if (
+        target.kind !== 'http' ||
+        !new URL(target.baseUrl).hostname.endsWith('.example.test')
+      )
+        fail('invalidTarget');
+    } else if (target.kind !== 'git-files' && this.validateSite) {
+      await this.validateSite(id, new URL(target.baseUrl));
+      // DNS may have yielded to another save.
+      if (this.stored(id).revision !== old.revision) fail('stale', 409);
+    }
     // An edited target keeps its place: the order is what people see, and the first one is the fallback default.
     const targets = previous
       ? old.targets.map((e) => (e.target.id === target.id ? next : e))

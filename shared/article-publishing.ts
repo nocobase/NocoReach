@@ -124,6 +124,35 @@ const httpsUrl = z
       return false;
     }
   }, 'https');
+// Simulation can store reserved fixture names. Live requests must reject them before DNS.
+function articleUrl(url: URL) {
+  const host = url.hostname.replace(/\.$/, '');
+  return (
+    url.protocol === 'https:' &&
+    !url.port &&
+    !url.username &&
+    !url.password &&
+    host.length <= 253 &&
+    host.includes('.') &&
+    host
+      .split('.')
+      .every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) &&
+    !/\.(?:\d+|localhost|local|internal|lan|home|arpa|invalid|onion)$/.test(
+      host,
+    )
+  );
+}
+export function publicArticleUrl(url: URL) {
+  return articleUrl(url) && !/\.(?:example|test)\.?$/.test(url.hostname);
+}
+const articleBaseUrl = httpsUrl.pipe(
+  z
+    .string()
+    .refine(
+      (value) => !/[?#]/.test(value) && articleUrl(new URL(value)),
+      'publicHttps',
+    ),
+);
 const template = z
   .string()
   .trim()
@@ -188,7 +217,7 @@ export const nocobaseTargetSchema = z
   .object({
     ...common,
     kind: z.literal('nocobase-api'),
-    baseUrl: httpsUrl,
+    baseUrl: articleBaseUrl,
     collection: columnName,
     fields: z
       .object({
@@ -225,7 +254,7 @@ export const httpTargetSchema = z
   .object({
     ...common,
     kind: z.literal('http'),
-    baseUrl: httpsUrl,
+    baseUrl: articleBaseUrl,
     downstream: downstream.optional(),
   })
   .strict();
@@ -262,6 +291,12 @@ export const gitTargetSchema = z
       .optional(),
   })
   .strict();
+// Keep old settings readable so a project can remove or correct a rejected endpoint.
+export const storedArticleTargetSchema = z.discriminatedUnion('kind', [
+  nocobaseTargetSchema.extend({ baseUrl: httpsUrl }),
+  httpTargetSchema.extend({ baseUrl: httpsUrl }),
+  gitTargetSchema,
+]);
 export const articleTargetSchema = z.discriminatedUnion('kind', [
   nocobaseTargetSchema,
   httpTargetSchema,

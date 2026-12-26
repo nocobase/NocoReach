@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { CollectorConnections } from './collector-connections.js';
+import { articleNetwork } from './articles/network.js';
 import { ArticleTargets } from './articles/targets.js';
 import { ArticleDelivery } from './articles/delivery.js';
 import { imageCheck } from './articles/image-check.js';
@@ -211,7 +212,8 @@ export class Connections{
   new KeywordDetail(this).register();
   this.searchIndex=new SearchIndex(this);this.searchIndex.register();
   // Article publishing targets (articles/): CMS and API calls use the project's website egress, repository calls GitHub's.
-  this.articleTargets=new ArticleTargets(this.variables,(id,connection)=>(url,init)=>this.network.fetch(connection,url,init,String(id)));this.articleTargets.register(this);
+  const publishing=articleNetwork(this.network);
+  this.articleTargets=new ArticleTargets(this.variables,publishing.fetcherFor,publishing.validateSite);this.articleTargets.register(this);
   this.articles=new ArticleDelivery(this.articleTargets,imageCheck(this.network));
   this.taskExecution=new (TaskService)(this);this.taskExecution.register();
   this.taskCron=this.app.cronJobManager.addJob({name:'taskCron',cronTime:'*/2 * * * * *',onTick:()=>this.taskExecution.tick().catch(e=>this.app.logger.warn('NocoReach task tick failed',{message:e?.message}))});
