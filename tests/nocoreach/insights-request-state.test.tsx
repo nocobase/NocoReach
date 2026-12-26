@@ -41,7 +41,10 @@ vi.mock('@nocobase/app-plugin-authentication/client', () => ({
   useAuthentication: () => ({ session: fixture.session, isPending: false }),
 }));
 vi.mock('@nocobase/app-plugin-authorization/client', () => {
-  const client = { revision: () => fixture.revision };
+  const client = {
+    revision: () => fixture.revision,
+    can: () => Promise.resolve(true),
+  };
   return {
     useAuthorizationClient: () => client,
     useAuthorizationRevision: () => fixture.revision,

@@ -286,6 +286,19 @@ test('mock admin API enforces anonymous/member/outsider roles, revision, IDs and
   expect(
     (await request(member, 'nrMock', 'status', { projectId: id })).status,
   ).toBe(200);
+  // The interface learns from `me` which projects a membership-limited role reaches.
+  expect(await data(request(outsider, 'nrMembers', 'me'))).toMatchObject({
+    role: null,
+    projects: [],
+  });
+  expect(await data(request(member, 'nrMembers', 'me'))).toMatchObject({
+    role: 'member',
+    projects: [],
+  });
+  await runtime.plugin.db.access.joinCreatedProject(String(memberUser.id), id);
+  expect(await data(request(member, 'nrMembers', 'me'))).toMatchObject({
+    projects: [id],
+  });
   for (const action of ['configure', 'reset'])
     expect(
       (await request(member, 'nrMock', action, { projectId: id })).status,
