@@ -139,6 +139,8 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: nocoreach-test
       PGDATABASE: postgres
+      # Use the test driver's loopback TLS mode with the ephemeral MySQL service.
+      NOCOBASE_TEST_MYSQL_TLS: '1'
       MYSQL_HOST: 127.0.0.1
       MYSQL_PORT: 3306
       MYSQL_ADMIN_USER: root
@@ -173,9 +175,11 @@ jobs:
           pnpm exec vitest run tests/nocoreach/demo-data-app.test.ts
           -t 'imports the demo through the API'
           --maxWorkers=1
-      - name: Include the selected production driver
-        if: matrix.suite == 'artifact'
-        run: pnpm add --save-prod "@nocobase/db-${NOCOBASE_TEST_DB_DIALECT}@0.1.0-beta.5"
+      - name: Include the project's MySQL driver in the production artifact
+        if: matrix.suite == 'artifact' && matrix.dialect == 'mysql'
+        run: |
+          version=$(node -p "require('./package.json').devDependencies['@nocobase/db-mysql']")
+          pnpm add --save-prod --save-exact "@nocobase/db-mysql@$version"
       - run: pnpm build --target linux-x64 --node-version 24 --tar
         if: matrix.suite == 'artifact'
       - name: Verify the production artifact and restart

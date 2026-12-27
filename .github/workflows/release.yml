@@ -3,6 +3,10 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
+      production_only:
+        description: 'Deploy only to production using the internal image. Skip both Solutions sites and the public Docker image.'
+        type: boolean
+        default: false
       version:
         description: 'Version (optional; defaults to the next prerelease or patch)'
         required: false
@@ -155,7 +159,7 @@ jobs:
             args+=(--prerelease --latest=false)
           fi
           gh release create "$RELEASE_TAG" "${args[@]}"
-          echo "Created $RELEASE_TAG; see the image, public-image and deploy jobs for the internal image, the public image and the Solutions deployments." >> "$GITHUB_STEP_SUMMARY"
+          echo "Created $RELEASE_TAG. Production only: ${{ inputs.production_only }}." >> "$GITHUB_STEP_SUMMARY"
 
   # The public Docker image is published by V3 Solution Image in
   # nocobase/nocobase, which holds the registry accounts. A tag pushed here
@@ -166,6 +170,7 @@ jobs:
   # Solution's release; the deployment does not wait for it. (The
   # image job above is NocoReach's own internal image.)
   public-image:
+    if: ${{ !inputs.production_only }}
     needs: release
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -202,6 +207,7 @@ jobs:
 
   # GITHUB_TOKEN tag pushes do not trigger another workflow; call deployment explicitly.
   deploy:
+    if: ${{ !inputs.production_only }}
     needs: release
     uses: ./.github/workflows/deploy-solutions.yml
     with:
