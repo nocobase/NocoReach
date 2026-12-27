@@ -23,6 +23,7 @@ vi.mock('@nocobase/app-plugin-authorization/client', () => ({
 vi.mock('#pages/reach-data', () => ({
   useProject: () => ({ project: { id: 1, domains: ['example.com'] } }),
   taskRecords: async () => [],
+  taskBriefs: async () => [],
 }));
 const { dialog } = vi.hoisted(() => ({ dialog: vi.fn() }));
 vi.mock('#pages/keyword-hand-off', async (original) => ({

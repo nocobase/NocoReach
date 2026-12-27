@@ -25,6 +25,7 @@ vi.mock('@nocobase/app-plugin-authorization/client', () => ({
 vi.mock('#pages/reach-data', () => ({
   useProject: () => ({ project: { id: 1, domains: ['x.com'] } }),
   taskRecords: async () => taskList.current,
+  taskBriefs: async () => taskList.current,
 }));
 
 const page = (

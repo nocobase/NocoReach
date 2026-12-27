@@ -34,6 +34,7 @@ vi.mock('../../client/pages/reach-data', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../client/pages/reach-data')>()),
   useProject: () => ({ project: { id: 1 }, error: '' }),
   taskRecords: async () => fixture.tasks,
+  taskBriefs: async () => fixture.tasks,
 }));
 vi.mock('../../client/components/app-shell/nav-badges', () => ({
   refreshNavBadges: () => undefined,

@@ -1577,8 +1577,11 @@ test('Full screen opens the article being edited on its own page, and Esc goes b
   mountRoutes(reviewArticle(), '/actions/1');
   const card = screen.getByRole('region', { name: '等你处理' });
   await user.click(within(card).getByLabelText('全屏编辑'));
-  expect(screen.getByTestId('where')).toHaveTextContent(
-    /^\/actions\/1\/article\?lang=en$/,
+  // The page changes once the full-screen editor's code has loaded (article-edit.tsx loads it on demand).
+  await waitFor(() =>
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      /^\/actions\/1\/article\?lang=en$/,
+    ),
   );
   const reader = readerPage();
   expect(within(reader).getByRole('textbox', { name: '标题' })).toHaveValue(

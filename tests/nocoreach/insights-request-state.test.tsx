@@ -57,6 +57,7 @@ vi.mock('../../client/pages/reach-data', () => ({
     project: { id: fixture.project, name: 'Test project', domains: [] },
   }),
   taskRecords: (id: number) => tasks(id),
+  taskBriefs: (id: number) => tasks(id),
   useUnsavedWarning: () => {},
 }));
 vi.mock('../../client/pages/me', () => ({

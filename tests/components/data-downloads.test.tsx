@@ -42,6 +42,7 @@ vi.mock('#hooks/use-business-access', () => ({
 vi.mock('#pages/reach-data', () => ({
   useProject: () => ({ project: { id: 1, domains: ['nocobase.com'] } }),
   taskRecords: async () => [],
+  taskBriefs: async () => [],
 }));
 
 type Raw = Record<string, unknown>;

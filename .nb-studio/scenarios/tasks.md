@@ -116,6 +116,11 @@ function: Tasks
     "key": "tasks.reopen",
     "title": "Reopen a task for review",
     "expected": "The task returns to review with its previous work available."
+  },
+  {
+    "key": "tasks.listPages",
+    "title": "Page through a long task list",
+    "expected": "Tasks shows 50 tasks at a time with \"Rows 51–100 of N\" and page buttons below the list; each scope's count covers every task, a search, filter or column sort applies across all pages, and every matching task appears on exactly one page."
   }
 ]
 ```

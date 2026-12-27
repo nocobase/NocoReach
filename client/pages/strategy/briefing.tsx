@@ -1,4 +1,5 @@
 import { formatTime, joinList, localDateKey } from '#lib/format';
+import { WAITING_NAMED } from '../../../shared/task-pending.js';
 import { $t, $tj, $legacyText, getCurrentLocale } from '#i18n';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -627,7 +628,7 @@ export function WaitingNote({
   return (
     <Bubble className='flex flex-wrap items-center gap-x-3 gap-y-1'>
       <Tag tone='amber'>{$tj('strategy.thingsNeed', { 0: tasks.length })}</Tag>
-      {tasks.slice(0, 2).map((t) => (
+      {tasks.slice(0, WAITING_NAMED).map((t) => (
         <button
           key={t.id}
           type='button'
