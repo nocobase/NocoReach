@@ -31,10 +31,10 @@ function I18n({ children }: { readonly children: ReactNode }) {
   );
 }
 
-const { signOut, refresh, showToast, resolveError } = vi.hoisted(() => ({
+const { signOut, signedOut, showToast, resolveError } = vi.hoisted(() => ({
   resolveError: vi.fn(),
   signOut: vi.fn(),
-  refresh: vi.fn(),
+  signedOut: vi.fn(),
   showToast: vi.fn(),
 }));
 vi.mock('@nocobase/app-plugin-authentication/client/actions', () => ({
@@ -44,6 +44,8 @@ vi.mock('@nocobase/app-client', async (original) => {
   const toaster = { show: showToast, close: vi.fn() };
   return {
     ...(await original<typeof import('@nocobase/app-client')>()),
+    useClientApplication: () => ({ config: { get: () => 'page' } }),
+    useApiClient: () => ({ request: vi.fn() }),
     useToaster: () => toaster,
   };
 });
@@ -54,7 +56,7 @@ vi.mock('@nocobase/app-plugin-authentication/client', () => ({
       user: { id: 'operator', name: 'Operator', email: 'operator@example.com' },
     },
     isPending: false,
-    refresh,
+    signedOut,
   }),
 }));
 vi.mock('../../client/layouts/components/language-switcher.js', () => ({
@@ -83,7 +85,6 @@ describe('account menu sign out', () => {
       addListener() {},
       removeListener() {},
     }));
-    refresh.mockResolvedValue(undefined);
     resolveError.mockReturnValue({ message: 'Localized authentication error' });
   });
   async function signOutFromMenu() {
@@ -91,10 +92,10 @@ describe('account menu sign out', () => {
     await openAccountMenu();
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
   }
-  it('refreshes the server session after successful sign-out', async () => {
+  it('clears the session after successful sign-out', async () => {
     signOut.mockResolvedValue({ data: { success: true }, error: null });
     await signOutFromMenu();
-    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(signedOut).toHaveBeenCalledTimes(1));
     expect(showToast).not.toHaveBeenCalled();
   });
   it('reports a rejected origin without pretending the session ended', async () => {
@@ -113,7 +114,7 @@ describe('account menu sign out', () => {
       status: 403,
       code: 'INVALID_ORIGIN',
     });
-    expect(refresh).not.toHaveBeenCalled();
+    expect(signedOut).not.toHaveBeenCalled();
     await openAccountMenu();
     expect(
       await screen.findByRole('menuitem', { name: 'Sign out' }),
@@ -123,6 +124,6 @@ describe('account menu sign out', () => {
     signOut.mockRejectedValue(new Error('Network unavailable'));
     await signOutFromMenu();
     await waitFor(() => expect(showToast).toHaveBeenCalledTimes(1));
-    expect(refresh).not.toHaveBeenCalled();
+    expect(signedOut).not.toHaveBeenCalled();
   });
 });

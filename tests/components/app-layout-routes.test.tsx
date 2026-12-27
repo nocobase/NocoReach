@@ -1,3 +1,4 @@
+import { NavigationGuardProvider } from '@nocobase/app-client';
 import { usePageBreadcrumb } from '@nocobase/app-client';
 import type { AppClientRegisteredRoute } from '@nocobase/app-client/plugins';
 import {
@@ -32,6 +33,9 @@ function I18n({ children }: { readonly children: ReactNode }) {
 
 // This shell-only harness has no NocoReach identity/API; the banner is covered by mock-settings.test.tsx.
 // Shell-only tests have no authenticated NocoReach member; chat launchers remain hidden.
+vi.mock('../../client/theme/theme-account.js', () => ({
+  ThemeAccountSync: () => null,
+}));
 vi.mock('../../client/pages/me.js', () => ({
   useMe: () => ({ me: undefined }),
 }));
@@ -114,11 +118,13 @@ function renderLayout(
 ): HTMLElement {
   render(
     <MemoryRouter initialEntries={[url]}>
-      <Routes>
-        <Route element={<AppLayout routes={routes} />}>
-          <Route path={path} element={page} />
-        </Route>
-      </Routes>
+      <NavigationGuardProvider>
+        <Routes>
+          <Route element={<AppLayout routes={routes} />}>
+            <Route path={path} element={page} />
+          </Route>
+        </Routes>
+      </NavigationGuardProvider>
     </MemoryRouter>,
     { wrapper: I18n },
   );

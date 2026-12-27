@@ -14,7 +14,6 @@ const zhCN: AppResource = {
   ...agentChat,
   ...fileUi,
   'status.refreshing': '正在刷新',
-  'settings.title': '设置',
   appearance: {
     ...systemZhCN.appearance,
     menu: '主题',

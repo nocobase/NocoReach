@@ -40,7 +40,47 @@
     "files.status.error": "Falha"
   },
   "status.refreshing": "Atualizando",
-  "settings.title": "Configurações",
+  "settings": {
+    "title": "Configurações do sistema",
+    "back": "Voltar",
+    "navigation": "Menu de configurações",
+    "open": "Abrir configurações do sistema",
+    "leave": "Sair das configurações do sistema",
+    "search": "Buscar configurações",
+    "clearSearch": "Limpar busca",
+    "noMatches": "Nenhuma configuração encontrada",
+    "personal": {
+      "title": "Configurações pessoais",
+      "navigation": "Menu de configurações pessoais",
+      "empty": "Ainda não há configurações pessoais.",
+      "appearance": {
+        "title": "Preferências",
+        "description": "Escolha o idioma, as cores e o tema.",
+        "pageDescription": "Escolha o idioma, as cores e o tema apenas para sua conta.",
+        "languageSection": "Idioma",
+        "language": "Idioma da interface",
+        "appearanceSection": "Cores e tema",
+        "preset": "Tema"
+      }
+    },
+    "home": {
+      "empty": "Nenhuma configuração disponível."
+    },
+    "cancel": "Cancelar",
+    "saving": "Salvando…",
+    "confirm": "Confirmar",
+    "discardTitle": "Descartar alterações?",
+    "discardHint": "As alterações não salvas serão perdidas."
+  },
+  "network.offline": "Você está offline. Verifique a conexão.",
+  "network.unstable": "A conexão está instável. Atualizações automáticas pausadas. Reconectando…",
+  "network.retry": "Tentar novamente agora",
+  "network.showMore": "Mostrar aviso completo",
+  "network.showLess": "Mostrar menos",
+  "status.deniedPage": "Você não tem acesso a esta página.",
+  "status.reloadPage": "Recarregar página",
+  "status.retryFailedDescription": "Falha ao carregar. Ao recarregar, você pode perder alterações não salvas.",
+  "navigation.contentFailed": "Não foi possível carregar o menu.",
   "databaseExplorer": {
     "title": "Database",
     "description": "Browse database connections, table structures, indexes and constraints, read-only.",
@@ -705,7 +745,8 @@
     "themes": {
       "default": "Espaçoso",
       "compact": "Compacto"
-    }
+    },
+    "saveFailed": "Não foi possível salvar a preferência. Tente de novo."
   },
   "app": {
     "title": "NocoReach"
@@ -740,7 +781,8 @@
     "breadcrumb": "Trilha de navegação",
     "breadcrumbMore": "Mostrar níveis intermediários",
     "back": "Voltar",
-    "backTo": "Voltar para {{label}}"
+    "backTo": "Voltar para {{label}}",
+    "moreActions": "Mais ações"
   },
   "dataTable": {
     "noResults": "Nenhum resultado.",

@@ -1,3 +1,4 @@
+import settings from './settings-en-US.js';
 import databaseExplorer from '../../pages/settings/database-explorer/en-US.js';
 import type { LocaleResource } from '@nocobase/i18n';
 import deviceApprovalEnUS from '#extensions/nocobase-device-approval/locales/en-US';
@@ -9,6 +10,18 @@ import inboxEnUS from '#extensions/nocobase-inbox/locales/en-US';
  */
 const systemEnUS = {
   databaseExplorer,
+  settings,
+  'network.offline': "You're offline. Check your network connection.",
+  'network.unstable':
+    "The network connection is unstable, so pages can't update automatically for now. Reconnecting…",
+  'network.retry': 'Retry now',
+  'network.showMore': 'Show the full notice',
+  'network.showLess': 'Show less',
+  'status.deniedPage': 'You do not have permission to access this page.',
+  'status.reloadPage': 'Reload page',
+  'status.retryFailedDescription':
+    'It still could not be loaded. Reloading the whole page may help; unsaved changes on this page may be lost.',
+  'navigation.contentFailed': 'Unable to load this navigation.',
   pendingFeedback: {
     working: 'Working…',
     longWait: 'This is taking longer than usual. You can keep waiting.',
@@ -346,6 +359,7 @@ const systemEnUS = {
   },
 
   appearance: {
+    saveFailed: 'Unable to save your preference. Please try again.',
     title: 'Appearance',
     mode: 'Color mode',
     preset: 'Theme',
@@ -378,6 +392,7 @@ const systemEnUS = {
     signingOut: 'Signing out…',
   },
   navigation: {
+    moreActions: 'More actions',
     home: 'Home',
     open: 'Open navigation',
     close: 'Close navigation',

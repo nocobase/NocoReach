@@ -40,7 +40,47 @@
     "files.status.error": "失敗"
   },
   "status.refreshing": "正在重新整理",
-  "settings.title": "設定",
+  "settings": {
+    "title": "系統設定",
+    "back": "返回",
+    "navigation": "設定導覽",
+    "open": "開啟系統設定",
+    "leave": "離開系統設定",
+    "search": "搜尋設定",
+    "clearSearch": "清除搜尋",
+    "noMatches": "沒有符合的設定",
+    "personal": {
+      "title": "個人設定",
+      "navigation": "個人設定導覽",
+      "empty": "目前沒有個人設定。",
+      "appearance": {
+        "title": "偏好設定",
+        "description": "選擇介面語言、色彩模式和主題。",
+        "pageDescription": "選擇介面語言、色彩模式和主題。變更只套用至您的帳號。",
+        "languageSection": "語言",
+        "language": "介面語言",
+        "appearanceSection": "色彩模式與主題",
+        "preset": "主題"
+      }
+    },
+    "home": {
+      "empty": "目前沒有可管理的設定。"
+    },
+    "cancel": "取消",
+    "saving": "儲存中…",
+    "confirm": "確認",
+    "discardTitle": "捨棄變更？",
+    "discardHint": "尚未儲存的變更將會遺失。"
+  },
+  "network.offline": "已離線。請檢查網路連線。",
+  "network.unstable": "網路不穩定，頁面暫時無法自動更新，正在重新連線…",
+  "network.retry": "立即重試",
+  "network.showMore": "顯示完整通知",
+  "network.showLess": "收合",
+  "status.deniedPage": "您沒有存取此頁面的權限。",
+  "status.reloadPage": "重新載入頁面",
+  "status.retryFailedDescription": "仍無法載入。重新載入頁面可能會遺失尚未儲存的變更。",
+  "navigation.contentFailed": "無法載入此導覽。",
   "databaseExplorer": {
     "title": "Database",
     "description": "Browse database connections, table structures, indexes and constraints, read-only.",
@@ -705,7 +745,8 @@
     "themes": {
       "default": "寬鬆",
       "compact": "緊湊"
-    }
+    },
+    "saveFailed": "無法儲存偏好設定，請重試。"
   },
   "app": {
     "title": "NocoReach"
@@ -740,7 +781,8 @@
     "breadcrumb": "麵包屑",
     "breadcrumbMore": "顯示中間層級",
     "back": "返回",
-    "backTo": "返回{{label}}"
+    "backTo": "返回{{label}}",
+    "moreActions": "更多操作"
   },
   "dataTable": {
     "noResults": "暫無資料。",

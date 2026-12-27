@@ -40,7 +40,47 @@
     "files.status.error": "Gagal"
   },
   "status.refreshing": "Memperbarui",
-  "settings.title": "Pengaturan",
+  "settings": {
+    "title": "Pengaturan sistem",
+    "back": "Kembali",
+    "navigation": "Menu pengaturan",
+    "open": "Buka pengaturan sistem",
+    "leave": "Keluar dari pengaturan sistem",
+    "search": "Cari pengaturan",
+    "clearSearch": "Hapus pencarian",
+    "noMatches": "Tidak ada pengaturan yang cocok",
+    "personal": {
+      "title": "Pengaturan pribadi",
+      "navigation": "Menu pengaturan pribadi",
+      "empty": "Belum ada pengaturan pribadi.",
+      "appearance": {
+        "title": "Preferensi",
+        "description": "Pilih bahasa, skema warna, dan tema.",
+        "pageDescription": "Pilih bahasa, skema warna, dan tema khusus untuk akun Anda.",
+        "languageSection": "Bahasa",
+        "language": "Bahasa antarmuka",
+        "appearanceSection": "Skema warna dan tema",
+        "preset": "Tema"
+      }
+    },
+    "home": {
+      "empty": "Tidak ada pengaturan yang tersedia."
+    },
+    "cancel": "Batal",
+    "saving": "Menyimpan…",
+    "confirm": "Konfirmasi",
+    "discardTitle": "Buang perubahan?",
+    "discardHint": "Perubahan yang belum disimpan akan hilang."
+  },
+  "network.offline": "Anda sedang offline. Periksa jaringan Anda.",
+  "network.unstable": "Koneksi tidak stabil. Pembaruan otomatis dijeda. Menghubungkan kembali…",
+  "network.retry": "Coba lagi sekarang",
+  "network.showMore": "Tampilkan pemberitahuan lengkap",
+  "network.showLess": "Tampilkan lebih sedikit",
+  "status.deniedPage": "Anda tidak memiliki akses ke halaman ini.",
+  "status.reloadPage": "Muat ulang halaman",
+  "status.retryFailedDescription": "Gagal memuat. Perubahan yang belum disimpan dapat hilang jika halaman dimuat ulang.",
+  "navigation.contentFailed": "Gagal memuat menu.",
   "databaseExplorer": {
     "title": "Database",
     "description": "Browse database connections, table structures, indexes and constraints, read-only.",
@@ -705,7 +745,8 @@
     "themes": {
       "default": "Lega",
       "compact": "Ringkas"
-    }
+    },
+    "saveFailed": "Gagal menyimpan preferensi. Coba lagi."
   },
   "app": {
     "title": "NocoReach"
@@ -740,7 +781,8 @@
     "breadcrumb": "Jejak navigasi",
     "breadcrumbMore": "Tampilkan tingkat di antaranya",
     "back": "Kembali",
-    "backTo": "Kembali ke {{label}}"
+    "backTo": "Kembali ke {{label}}",
+    "moreActions": "Tindakan lainnya"
   },
   "dataTable": {
     "noResults": "Tidak ada hasil.",

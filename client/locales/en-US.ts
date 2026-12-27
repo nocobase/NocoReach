@@ -14,7 +14,6 @@ const enUS = {
   ...agentChat,
   ...fileUi,
   'status.refreshing': 'Refreshing',
-  'settings.title': 'Settings',
   appearance: {
     ...systemEnUS.appearance,
     menu: 'Theme',

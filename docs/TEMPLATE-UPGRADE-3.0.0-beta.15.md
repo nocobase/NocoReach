@@ -8,9 +8,15 @@ The public npm registry (`https://registry.npmjs.org/`) resolved both `latest` a
 | `@nocobase/app-template-default@3.0.0-beta.15` | `sha512-rjQTWqhQ2abQutr/YHOw3pRSomPRjSSC5UzXwT9RQFUIwvdjpFMiFh5pCO3MwaL9yQD9HLfsCESGiYUkcjNxyQ==` |
 | `@nocobase/app-skills@3.0.0-beta.6`            | `sha512-fHOE42fKbdg0qVdT5oWcmPSWxCUCERBOlymxTzxDDJTjKsP1FzOyI6EsfF7jEDThQgZl2yT0D7tkgIV+E0Tw/w==` |
 
+## Settings navigation follow-up
+
+The first beta.15 merge kept the former route exclusions. The follow-up merges the beta.15 shell, settings menus, permission catalog, account preferences and navigation guards. The application still owns the project switcher, invitations, CLI sign-in, guest theme picker, project badges and source visibility. Settings editors retain drafts during permission checks. Project pages continue to unmount during access checks so the existing cache can reuse reads and clear data when permissions change.
+
+Verify that an administrator reaches Users first from the sidebar and can open Roles and permissions. Check the searchable directory on phones and the return link to the originating page. A member without global page grants must see no system entry, must be denied on a direct Users link, and must still reach their own preferences. Run the settings navigation and route leave tests with the installed plugins.
+
 ## Application choices
 
-- Keep NocoReach navigation, branding, business pages, Members, the Agent and inbox surfaces, demo and simulated providers. Keep the personal and system settings trees disabled. The database explorer definition supplies the plugin's page contract without mounting a new administration URL. Department remains unregistered.
+- Keep NocoReach navigation, branding, business pages, Members, the Agent and inbox surfaces, demo and simulated providers. Mount the template's System settings and Personal settings alongside the project menu. Database Explorer uses its existing page grant. The project URLs and grants are unchanged, so no redirects or data conversions are needed for this navigation update. Department remains unregistered.
 - Adopt the new providers, submission receipts, authentication forms, file components, permission checks, mobile keyboard handling, scoped preferences and feedback components. Forms with their own discard confirmation retain it. Keep the application sign-up policy and CLI sign-in. Keep the project-specific CLI name and distribution directory.
 - Retain the enabled external CLI for NocoReach clients. Keep the existing app-level checks around personal and settings Agent endpoints. Preserve session separation and revalidate permissions on reconnect. Preserve the mail configuration and mock network restrictions, including personal mail routes. The inbox remains application-owned.
 - Keep schedule times, time zones, pause state, run identity and shutdown draining. Only business schedules appear on Automatic runs. The demo permission definitions remain registered when demo mode is disabled so persisted grants can be validated on restart. This does not enable demo mode.

@@ -45,10 +45,24 @@ describe('app client routes', () => {
     );
   });
 
-  it('registers no retired administration URL', () => {
+  it('mounts both settings surfaces alongside existing project URLs', () => {
+    expect(pagePaths(resolveRoutes().routes)).toEqual(
+      expect.arrayContaining([
+        '/settings',
+        '/settings/database-explorer',
+        '/me',
+        '/me/preferences',
+        '/members',
+        '/keys',
+        '/schedules',
+      ]),
+    );
+  });
+
+  it('keeps retired agent URLs out of the route tree', () => {
     expect(
       pagePaths(resolveRoutes().routes).filter((path) =>
-        ['/settings', '/project-ai', '/online-agents'].some(
+        ['/project-ai', '/online-agents'].some(
           (retired) => path === retired || path.startsWith(`${retired}/`),
         ),
       ),
@@ -124,6 +138,7 @@ describe('app client routes', () => {
       { name: 'schedules', authorizedAs: 'scheduler.schedules' },
       { name: 'schedule-edit', authorizedAs: 'scheduler.schedules' },
       { name: 'schedule-detail', authorizedAs: 'scheduler.schedules' },
+      { name: 'databaseExplorer', authorizedAs: 'settings.databaseExplorer' },
     ]);
   });
 
