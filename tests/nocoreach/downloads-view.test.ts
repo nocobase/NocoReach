@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { downloadsView, gains } from '../../server/nocoreach/downloads-view.js';
 import { windowFor, netChange } from '../../server/nocoreach/data-views.js';
-import { PackagesSource, channelOf, versionGroups } from '../../server/nocoreach/packages-source.js';
+import { PackagesSource, channelOf, parse, versionGroups } from '../../server/nocoreach/packages-source.js';
 
 const DAY = 86_400_000;
 const END = '2026-10-13';
@@ -217,4 +217,29 @@ it('all time covers the saved daily history without a previous period', () => {
  expect(v.window.start).toBe(d(19));expect(v.window.all).toBe(true);
  expect(v.items.every(x=>x.previous===null&&x.change===null)).toBe(true);
  expect(v.previousDaily).toEqual([]);
+});
+
+it('builds product line groups using primary representative package or same-kind sum without double counting', () => {
+  const st = state();
+  st.packages.push({ id: 'npm:cli', registry: 'npm', name: 'cli', title: 'cli' });
+  st.daily['npm:cli'] = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [d(i), i < 7 ? 50 : 25]));
+  st.groups = [
+    { id: 'v2', name: 'Product V2', primaryId: 'npm:app', packageIds: ['npm:app', 'npm:cli'], mode: 'primary' },
+    { id: 'v2-sum', name: 'Product V2 Sum', primaryId: 'npm:app', packageIds: ['npm:app', 'npm:cli'], mode: 'sum' },
+  ];
+  const v = downloadsView(st, null, null, { range: '7' }, { windowFor, netChange, end: END });
+  expect(v.groups).toHaveLength(2);
+  expect(v.groups[0].value).toBe(1400); // primary only, avoids double counting cli
+  expect(v.groups[0].members).toHaveLength(2);
+  expect(v.groups[1].value).toBe(1750); // sum mode adds app (1400) + cli (350)
+  expect(v.groupDaily.at(-1)).toEqual({ date: END, v2: 200, 'v2-sum': 250 });
+  expect(v.items.find((x) => x.id === 'npm:app').total).toBe(2700); // cumulative across archived history
+});
+
+it('parses npmmirror package URLs and names', () => {
+  expect(parse('npmmirror', 'https://npmmirror.com/package/@nocobase/cli')).toEqual({
+    registry: 'npmmirror',
+    name: '@nocobase/cli',
+    id: 'npmmirror:@nocobase/cli',
+  });
 });

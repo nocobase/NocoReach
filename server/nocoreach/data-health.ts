@@ -53,7 +53,7 @@ const siteBrief=async(p,id)=>p.siteContent?.brief?p.siteContent.brief(id):SiteCo
 function sharedReads(p,id){let google,chat;return {
  // Traffic and Search performance read the one Google sync, which needs both the GA4 property and the Search Console
  // site (sync-service.ts `link`); with one chosen, both pages still ask to finish connecting.
- google:()=>google??=(async()=>{const link=await p.link(id).catch(()=>null);return Boolean(link&&p.env(__policy.secretKey(id))&&link.get('status')!=='disconnected'&&link.get('ga4PropertyId')&&link.get('gscSiteUrl'));})(),
+ google:()=>google??=(async()=>{const link=await p.link(id).catch(()=>null);const hasAuth=Boolean(p.env(__policy.secretKey(id))||process.env.GOOGLE_APPLICATION_CREDENTIALS);return Boolean(link&&hasAuth&&link.get('status')!=='disconnected'&&link.get('ga4PropertyId')&&link.get('gscSiteUrl'));})(),
  chat:()=>chat??=p.chat?.state(id).catch(()=>null)};}
 const CONNECTED_CHECKS={
  ga4:(p,id,ctx)=>ctx.google(),
@@ -78,7 +78,7 @@ const CONNECTED_CHECKS={
 };
 class DataHealth{
  constructor(plugin){this.p=plugin;}
- async google(id,now){const out=[];let status=null,link=null;try{link=await this.p.link(id);if(link&&this.p.env(__policy.secretKey(id)))status=await this.p.sync.status(id);}catch{status=null;}
+ async google(id,now){const out=[];let status=null,link=null;try{link=await this.p.link(id);if(link&&(this.p.env(__policy.secretKey(id))||process.env.GOOGLE_APPLICATION_CREDENTIALS))status=await this.p.sync.status(id);}catch{status=null;}
   const tried=failedAttempt(link);
   // The daily sync's health: page history (sync-service.ts) fills older days behind it and shows in the Google panel.
   for(const [source,name,field] of [['gsc','Google Search Console','gscSiteUrl'],['ga4','GA4','ga4PropertyId']]){if(!status||!link?.get(field))continue;const job=status.jobs.find(j=>j.source===source&&j.trigger!=='page-history'),through=status.coverage.find(c=>c.source===source)?.availableThrough||null;

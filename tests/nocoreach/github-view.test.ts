@@ -249,3 +249,33 @@ test('a long list follows the next page GitHub links, as the issues list needs p
   assert.equal(asked[1], 'https://api.github.com/repositories/9/issues?state=all&sort=created&direction=asc&per_page=100&page=2&after=c1');
   assert.equal(asked.length, 2, 'a full last page without a next link is the end');
 });
+
+test('multi-window aggregation sums non-overlapping 14-day snapshots for 28-day and longer ranges with previous-period comparison', () => {
+  const g = gh();
+  // Create four disjoint 14-day snapshots covering 56 days ending 2026-10-10:
+  // current 28d (09-13..10-10): snapshots 2026-10-11 (09-27..10-10) + 2026-09-27 (09-13..09-26)
+  // previous 28d (08-16..09-12): snapshots 2026-09-13 (08-30..09-12) + 2026-08-30 (08-16..08-29)
+  g.traffic.referrers = {
+    '2026-08-30': [{ referrer: 'Google', count: 10, uniques: 8 }],
+    '2026-09-13': [{ referrer: 'Google', count: 15, uniques: 12 }, { referrer: 'chatgpt.com', count: 5, uniques: 4 }],
+    '2026-09-27': [{ referrer: 'Google', count: 20, uniques: 14 }, { referrer: 'news.ycombinator.com', count: 30, uniques: 25 }],
+    '2026-10-04': [{ referrer: 'Google', count: 999, uniques: 999 }], // overlapping middle snapshot must be skipped
+    '2026-10-11': [{ referrer: 'Google', count: 40, uniques: 25 }, { referrer: 'chatgpt.com', count: 10, uniques: 8 }],
+  };
+  const v = githubView(g, activity(), { range: '28' }, opts());
+  const w = v.tables.referrers.windowed;
+  assert.ok(w);
+  assert.equal(w.snapshots, 2);
+  assert.equal(w.days, 28);
+  assert.deepEqual(w.dates, ['2026-09-27', '2026-10-11']);
+  assert.deepEqual(
+    w.items.map((x) => [x.referrer, x.count, x.appearances, x.previous]),
+    [
+      ['Google', 60, 2, 25],
+      ['news.ycombinator.com', 30, 1, 0],
+      ['chatgpt.com', 10, 1, 5],
+    ],
+  );
+  assert.equal(v.sources.windowed.total, 100);
+  assert.equal(v.sources.windowed.ai, 10);
+});

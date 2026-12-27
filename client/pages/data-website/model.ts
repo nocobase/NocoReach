@@ -29,6 +29,71 @@ export type Row = Values & {
   ai?: string;
   queries?: Query[];
 };
+export type TrafficMode = 'all' | 'human' | 'bot';
+export type IntegrityHost = {
+  host: string;
+  isNonProd: boolean;
+  totalSessions: number;
+  humanSessions: number;
+  botSessions: number;
+  botShare: number;
+  humanEngagementRate: number;
+  views: number;
+  keyEvents: number;
+};
+export type IntegrityCluster = {
+  id: string;
+  kind:
+    | 'headless_resolution'
+    | 'mobile_emulator'
+    | 'behavioral_cluster'
+    | 'referral_spam'
+    | 'bad_browser';
+  label: string;
+  detail?: string;
+  sessions: number;
+  users: number;
+  engagementRate: number;
+  avgEngSec: number;
+  pvPerSession: number;
+};
+export type IntegrityBotPage = {
+  host: string;
+  path: string;
+  sessions: number;
+  avgEngSec: number;
+  engagementRate: number;
+  keyEvents: number;
+};
+export type IntegrityDay = {
+  date: string;
+  humanSessions: number;
+  botSessions: number;
+  totalSessions: number;
+  botShare: number;
+  humanUsers: number;
+  botUsers: number;
+};
+export type IntegrityReport = Partial<SavedCopy> & {
+  connected: boolean;
+  cacheExpiresAt?: number;
+  cutoff?: string | null;
+  settledThrough?: string | null;
+  window?: Window;
+  summary?: {
+    total: Values;
+    human: Values;
+    bot: Values;
+    nonProd: { sessions: number; users: number; views: number };
+    botShare: number;
+    botUserShare: number;
+    botKeyEventShare: number;
+  };
+  daily?: IntegrityDay[];
+  hosts?: IntegrityHost[];
+  clusters?: IntegrityCluster[];
+  botLandingPages?: IntegrityBotPage[];
+};
 export type TableName =
   | 'channel'
   | 'sourceMedium'
@@ -67,6 +132,19 @@ export type Report = Partial<SavedCopy> & {
   /** Channels, pages and landing pages with both periods, for where a change came from (drivers.ts). */
   changes?: ChangeTables;
 };
+export type EventTopPage = {
+  host: string;
+  path: string;
+  events: number;
+  users: number;
+  keyEvents: number;
+};
+export type EventTopChannel = {
+  channel: string;
+  events: number;
+  users: number;
+  keyEvents: number;
+};
 export type RowDetail = Partial<SavedCopy> & {
   connected: boolean;
   cacheExpiresAt?: number;
@@ -76,7 +154,26 @@ export type RowDetail = Partial<SavedCopy> & {
   daily?: Day[];
   previousDaily?: Day[];
   totals?: { current: Values | null; previous: Values | null };
+  /** Event breakdown: top pages and channels triggering this event. */
+  topPages?: EventTopPage[];
+  topChannels?: EventTopChannel[];
 };
+const AUTOMATIC_EVENTS = new Set([
+  'page_view',
+  'session_start',
+  'first_visit',
+  'user_engagement',
+  'scroll',
+  'click',
+  'form_start',
+  'form_submit',
+  'file_download',
+  'view_search_results',
+  'video_start',
+  'video_progress',
+  'video_complete',
+]);
+export const isAutomaticEvent = (name: string) => AUTOMATIC_EVENTS.has(name);
 export type TodayTotals = {
   users: number;
   views: number;
@@ -115,6 +212,8 @@ export type Today = Partial<SavedCopy> & {
     users: number;
     ai: string | null;
   }[];
+  trafficMode?: TrafficMode;
+  hosts?: string[];
 };
 export type Realtime = {
   connected: boolean;

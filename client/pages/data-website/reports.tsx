@@ -76,6 +76,7 @@ import {
   dayLabel,
   count,
   deviceName,
+  isAutomaticEvent,
   languageName,
   METRICS,
   ownDays,
@@ -83,11 +84,15 @@ import {
   show,
   special,
   trendPoints,
+  type IntegrityHost,
+  type IntegrityReport,
   type MetricKey,
   type Report,
   type Row,
   type RowDetail,
   type TableName,
+  type TrafficMode,
+  type Values,
 } from './model';
 
 type ViewId =
@@ -185,12 +190,28 @@ const VIEWS: Record<ViewId, View> = {
     label: 'dataWebsite.eventName',
     table: 'event',
     text: (r) => r.dims.eventName,
-    name: (r) => (
-      <span className='flex items-center gap-1.5'>
-        {r.dims.eventName}
-        {r.keyEvents ? <Tag tone='green'>{$t('common.keyEvents')}</Tag> : null}
-      </span>
-    ),
+    name: (r) => {
+      const eventName = r.dims.eventName;
+      const auto = isAutomaticEvent(eventName);
+      const suspectKey =
+        Boolean(r.keyEvents) && (auto || /page_?view/i.test(eventName));
+      return (
+        <span className='flex flex-wrap items-center gap-1.5'>
+          <span>{eventName}</span>
+          {r.keyEvents ? (
+            <Tag tone='green'>{$t('common.keyEvents')}</Tag>
+          ) : null}
+          {auto ? (
+            <Tag tone='slate'>{$t('dataWebsite.eventAutoTag')}</Tag>
+          ) : (
+            <Tag tone='blue'>{$t('dataWebsite.eventCustomTag')}</Tag>
+          )}
+          {suspectKey ? (
+            <Tag tone='amber'>{$t('dataWebsite.qualitySuspect')}</Tag>
+          ) : null}
+        </span>
+      );
+    },
   },
   country: {
     id: 'country',
@@ -323,6 +344,38 @@ const helper = createColumnHelper<Row>();
 const linkClass =
   'block max-w-md truncate text-left text-primary underline-offset-4 hover:underline';
 const pct = (v: number | null) => formatPercent(v);
+const fmtShare = (part?: number | null, total?: number | null) => {
+  if (part == null || !total || total <= 0) return null;
+  const ratio = part / total;
+  if (!Number.isFinite(ratio) || ratio < 0) return null;
+  return formatPercent(ratio);
+};
+function metricShare(
+  tabId: string,
+  key: MetricKey,
+  row: Row,
+  total?: Values | null,
+): string | null {
+  if (!total) return null;
+  if (
+    (tabId === 'acquisition' || tabId === 'landing' || tabId === 'geo' || tabId === 'tech') &&
+    key === 'sessions'
+  ) {
+    return fmtShare(row.sessions, total.sessions);
+  }
+  if (tabId === 'pages' && key === 'views') {
+    return fmtShare(row.views, total.views);
+  }
+  if (tabId === 'events' && key === 'events') {
+    return fmtShare(row.events, total.events);
+  }
+  if ((tabId === 'events' || tabId === 'geo' || tabId === 'tech') && key === 'users') {
+    return fmtShare(row.users, total.users);
+  }
+  return null;
+}
+
+type EventKindFilter = 'all' | 'custom' | 'key';
 
 export function ReportCard({
   report,
@@ -333,6 +386,11 @@ export function ReportCard({
   projectId,
   propertyId,
   toUrl,
+  trafficMode = 'all',
+  hosts = [],
+  integrity,
+  onToggleHost,
+  onClearHosts,
 }: {
   report: Report;
   /** The other tables (`websiteTables`), asked for once the page shows. */
@@ -344,9 +402,26 @@ export function ReportCard({
   projectId?: number;
   propertyId?: string;
   toUrl: (page: string) => string;
+  trafficMode?: TrafficMode;
+  hosts?: string[];
+  integrity?: IntegrityReport;
+  onToggleHost?: (host: string) => void;
+  onClearHosts?: () => void;
 }) {
   const [params, setParams] = useSearchParams();
-  const tab = TABS.find((t) => t.id === params.get('tab')) ?? TABS[0];
+  const [eventFilter, setEventFilter] = useState<EventKindFilter>('all');
+  const prodHosts = useMemo(
+    () => (integrity?.hosts ?? []).filter((h) => !h.isNonProd),
+    [integrity],
+  );
+  const nonProdHosts = useMemo(
+    () => (integrity?.hosts ?? []).filter((h) => h.isNonProd),
+    [integrity],
+  );
+  const showSitesTab = prodHosts.length > 0;
+  const activeTabId = params.get('tab');
+  const isSitesTab = showSitesTab && activeTabId === 'sites';
+  const tab = TABS.find((t) => t.id === activeTabId) ?? TABS[0];
   const view =
     VIEWS[
       (tab.views as string[]).includes(params.get('by') || '')
@@ -357,10 +432,11 @@ export function ReportCard({
   const [open, setOpen] = useState<Row | null>(null);
   const set = (next: { tab?: string; by?: string }) => {
     const p = new URLSearchParams(params);
-    const t = next.tab ?? tab.id;
+    const t = next.tab ?? (isSitesTab ? 'sites' : tab.id);
     if (t === TABS[0].id) p.delete('tab');
     else p.set('tab', t);
-    if (next.by && next.by !== TABS.find((x) => x.id === t)!.views[0])
+    const targetTab = TABS.find((x) => x.id === t);
+    if (next.by && targetTab && next.by !== targetTab.views[0])
       p.set('by', next.by);
     else p.delete('by');
     setParams(p, { replace: true });
@@ -391,10 +467,23 @@ export function ReportCard({
     () =>
       (all ?? [])
         .filter((r) => (view.id === 'ai' ? r.ai : true))
+        .filter((r) => {
+          if (view.id !== 'event') return true;
+          if (eventFilter === 'custom') return !isAutomaticEvent(r.dims.eventName);
+          if (eventFilter === 'key') return (r.keyEvents ?? 0) > 0;
+          return true;
+        })
         .filter((r) =>
           view.text(r).toLowerCase().includes(query.toLowerCase()),
         ),
-    [all, view, query],
+    [all, view, query, eventFilter],
+  );
+  const filteredHosts = useMemo(
+    () =>
+      prodHosts.filter((h) =>
+        h.host.toLowerCase().includes(query.toLowerCase()),
+      ),
+    [prodHosts, query],
   );
   const w = (holder ?? report).window!;
   const period = $t('common.range', {
@@ -404,13 +493,43 @@ export function ReportCard({
   return (
     <Card className='gap-0 py-0'>
       <DataTableTabs
-        value={tab.id}
+        value={isSitesTab ? 'sites' : tab.id}
         onValueChange={(v) => set({ tab: v })}
         tools={
           <>
+            {/* Event filter pills for separating custom & key events from GA4 automatic events. */}
+            {!isSitesTab && tab.id === 'events' ? (
+              <div
+                className='flex items-center gap-1'
+                role='group'
+                aria-label={$t('dataWebsite.eventFilter')}
+              >
+                {(
+                  [
+                    ['all', 'dataWebsite.eventFilterAll'],
+                    ['custom', 'dataWebsite.eventFilterCustom'],
+                    ['key', 'dataWebsite.eventFilterKey'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type='button'
+                    aria-pressed={eventFilter === id}
+                    onClick={() => setEventFilter(id)}
+                    className={`h-8 rounded-md border px-2 text-xs transition-colors ${
+                      eventFilter === id
+                        ? 'border-primary bg-muted font-medium text-foreground'
+                        : 'border-border text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {$t(label)}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             {/* One row of tabs; how a tab's table is broken down is a dropdown in its toolbar, not a second row of
             buttons (UI review 2026-10-22). */}
-            {tab.views.length > 1 ? (
+            {!isSitesTab && tab.views.length > 1 ? (
               <Select
                 value={view.id}
                 onValueChange={(v) => {
@@ -439,16 +558,16 @@ export function ReportCard({
               </Select>
             ) : null}
             {/* Nothing to search while the table is still being read or failed to arrive. */}
-            {holder ? (
+            {isSitesTab || holder ? (
               <label className='relative flex items-center'>
                 <Search className='pointer-events-none absolute left-2.5 size-4 text-muted-foreground' />
                 <Input
                   aria-label={$t('dataWebsite.searchDimension', {
-                    0: $t(view.label),
+                    0: $t(isSitesTab ? 'dataWebsite.sitesTab' : view.label),
                   })}
                   className='h-8 w-64 pl-8'
                   placeholder={$t('dataWebsite.searchDimension', {
-                    0: $t(view.label),
+                    0: $t(isSitesTab ? 'dataWebsite.sitesTab' : view.label),
                   })}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -458,19 +577,45 @@ export function ReportCard({
           </>
         }
       >
-        {TABS.map((t) => (
+        {TABS.slice(0, 1).map((t) => (
+          <TabsTrigger key={t.id} value={t.id}>
+            {$t(t.label)}
+          </TabsTrigger>
+        ))}
+        {showSitesTab ? (
+          <TabsTrigger value='sites'>{$t('dataWebsite.sitesTab')}</TabsTrigger>
+        ) : null}
+        {TABS.slice(1).map((t) => (
           <TabsTrigger key={t.id} value={t.id}>
             {$t(t.label)}
           </TabsTrigger>
         ))}
       </DataTableTabs>
+      {/* Multi-site aggregation notice on Landing pages and Pages tabs when all production sites are merged. */}
+      {!isSitesTab &&
+      (tab.id === 'landing' || tab.id === 'pages') &&
+      prodHosts.length > 1 &&
+      hosts.length === 0 ? (
+        <p className='border-b border-border bg-muted/20 px-4 py-2 text-xs text-muted-foreground'>
+          {$t('dataWebsite.multiSitePathHint')}
+        </p>
+      ) : null}
       {/* A table of `rest` says when it is a saved copy, here rather than above the figures, which may be newer. */}
-      {holder && holder !== report ? (
+      {!isSitesTab && holder && holder !== report ? (
         <div className='px-4 pt-3 empty:hidden'>
           <SavedReportNote {...savedCopyNote(rest)} />
         </div>
       ) : null}
-      {!holder ? (
+      {isSitesTab ? (
+        <SitesTable
+          hosts={filteredHosts}
+          allProdHosts={prodHosts}
+          nonProdHosts={nonProdHosts}
+          selectedHosts={hosts}
+          onToggleHost={onToggleHost}
+          onClearHosts={onClearHosts}
+        />
+      ) : !holder ? (
         <div className='px-4 py-6' data-tables-loading=''>
           {restError ? (
             <InlineError
@@ -520,6 +665,8 @@ export function ReportCard({
           propertyId={propertyId}
           period={period}
           toUrl={toUrl}
+          trafficMode={trafficMode}
+          hosts={hosts}
           onClose={() => setOpen(null)}
         />
       ) : null}
@@ -593,8 +740,23 @@ function ReportTable({
                 align='right'
               />
             ),
-            cell: ({ row }) =>
-              show(METRICS[key].of(row.original), METRICS[key].format),
+            cell: ({ row }) => {
+              const formatted = show(
+                METRICS[key].of(row.original),
+                METRICS[key].format,
+              );
+              const shareText = metricShare(tab.id, key, row.original, total);
+              return shareText ? (
+                <span className='inline-flex items-baseline justify-end gap-1.5'>
+                  <span>{formatted}</span>
+                  <span className='text-[11px] text-muted-foreground'>
+                    {shareText}
+                  </span>
+                </span>
+              ) : (
+                formatted
+              );
+            },
             meta: right,
           }) as ColumnDef<Row>,
       ),
@@ -615,7 +777,7 @@ function ReportTable({
           ]
         : []),
     ],
-    [tab, view, onOpen, anchorRef, handOff],
+    [tab, view, onOpen, anchorRef, handOff, total],
   );
   const table = useDataTable({
     data: rows,
@@ -724,6 +886,8 @@ function RowDrawer({
   propertyId,
   period,
   toUrl,
+  trafficMode = 'all',
+  hosts = [],
   onClose,
 }: {
   row: Row;
@@ -735,11 +899,17 @@ function RowDrawer({
   propertyId?: string;
   period: string;
   toUrl: (page: string) => string;
+  trafficMode?: TrafficMode;
+  hosts?: string[];
   onClose: () => void;
 }) {
+  const filterKey =
+    trafficMode !== 'all' || hosts.length
+      ? `:${trafficMode}:${hosts.join(',')}`
+      : '';
   const { data, error } = useFreshData<RowDetail>(
     projectId
-      ? `data-view:website-row:${projectId}:${propertyId}:${JSON.stringify(range)}:${report.cutoff}:${view.table}:${row.key}`
+      ? `data-view:website-row:${projectId}:${propertyId}:${JSON.stringify(range)}:${report.cutoff}:${view.table}:${row.key}${filterKey}`
       : null,
     () =>
       api.action<RowDetail>('nrDataViews', 'websiteRow', {
@@ -750,6 +920,8 @@ function RowDrawer({
           cutoff: report.cutoff,
           table: view.table,
           dims: row.dims,
+          ...(trafficMode !== 'all' ? { trafficMode } : {}),
+          ...(hosts.length ? { hosts } : {}),
           acceptSaved: true,
         },
         unwrap: 'data',
@@ -945,6 +1117,104 @@ function RowDrawer({
           </ResponsiveContainer>
         </div>
       )}
+      {view.id === 'event' ? (
+        <>
+          <h3 className='mt-5 mb-2 text-sm font-semibold'>
+            {$t('dataWebsite.eventTopPages')}
+          </h3>
+          {data?.topPages?.length ? (
+            <table className='w-full text-sm'>
+              <thead>
+                <tr className='text-left text-xs text-muted-foreground'>
+                  <th className='py-1 font-medium'>{$t('common.page')}</th>
+                  <th className='py-1 text-right font-medium'>
+                    {$t('dataWebsite.eventCount')}
+                  </th>
+                  <th className='py-1 text-right font-medium'>
+                    {$t('dataWebsite.activeUsers')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.topPages.map((p) => (
+                  <tr
+                    key={`${p.host}:${p.path}`}
+                    className='border-t border-border'
+                  >
+                    <td className='py-1.5 pr-2'>
+                      <div className='max-w-[16rem] truncate font-mono text-xs'>
+                        {p.path}
+                      </div>
+                      {p.host ? (
+                        <div className='truncate text-[11px] text-muted-foreground'>
+                          {p.host}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className='py-1.5 text-right tabular-nums'>
+                      <span>{count(p.events)}</span>
+                      {now.events ? (
+                        <span className='ml-1.5 text-[11px] text-muted-foreground'>
+                          {fmtShare(p.events, now.events)}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className='py-1.5 text-right tabular-nums'>
+                      {count(p.users)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className='text-sm text-muted-foreground'>
+              {$t('dataWebsite.noDataSelectedPeriod')}
+            </p>
+          )}
+          <h3 className='mt-5 mb-2 text-sm font-semibold'>
+            {$t('dataWebsite.eventTopChannels')}
+          </h3>
+          {data?.topChannels?.length ? (
+            <table className='w-full text-sm'>
+              <thead>
+                <tr className='text-left text-xs text-muted-foreground'>
+                  <th className='py-1 font-medium'>
+                    {$t('dataWebsite.channel')}
+                  </th>
+                  <th className='py-1 text-right font-medium'>
+                    {$t('dataWebsite.eventCount')}
+                  </th>
+                  <th className='py-1 text-right font-medium'>
+                    {$t('dataWebsite.activeUsers')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.topChannels.map((c) => (
+                  <tr key={c.channel} className='border-t border-border'>
+                    <td className='py-1.5 pr-2'>{channelName(c.channel)}</td>
+                    <td className='py-1.5 text-right tabular-nums'>
+                      <span>{count(c.events)}</span>
+                      {now.events ? (
+                        <span className='ml-1.5 text-[11px] text-muted-foreground'>
+                          {fmtShare(c.events, now.events)}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className='py-1.5 text-right tabular-nums'>
+                      {count(c.users)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className='text-sm text-muted-foreground'>
+              {$t('dataWebsite.noDataSelectedPeriod')}
+            </p>
+          )}
+        </>
+      ) : null}
       {view.id === 'page' ? (
         <>
           <h3 className='mt-5 mb-1 text-sm font-semibold'>
@@ -999,5 +1269,149 @@ function RowDrawer({
         </>
       ) : null}
     </DetailDrawer>
+  );
+}
+
+function SitesTable({
+  hosts,
+  allProdHosts,
+  nonProdHosts,
+  selectedHosts,
+  onToggleHost,
+  onClearHosts,
+}: {
+  hosts: IntegrityHost[];
+  allProdHosts: IntegrityHost[];
+  nonProdHosts: IntegrityHost[];
+  selectedHosts: string[];
+  onToggleHost?: (host: string) => void;
+  onClearHosts?: () => void;
+}) {
+  const totalSessions = allProdHosts.reduce((s, h) => s + h.totalSessions, 0);
+  const totalViews = allProdHosts.reduce((s, h) => s + h.views, 0);
+  return (
+    <div className='flex flex-col'>
+      <div className='flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground'>
+        <span>{$t('dataWebsite.sitesFilterHint')}</span>
+        {selectedHosts.length > 0 && onClearHosts ? (
+          <button
+            type='button'
+            onClick={onClearHosts}
+            className='text-primary underline-offset-4 hover:underline'
+          >
+            {$t('dataWebsite.clearSites')}
+          </button>
+        ) : null}
+      </div>
+      {hosts.length ? (
+        <div className='overflow-x-auto'>
+          <table className='w-full text-sm'>
+            <thead>
+              <tr className='border-b border-border text-left text-xs text-muted-foreground'>
+                <th className='px-4 py-2.5 font-medium'>
+                  {$t('dataWebsite.sitesHostCol')}
+                </th>
+                <th className='px-3 py-2.5 text-right font-medium'>
+                  {$t('dataWebsite.sitesTotalSessionsCol')}
+                </th>
+                <th className='px-3 py-2.5 text-right font-medium'>
+                  {$t('dataWebsite.sitesHumanSessionsCol')}
+                </th>
+                <th className='px-3 py-2.5 text-right font-medium'>
+                  {$t('dataWebsite.sitesBotSessionsCol')}
+                </th>
+                <th className='px-3 py-2.5 text-right font-medium'>
+                  {$t('dataWebsite.sitesBotShareCol')}
+                </th>
+                <th className='px-3 py-2.5 text-right font-medium'>
+                  {$t('dataWebsite.sitesHumanEngCol')}
+                </th>
+                <th className='px-3 py-2.5 text-right font-medium'>
+                  {$t('common.views')}
+                </th>
+                <th className='px-4 py-2.5 text-right font-medium'>
+                  {$t('common.keyEvents')}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {hosts.map((h) => {
+                const key = h.host.toLowerCase();
+                const active = selectedHosts.includes(key);
+                return (
+                  <tr
+                    key={h.host}
+                    onClick={() => onToggleHost?.(key)}
+                    className={`border-b border-border transition-colors last:border-b-0 ${
+                      onToggleHost ? 'cursor-pointer hover:bg-muted/40' : ''
+                    } ${active ? 'bg-primary/5' : ''}`}
+                  >
+                    <td className='px-4 py-2.5'>
+                      <span className='inline-flex items-center gap-2 font-mono text-xs font-medium'>
+                        <span>{h.host}</span>
+                        {active ? (
+                          <Tag tone='blue'>{$t('dataWebsite.sitesTab')}</Tag>
+                        ) : null}
+                      </span>
+                    </td>
+                    <td className='px-3 py-2.5 text-right tabular-nums'>
+                      <span className='inline-flex items-baseline justify-end gap-1.5'>
+                        <span>{count(h.totalSessions)}</span>
+                        {totalSessions > 0 ? (
+                          <span className='text-[11px] text-muted-foreground'>
+                            {fmtShare(h.totalSessions, totalSessions)}
+                          </span>
+                        ) : null}
+                      </span>
+                    </td>
+                    <td className='px-3 py-2.5 text-right tabular-nums'>
+                      {count(h.humanSessions)}
+                    </td>
+                    <td className='px-3 py-2.5 text-right tabular-nums text-muted-foreground'>
+                      {count(h.botSessions)}
+                    </td>
+                    <td className='px-3 py-2.5 text-right tabular-nums'>
+                      <Tag tone={h.botShare >= 0.35 ? 'amber' : 'slate'}>
+                        {show(h.botShare, 'percent')}
+                      </Tag>
+                    </td>
+                    <td className='px-3 py-2.5 text-right tabular-nums'>
+                      {show(h.humanEngagementRate, 'percent')}
+                    </td>
+                    <td className='px-3 py-2.5 text-right tabular-nums'>
+                      <span className='inline-flex items-baseline justify-end gap-1.5'>
+                        <span>{count(h.views)}</span>
+                        {totalViews > 0 ? (
+                          <span className='text-[11px] text-muted-foreground'>
+                            {fmtShare(h.views, totalViews)}
+                          </span>
+                        ) : null}
+                      </span>
+                    </td>
+                    <td className='px-4 py-2.5 text-right tabular-nums'>
+                      {count(h.keyEvents)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className='px-4 py-6 text-sm text-muted-foreground'>
+          {$t('dataWebsite.noDataSelectedPeriod')}
+        </p>
+      )}
+      {nonProdHosts.length > 0 ? (
+        <div className='flex flex-wrap items-center gap-1.5 border-t border-border bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground'>
+          <span>{$t('dataWebsite.integrityNonProdTag')}:</span>
+          {nonProdHosts.slice(0, 8).map((h) => (
+            <Tag key={h.host} tone='slate'>
+              {h.host} ({count(h.totalSessions)})
+            </Tag>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }

@@ -52,7 +52,6 @@ export function ReportCard({ view, projectId }: { view: View; projectId?: number
   const tabs: { id: TabId; label: string }[] = [
     { id: "packages", label: $t('dataDownloads.packagesTab') },
     ...(t.versions.length ? [{ id: "versions" as const, label: $t('dataDownloads.versionsTab') }] : []),
-    ...(t.tags.length ? [{ id: "tags" as const, label: $t('dataDownloads.tagsTab') }] : []),
     ...(t.assets.length ? [{ id: "assets" as const, label: $t('dataDownloads.assetsTab') }] : []),
   ];
   const tab = tabs.find((x) => x.id === params.get("tab"))?.id ?? "packages";
@@ -88,6 +87,7 @@ export function ReportCard({ view, projectId }: { view: View; projectId?: number
           handOff={(ticked) => ({ noun: $t('dataDownloads.packagesSelected'), playbookId: "change-research", description: $t('dataDownloads.tickedPackagesBecomeOneTask'), draft: () => packagesDraft(ticked.map((it) => ({ title: nameOf(it), registry: kindLabel(it), value: it.value, previous: it.previous, change: it.change })), period) })}
           columns={[
             text<Item>("name", $t('dataDownloads.package'), nameOf, (it) => <button type="button" className="flex min-w-0 flex-col text-left" onClick={() => setOpen(it)}><span className="truncate text-primary underline-offset-4 hover:underline">{nameOf(it)}</span>{it.name !== nameOf(it) ? <span className="truncate text-xs text-muted-foreground">{it.name}</span> : null}</button>),
+            ...(items.some((it) => it.groupName) ? [text<Item>("group", $t('dataDownloads.groupCol'), (it) => it.groupName ?? "", (it) => it.groupName ? <span className="inline-flex items-center gap-1"><Tag tone="slate">{it.groupName}</Tag>{it.isPrimary ? <Tag tone="blue">{$t('dataDownloads.primaryBadge')}</Tag> : null}</span> : <span className="text-muted-foreground">—</span>)] : []),
             text<Item>("kind", $t('dataDownloads.source'), kindLabel, (it) => <span className="text-muted-foreground">{kindLabel(it)}</span>),
             count<Item>("value", $t('common.selectedPeriod'), (it) => it.value), count<Item>("previous", $t('dataDownloads.previousPeriod'), (it) => it.previous),
             { ...count<Item>("change", $t('common.change'), (it) => it.change), cell: ({ row }) => { const c = row.original.change; return c === null ? <span>—</span> : <Delta value={c} />; } },

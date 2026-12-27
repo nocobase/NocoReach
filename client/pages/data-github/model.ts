@@ -15,7 +15,9 @@ export type Figures = {
   externalPrsOpened: number | null; externalPrsMerged: number | null; externalPrsClosed: number | null; prMergeHours: number | null; issueCloseHours: number | null;
 };
 export type Kind = "own" | "ai" | "search" | "community" | "content" | "github" | "other";
-export type Snapshot<T> = { date: string; comparedWith: string | null; dates: string[]; series: Record<string, (number | null)[]>; lines?: (T & { key: string; values: (number | null)[] })[]; items: (T & { key: string; count: number; uniques: number; share: number | null; previous: number | null })[] };
+export type SnapshotItem<T> = T & { key: string; count: number; uniques: number; share: number | null; previous: number | null; appearances?: number };
+export type SnapshotWindowed<T> = { snapshots: number; days: number; from: string; to: string; comparedFrom: string | null; comparedTo: string | null; dates: string[]; items: SnapshotItem<T>[] };
+export type Snapshot<T> = { date: string; comparedWith: string | null; dates: string[]; series: Record<string, (number | null)[]>; lines?: (T & { key: string; values: (number | null)[] })[]; windowed?: SnapshotWindowed<T> | null; items: SnapshotItem<T>[] };
 export type Referrer = { referrer: string; kind: Kind };
 export type PopularPath = { path: string; title: string; area: string };
 export type Contributor = { login: string; anonymous: boolean; url: string | null; commits: number; previous: number | null; total: number | null; firstCommit: string | null; external: boolean | null };
@@ -29,7 +31,7 @@ export type View = {
   history?: History;
   totals?: { stars: number | null; forks: number | null; watchers: number | null; contributors: number | null; releases: number | null; releaseDownloads: number | null; openIssues: number | null; openPrs: number | null };
   figures?: Figures; previous?: Figures | null; daily?: Row[]; previousDaily?: Row[];
-  sources?: { date: string; total: number; ai: number; kinds: { kind: Kind; count: number; share: number | null }[] } | null;
+  sources?: { date: string; total: number; ai: number; kinds: { kind: Kind; count: number; share: number | null }[]; windowed?: { snapshots: number; days: number; from: string; to: string; total: number; ai: number; kinds: { kind: Kind; count: number; share: number | null }[] } } | null;
   composition?: { languages: { name: string; bytes: number; share: number | null }[]; topics: string[] };
   tables?: {
     referrers: Snapshot<Referrer> | null; paths: Snapshot<PopularPath> | null; contributors: Contributor[]; issues: Item[]; pulls: Item[]; releases: Release[];

@@ -21,6 +21,18 @@ import { GOOGLE_ENDPOINTS, googleJson, jsonRequest } from './google-client.js';
 import { calendarDateInTimeZone, resolveGa4SyncRange } from './google-sync.js';
 import { providerOf } from './ai-providers.js';
 import { aiTrafficRequests, aiTrafficOf } from './ai-traffic.js';
+import {
+  andFilter,
+  buildBotExpression,
+  buildTrafficFilter,
+  detectBehavioralClusters,
+  detectReferralSpam,
+  detectResolutionClusters,
+  isNonProdHost,
+  normalizeHosts,
+  normalizeTrafficMode,
+  type TrafficMode,
+} from './traffic-integrity.js';
 import { Ga4Requests } from './ga4-requests.js';
 import { Ga4ReportCache } from './ga4-report-cache.js';
 import { GA4_HISTORY_CACHE_MS, GA4_PARTIAL_CACHE_MS, GA4_TODAY_CACHE_MS, GA4_REALTIME_CACHE_MS } from '../../shared/ga4-cache.js';
@@ -208,22 +220,114 @@ class WebsiteReport{
  // so the hour is the property's rather than UTC's; one held past its time is used while it is refreshed. A project with
  // no GA4 property has nothing to read ahead, and no zone to look up.
  async dayRead(id:string|number,property:string){if(!property)return false;if(!this.zones.has(property))await this.timeZone(id,property);return !this.nightRead(property,businessNow(this.p,id,'google'));}
- period(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[]}={}){return this.periodPart('period',id,property,w,options,()=>this.readPeriod(id,property,w));}
+ period(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[];trafficMode?:TrafficMode;hosts?:string[]}={}){
+  const trafficMode=normalizeTrafficMode(options.trafficMode),hosts=normalizeHosts(options.hosts);
+  const keyExtra=trafficMode==='all'&&!hosts.length?[]:[trafficMode,hosts];
+  return this.periodPart('period',id,property,w,{...options,keyExtra},async()=>{
+   const filter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:options.cutoff,settledThrough:options.settledThrough,view:options.view});
+   return this.readPeriod(id,property,w,filter);
+  });}
  // The other report tables of the same window, with the same lifetime; their own family, so neither part's copy retires
  // the other's.
- periodTables(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[]}={}){return this.periodPart('period-tables',id,property,w,options,()=>this.readTables(id,property,w));}
+ periodTables(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[];trafficMode?:TrafficMode;hosts?:string[]}={}){
+  const trafficMode=normalizeTrafficMode(options.trafficMode),hosts=normalizeHosts(options.hosts);
+  const keyExtra=trafficMode==='all'&&!hosts.length?[]:[trafficMode,hosts];
+  return this.periodPart('period-tables',id,property,w,{...options,keyExtra},async()=>{
+   const filter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:options.cutoff,settledThrough:options.settledThrough,view:options.view});
+   return this.readTables(id,property,w,filter);
+  });}
+ // Traffic integrity & bot radar: detects non-production hosts, headless viewports, bad browsers,
+ // referral spam and statistically anomalous clusters, then returns clean human vs bot summaries,
+ // daily trends, per-host split and top bot-targeted landing pages.
+ integrity(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[]}={}){
+  return this.periodPart('integrity',id,property,w,options,()=>this.readIntegrity(id,property,w));}
+ async resolveTrafficFilter(id:string|number,property:string,w:unknown,{trafficMode,hosts,cutoff,settledThrough,view}:{trafficMode:TrafficMode;hosts:string[];cutoff?:string;settledThrough?:string;view?:unknown[]}){
+  if(trafficMode==='all'&&!hosts.length)return undefined;
+  if(trafficMode==='all')return buildTrafficFilter({trafficMode:'all',hosts,nonProdHosts:[],behavioralClusters:[]});
+  const info=await this.integrity(id,property,w,{cutoff,settledThrough,view});
+  const spec=info?.filterSpec||{nonProdHosts:[],behavioralClusters:[]};
+  return buildTrafficFilter({trafficMode,hosts,nonProdHosts:spec.nonProdHosts||[],behavioralClusters:spec.behavioralClusters||[]});}
+ async readIntegrity(id:string|number,property:string,w:any){
+  let projectDomains:string[]=[];
+  try{const proj=await this.p.project?.(id);if(Array.isArray(proj?.domains))projectDomains=proj.domains;}catch{}
+  const current=[range(w.start,w.end)];
+  const probeMets=['sessions','activeUsers','newUsers','engagedSessions','userEngagementDuration','screenPageViews','keyEvents'];
+  const [hostRep,resRep,clusterRep,sourceRep]=await this.batch(id,property,[
+   request(['hostName'],probeMets,current,'sessions',50),
+   request(['screenResolution'],probeMets,current,'sessions',80),
+   request(['screenResolution','sessionDefaultChannelGroup','country','operatingSystemWithVersion','browser','newVsReturning'],probeMets,current,'sessions',80),
+   request(['sessionSource','sessionMedium'],probeMets,current,'sessions',60),
+  ]);
+  const hostRows=rowsOf(hostRep),resRows=rowsOf(resRep),clusterRows=rowsOf(clusterRep),sourceRows=rowsOf(sourceRep);
+  const nonProdHosts=hostRows.map(r=>String(r.hostName||'')).filter(h=>h&&isNonProdHost(h,projectDomains));
+  const {specs:behavioralClusters,summaries:behSummaries}=detectBehavioralClusters(clusterRows);
+  const resSummaries=detectResolutionClusters(resRows);
+  const refSummaries=detectReferralSpam(sourceRows);
+  const clusters=[...resSummaries,...behSummaries,...refSummaries].sort((a,b)=>b.sessions-a.sessions).slice(0,12);
+  const humanFilter=buildTrafficFilter({trafficMode:'human',hosts:[],nonProdHosts,behavioralClusters});
+  const botFilter=buildTrafficFilter({trafficMode:'bot',hosts:[],nonProdHosts,behavioralClusters});
+  const totalFilter=nonProdHosts.length?{notExpression:{filter:{fieldName:'hostName',inListFilter:{values:nonProdHosts,caseSensitive:true}}}}:undefined;
+  const dayLimit=Math.max(1000,(w.days||Math.ceil((Date.parse(w.end)-Date.parse(w.start))/86400000)+1)*2);
+  const [totalTotRep,humanTotRep,botTotRep,humanDailyRep,botDailyRep,botHostRep,botLandingRep]=await this.batch(id,property,[
+   request([],SESSION,current,null,null,totalFilter),
+   request([],SESSION,current,null,null,humanFilter),
+   request([],SESSION,current,null,null,botFilter),
+   request(['date'],['sessions','activeUsers','screenPageViews','engagedSessions'],current,null,dayLimit,humanFilter),
+   request(['date'],['sessions','activeUsers','screenPageViews','engagedSessions'],current,null,dayLimit,botFilter),
+   request(['hostName'],['sessions','activeUsers','screenPageViews','engagedSessions','keyEvents'],current,'sessions',50,botFilter),
+   request(['hostName','landingPagePlusQueryString'],['sessions','userEngagementDuration','engagedSessions','keyEvents'],current,'sessions',15,botFilter),
+  ]);
+  const total=values(rowsOf(totalTotRep)[0]||{}),human=values(rowsOf(humanTotRep)[0]||{}),bot=values(rowsOf(botTotRep)[0]||{});
+  const nonProdSet=new Set(nonProdHosts);
+  const nonProd=hostRows.filter(r=>nonProdSet.has(String(r.hostName||''))).reduce((acc,r)=>({sessions:acc.sessions+(r.sessions||0),users:acc.users+(r.activeUsers||0),views:acc.views+(r.screenPageViews||0)}),{sessions:0,users:0,views:0});
+  const botByHost=new Map(rowsOf(botHostRep).map(r=>[String(r.hostName||''),r]));
+  const hosts=hostRows.map(r=>{
+   const host=String(r.hostName||''),isNonProd=nonProdSet.has(host),totalSessions=r.sessions||0,botRow=botByHost.get(host),botSessions=isNonProd?0:(botRow?.sessions||0);
+   const humanSessions=isNonProd?0:Math.max(0,totalSessions-botSessions);
+   const humanEngaged=isNonProd?0:Math.max(0,(r.engagedSessions||0)-(botRow?.engagedSessions||0));
+   return {host,isNonProd,totalSessions,humanSessions,botSessions,botShare:totalSessions&&!isNonProd?botSessions/totalSessions:0,humanEngagementRate:humanSessions?humanEngaged/humanSessions:0,views:r.screenPageViews||0,keyEvents:r.keyEvents||0};
+  }).filter(h=>h.host&&h.totalSessions>0).sort((a,b)=>b.totalSessions-a.totalSessions);
+  const fmtDay=d=>`${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`;
+  const hByDate=new Map(rowsOf(humanDailyRep).map(r=>[fmtDay(r.date),r]));
+  const bByDate=new Map(rowsOf(botDailyRep).map(r=>[fmtDay(r.date),r]));
+  const dates=[...new Set([...hByDate.keys(),...bByDate.keys()])].filter(d=>inWindow(d,w.start,w.end)).sort();
+  const daily=dates.map(date=>{
+   const hr=hByDate.get(date),br=bByDate.get(date),hs=hr?.sessions||0,bs=br?.sessions||0,ts=hs+bs;
+   return {date,humanSessions:hs,botSessions:bs,totalSessions:ts,botShare:ts?bs/ts:0,humanUsers:hr?.activeUsers||0,botUsers:br?.activeUsers||0};
+  });
+  const botLandingPages=rowsOf(botLandingRep).map(r=>{
+   const s=r.sessions||0;
+   return {host:String(r.hostName||''),path:String(r.landingPagePlusQueryString||'/'),sessions:s,avgEngSec:s?(r.userEngagementDuration||0)/s:0,engagementRate:s?(r.engagedSessions||0)/s:0,keyEvents:r.keyEvents||0};
+  });
+  const denomSess=(human.sessions||0)+(bot.sessions||0)||total.sessions||0;
+  const denomUsers=(human.users||0)+(bot.users||0)||total.users||0;
+  const denomKey=(human.keyEvents||0)+(bot.keyEvents||0)||total.keyEvents||0;
+  return {
+   summary:{total,human,bot,nonProd,botShare:denomSess?(bot.sessions||0)/denomSess:0,botUserShare:denomUsers?(bot.users||0)/denomUsers:0,botKeyEventShare:denomKey?(bot.keyEvents||0)/denomKey:0},
+   daily,hosts,clusters,botLandingPages,
+   filterSpec:{nonProdHosts,behavioralClusters},
+   missing:[],complete:Boolean(totalTotRep&&humanTotRep&&botTotRep),
+  };}
  // AI Search › AI traffic over the same window, with the same lifetime and its own family (ai-traffic.ts).
- aiTraffic(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[]}={}){return this.periodPart('ai-traffic',id,property,w,options,()=>this.readAiTraffic(id,property,w));}
- async readAiTraffic(id,property,w){const reports=await this.batch(id,property,aiTrafficRequests(w));if(!reports[1])fail(systemMessageText('dataViews.ga4ReadFailed'),502);
+ aiTraffic(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[];trafficMode?:TrafficMode;hosts?:string[]}={}){
+  const trafficMode=normalizeTrafficMode(options.trafficMode),hosts=normalizeHosts(options.hosts);
+  const keyExtra=trafficMode==='all'&&!hosts.length?[]:[trafficMode,hosts];
+  return this.periodPart('ai-traffic',id,property,w,{...options,keyExtra},async()=>{
+   const filter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:options.cutoff,settledThrough:options.settledThrough,view:options.view});
+   return this.readAiTraffic(id,property,w,filter);
+  });}
+ async readAiTraffic(id,property,w,extraFilter?){
+  const reqs=aiTrafficRequests(w).map(r=>extraFilter?{...r,dimensionFilter:andFilter(r.dimensionFilter,extraFilter)}:r);
+  const reports=await this.batch(id,property,reqs);if(!reports[1])fail(systemMessageText('dataViews.ga4ReadFailed'),502);
   return aiTrafficOf(w,reports.map(r=>r?rowsOf(r):null));}
- periodPart(part:string,id:string|number,property:string,w:unknown,{cutoff,settledThrough,view}:{cutoff?:string;settledThrough?:string;view?:unknown[]},read:()=>Promise<unknown>){const now=businessNow(this.p,id,'google'),guessed=this.zones.get(property)?.confirmed===false;
-  return this.history.load(String(id),[part,...this.scope(id,property),w],async()=>({...await read(),window:w,...(cutoff?{cutoff}:{}),...(settledThrough?{settledThrough}:{})}),value=>{const left=untilMidnight(this.endZone(property),now),since=24*HOUR-left;return value.complete===false||value.missing.length?Math.min(GA4_PARTIAL_CACHE_MS,left):this.nightRead(property,now)?MORNING_READ_HOUR*HOUR-since:left;},
-   (value,cacheExpiresAt,saved)=>({...value,cacheExpiresAt:Math.min(cacheExpiresAt,Date.now()+(guessed?GA4_PARTIAL_CACHE_MS:untilMidnight(this.endZone(property),now))),...saved}),view?{family:[part,...this.scope(id,property),...view]}:{});}
- async readPeriod(id,property,w){const both=[range(w.start,w.end,'current'),range(w.previousStart,w.previousEnd,'previous')];
+ periodPart(part:string,id:string|number,property:string,w:unknown,{cutoff,settledThrough,view,keyExtra=[]}:{cutoff?:string;settledThrough?:string;view?:unknown[];keyExtra?:unknown[]},read:()=>Promise<unknown>){const now=businessNow(this.p,id,'google'),guessed=this.zones.get(property)?.confirmed===false;
+  return this.history.load(String(id),[part,...this.scope(id,property),w,...keyExtra],async()=>({...await read(),window:w,...(cutoff?{cutoff}:{}),...(settledThrough?{settledThrough}:{})}),value=>{const left=untilMidnight(this.endZone(property),now),since=24*HOUR-left;return value.complete===false||value.missing.length?Math.min(GA4_PARTIAL_CACHE_MS,left):this.nightRead(property,now)?MORNING_READ_HOUR*HOUR-since:left;},
+   (value,cacheExpiresAt,saved)=>({...value,cacheExpiresAt:Math.min(cacheExpiresAt,Date.now()+(guessed?GA4_PARTIAL_CACHE_MS:untilMidnight(this.endZone(property),now))),...saved}),view?{family:[part,...this.scope(id,property),...view,...keyExtra]}:{});}
+ async readPeriod(id,property,w,extraFilter?){const both=[range(w.start,w.end,'current'),range(w.previousStart,w.previousEnd,'previous')];
   const reports=await this.batch(id,property,[
-   request([],SESSION,both),
-   request(['date'],SESSION,both,null,Math.max(1000,(w.days||Math.ceil((Date.parse(w.end)-Date.parse(w.start))/86400000)+1)*2)),
-   ...this.tableRequests(w,FIRST_TABLES,[]),
+   request([],SESSION,both,null,null,extraFilter),
+   request(['date'],SESSION,both,null,Math.max(1000,(w.days||Math.ceil((Date.parse(w.end)-Date.parse(w.start))/86400000)+1)*2),extraFilter),
+   ...this.tableRequests(w,FIRST_TABLES,[],extraFilter),
   ]);
   const [totalsReport,dailyReport,...rest]=reports;if(!totalsReport)fail(systemMessageText('dataViews.ga4ReadFailed'),502);
   const totals=Object.fromEntries(rowsOf(totalsReport).map(r=>[r.dateRange,values(r)]));
@@ -236,12 +340,12 @@ class WebsiteReport{
   if(w.all){out.totals.previous=null;out.previousDaily=[];}
   return out;}
  // The whole period has no changes, so it reads none: eight reports.
- async readTables(id,property,w){const changes=w.all?[]:LONE_CHANGES,reports=await this.batch(id,property,this.tableRequests(w,REST_TABLES,changes));
+ async readTables(id,property,w,extraFilter?){const changes=w.all?[]:LONE_CHANGES,reports=await this.batch(id,property,this.tableRequests(w,REST_TABLES,changes,extraFilter));
   return {...this.tablesOf(w,REST_TABLES,changes,reports),complete:reports.every(Boolean)};}
  // A table's report, over both periods with the order and limit of its change when paired, then the changes read alone.
- tableRequests(w,names,changeNames){const both=[range(w.start,w.end,'current'),range(w.previousStart,w.previousEnd,'previous')],current=[range(w.start,w.end)];
-  return [...names.map(n=>{const t=TABLES[n],c=CHANGES[n];return pairedIn(w,n)?request(t.dims,t.metrics||SESSION,both,c.order,c.limit):request(t.dims,t.metrics||SESSION,current,t.order||'sessions',t.limit);}),
-   ...changeNames.map(n=>{const c=CHANGES[n];return request([c.dim],c.metrics,both,c.order,c.limit);})];}
+ tableRequests(w,names,changeNames,extraFilter?){const both=[range(w.start,w.end,'current'),range(w.previousStart,w.previousEnd,'previous')],current=[range(w.start,w.end)];
+  return [...names.map(n=>{const t=TABLES[n],c=CHANGES[n];return pairedIn(w,n)?request(t.dims,t.metrics||SESSION,both,c.order,c.limit,extraFilter):request(t.dims,t.metrics||SESSION,current,t.order||'sessions',t.limit,extraFilter);}),
+   ...changeNames.map(n=>{const c=CHANGES[n];return request([c.dim],c.metrics,both,c.order,c.limit,extraFilter);})];}
  // `missing` names the tables GA4 refused, a paired one with its change; a change report read alone that it refuses only
  // leaves that part out of the explanation.
  tablesOf(w,names,changeNames,reports){const out={tables:{},missing:[],changes:{}};
@@ -253,37 +357,76 @@ class WebsiteReport{
  // Like the period report, it keeps the `settledThrough` of the day it was read.
  async row(id,property,w,v){const table=String(v.table||''),t=TABLES[table];if(!t)fail(systemMessageText('dataViews.unknownGa4Report'),400);const dims=v.dims||{};
   const pairs=(ROW_KEYS[table]||t.dims).map(k=>{const x=dims[k];if(typeof x!=='string'||x.length>2000)fail(systemMessageText('dataViews.ga4RowMissing'),400);return [k,x];});
+  const trafficMode=normalizeTrafficMode(v.trafficMode),hosts=normalizeHosts(v.hosts);
+  const keyExtra=trafficMode==='all'&&!hosts.length?[]:[trafficMode,hosts];
   const dates=[w.start,w.end,w.previousStart,w.previousEnd,Boolean(w.all)];// A new window answers from the same row's previous one while it is read, so the row keeps the window it holds,
   // and the `settledThrough` of the day it was read.
-  return this.history.load(String(id),['row',...this.scope(id,property),dates,table,pairs],async()=>({...await this.readRow(id,property,w,{table,pairs}),window:w,...(v.settledThrough?{settledThrough:v.settledThrough}:{})}),()=>v.settled===true?GOOGLE_SAVED_REPORT_MS:GA4_HISTORY_CACHE_MS,(value,cacheExpiresAt,saved)=>({...value,cacheExpiresAt,...saved}),Array.isArray(v.view)?{family:['row',...this.scope(id,property),table,pairs,...v.view,Math.round((Date.parse(w.end)-Date.parse(w.start))/86400000)+1,Boolean(w.all)]}:{});}
- async readRow(id,property,w,{table,pairs}){const t=TABLES[table];
-  const metrics=t.metrics||SESSION,both=[range(w.start,w.end,'current'),range(w.previousStart,w.previousEnd,'previous')],filter=exact(pairs);
-  const [daysReport,totalsReport]=await this.batch(id,property,[request(['date'],metrics,both,null,Math.max(1000,(w.days||Math.ceil((Date.parse(w.end)-Date.parse(w.start))/86400000)+1)*2),filter),request([],metrics,both,null,null,filter)]);
+  return this.history.load(String(id),['row',...this.scope(id,property),dates,table,pairs,...keyExtra],async()=>{
+   const extraFilter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:w.end,settledThrough:v.settledThrough,view:v.view});
+   return {...await this.readRow(id,property,w,{table,pairs,extraFilter}),window:w,...(v.settledThrough?{settledThrough:v.settledThrough}:{})};
+  },()=>v.settled===true?GOOGLE_SAVED_REPORT_MS:GA4_HISTORY_CACHE_MS,(value,cacheExpiresAt,saved)=>({...value,cacheExpiresAt,...saved}),Array.isArray(v.view)?{family:['row',...this.scope(id,property),table,pairs,...v.view,Math.round((Date.parse(w.end)-Date.parse(w.start))/86400000)+1,Boolean(w.all),...keyExtra]}:{});}
+ async readRow(id,property,w,{table,pairs,extraFilter}){const t=TABLES[table];
+  const metrics=t.metrics||SESSION,both=[range(w.start,w.end,'current'),range(w.previousStart,w.previousEnd,'previous')],filter=andFilter(exact(pairs),extraFilter);
+  const reqs=[request(['date'],metrics,both,null,Math.max(1000,(w.days||Math.ceil((Date.parse(w.end)-Date.parse(w.start))/86400000)+1)*2),filter),request([],metrics,both,null,null,filter)];
+  if(table==='event'){
+   const current=[range(w.start,w.end)];
+   reqs.push(
+    request(['hostName','pagePath'],EVENT,current,'eventCount',10,filter),
+    request(['sessionDefaultChannelGroup'],EVENT,current,'eventCount',10,filter),
+   );
+  }
+  const [daysReport,totalsReport,eventPagesRep,eventChannelsRep]=await this.batch(id,property,reqs);
   if(!daysReport||!totalsReport)fail(systemMessageText('dataViews.ga4ReadFailed'),502);
   const day=d=>`${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`,days=rowsOf(daysReport),totals=Object.fromEntries(rowsOf(totalsReport).map(r=>[r.dateRange,values(r)]));
   const value={daily:days.filter(r=>r.dateRange==='current'&&inWindow(day(r.date),w.start,w.end)).map(r=>({date:day(r.date),...values(r)})).sort((a,b)=>a.date.localeCompare(b.date)),
    previousDaily:days.filter(r=>r.dateRange==='previous'&&inWindow(day(r.date),w.previousStart,w.previousEnd)).map(r=>({date:day(r.date),...values(r)})).sort((a,b)=>a.date.localeCompare(b.date)),
-   totals:{current:totals.current||null,previous:totals.previous||null}};
+   totals:{current:totals.current||null,previous:totals.previous||null},
+   ...(table==='event'?{
+    topPages:rowsOf(eventPagesRep).map(r=>({host:String(r.hostName||''),path:String(r.pagePath||'/'),events:r.eventCount||0,users:r.activeUsers||0,keyEvents:r.keyEvents||0})),
+    topChannels:rowsOf(eventChannelsRep).map(r=>({channel:String(r.sessionDefaultChannelGroup||''),events:r.eventCount||0,users:r.activeUsers||0,keyEvents:r.keyEvents||0})),
+   }:{})};
   if(w.all){value.totals.previous=null;value.previousDaily=[];}
   return value;}
 
- // 今天: today so far against yesterday and the same weekday last week, up to the same hour in the property's time
+ // Today: today so far against yesterday and the same weekday last week, up to the same hour in the property's time
  // zone. GA4 has data up to `reached` (never past the clock hour, unless the zone is unconfirmed and the clock would
  // be guessed); the last SETTLING_HOURS of those are still filling in, so the totals, the comparison and the sources
  // all stop at `through`, before them. The hourly line still draws the partial hours, marked from `through`.
- // It is kept with Traffic's reports (`GoogleReportCache`), so after GA4_TODAY_CACHE_MS, or a restart, a page that
- // accepts a saved copy (`acceptSaved`) is answered at once with the last read of the same day while a new one is read;
- // two GA4 rounds one after the other took 4.7 s on 2026-11-06. The day is in the key, so another day's read never answers.
- async today(id:string|number,property:string){const zone=await this.timeZone(id,property),date=calendarDateInTimeZone(zone,new Date(businessNow(this.p,id,'google')));
-  return this.history.load(String(id),['today',...this.scope(id,property),date],()=>this.readToday(id,property),()=>GA4_TODAY_CACHE_MS,
+ // Supports optional trafficMode ('human' | 'bot' | 'all') and host filtering using the same integrity rules.
+ async today(id:string|number,property:string,options:{trafficMode?:TrafficMode;hosts?:string[]}={}){
+  const zone=await this.timeZone(id,property),date=calendarDateInTimeZone(zone,new Date(businessNow(this.p,id,'google')));
+  const trafficMode=normalizeTrafficMode(options.trafficMode),hosts=normalizeHosts(options.hosts);
+  const keyExtra=trafficMode==='all'&&!hosts.length?[]:[trafficMode,hosts];
+  return this.history.load(String(id),['today',...this.scope(id,property),date,...keyExtra],()=>this.readToday(id,property,{trafficMode,hosts}),()=>GA4_TODAY_CACHE_MS,
    // A copy being replaced is asked for again soon, so the card shows the new read within seconds.
    (value,cacheExpiresAt,saved)=>({...value,cacheExpiresAt:saved?.refreshing?Date.now()+GOOGLE_REFRESH_POLL_MS:cacheExpiresAt,...saved}));}
- async readToday(id,property){
+ async readToday(id,property,options:{trafficMode?:TrafficMode;hosts?:string[]}={}){
   const zone=await this.timeZone(id,property),now=new Date(businessNow(this.p,id,'google')),date=calendarDateInTimeZone(zone,now);
+  const trafficMode=normalizeTrafficMode(options.trafficMode),hosts=normalizeHosts(options.hosts);
+  let extraFilter,sourceExtraFilter;
+  if(trafficMode!=='all'||hosts.length){
+   let spec={nonProdHosts:[],behavioralClusters:[]};
+   if(trafficMode!=='all'){
+    try{
+     const end=new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+     const start=new Date(Date.parse(end+'T00:00:00Z')-27*86400000).toISOString().slice(0,10);
+     const prevStart=new Date(Date.parse(start+'T00:00:00Z')-28*86400000).toISOString().slice(0,10);
+     const prevEnd=new Date(Date.parse(start+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+     const info=await this.integrity(id,property,{start,end,days:28,previousStart:prevStart,previousEnd:prevEnd},{cutoff:end,view:['28','','']});
+     if(info?.filterSpec)spec=info.filterSpec;
+    }catch{
+     // Fall back to deterministic Layer 1 rules if integrity probe is unavailable.
+    }
+   }
+   extraFilter=buildTrafficFilter({trafficMode,hosts,nonProdHosts:spec.nonProdHosts||[],behavioralClusters:spec.behavioralClusters||[]});
+   // Today's source breakdown queries sessionSource + sessionMedium + hour; substitute
+   // Direct channel with sessionSource='(direct)' so both Layer 1 and Layer 2 filters stay within GA4's 9-dimension limit.
+   sourceExtraFilter=buildTrafficFilter({trafficMode,hosts,nonProdHosts:spec.nonProdHosts||[],behavioralClusters:spec.behavioralClusters||[],sourceQuery:true});
+  }
   const clock=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));
   const hourNow=Number(clock.hour),days=[range('today','today','today'),range('yesterday','yesterday','yesterday'),range('7daysAgo','7daysAgo','lastWeek')];
   const confirmed=this.zones.get(property)?.confirmed!==false;
-  const [hourly]=await this.batch(id,property,[request(['hour'],['screenPageViews','sessions','keyEvents'],days,null,100)]);
+  const [hourly]=await this.batch(id,property,[request(['hour'],['screenPageViews','sessions','keyEvents'],days,null,100,extraFilter)]);
   const hours=Array.from({length:24},(_,h)=>({hour:h,today:null,yesterday:0,lastWeek:0}));let last=-1;
   for(const r of rowsOf(hourly)){const h=parseInt(r.hour,10);if(!(h>=0&&h<24))continue;const slot=hours[h];
    if(r.dateRange==='today'){slot.today=r.screenPageViews;if(r.screenPageViews||r.sessions)last=Math.max(last,h);}else slot[r.dateRange]=r.screenPageViews;}
@@ -293,13 +436,15 @@ class WebsiteReport{
   // sources over the same hours, so they add up to no more than the sessions beside them.
   let totals={today:null,yesterday:null,lastWeek:null},sources=[];
   if(through>0){const hoursIn=[...new Set(Array.from({length:through},(_,h)=>[String(h),String(h).padStart(2,'0')]).flat())],upToHour={filter:{fieldName:'hour',inListFilter:{values:hoursIn}}};
-   const [upTo,bySource]=await this.batch(id,property,[request([],['activeUsers','screenPageViews','sessions','keyEvents'],days,null,null,upToHour),
-    request(['sessionSource','sessionMedium'],['sessions','activeUsers'],[range('today','today')],'sessions',10,upToHour)]);
+   const [upTo,bySource]=await this.batch(id,property,[request([],['activeUsers','screenPageViews','sessions','keyEvents'],days,null,null,andFilter(upToHour,extraFilter)),
+    request(['sessionSource','sessionMedium'],['sessions','activeUsers'],[range('today','today')],'sessions',10,andFilter(upToHour,sourceExtraFilter))]);
    for(const r of rowsOf(upTo))totals[r.dateRange]={users:r.activeUsers,views:r.screenPageViews,sessions:r.sessions,keyEvents:r.keyEvents};sources=rowsOf(bySource);}
   const lastWeekDate=new Date(Date.parse(date+'T00:00:00Z')-7*86400000).toISOString().slice(0,10);
   const value={timeZone:zone,timeZoneConfirmed:confirmed,date,lastWeekDate,time:`${clock.hour}:${clock.minute}`,through,reached,hours,totals,
    fullDay:{yesterday:sum('yesterday',24),lastWeek:sum('lastWeek',24)},
-   sources:sources.map(r=>({source:r.sessionSource||'(direct)',medium:r.sessionMedium||'',sessions:r.sessions,users:r.activeUsers,ai:aiOf(r.sessionSource,r.sessionMedium)})),fetchedAt:now.toISOString()};
+   sources:sources.map(r=>({source:r.sessionSource||'(direct)',medium:r.sessionMedium||'',sessions:r.sessions,users:r.activeUsers,ai:aiOf(r.sessionSource,r.sessionMedium)})),
+   ...(trafficMode!=='all'?{trafficMode}:{}),...(hosts.length?{hosts}:{}),
+   fetchedAt:now.toISOString()};
   return value;}
 
  // 实时: GA4's last 30 minutes. The Realtime API has no source dimension, so where these visitors came from is not here.

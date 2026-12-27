@@ -3,11 +3,50 @@ import type { Tone } from "#components/reach/tag";
 import { formatCount, formatDate, formatPercent, localDateKey } from '#lib/format';
 // 下载量: what server/nocoreach/downloads-view.ts answers, and how its names and numbers read.
 
-export type Registry = "npm" | "pypi" | "docker" | "github";
+export type Registry = "npm" | "npmmirror" | "pypi" | "docker" | "github";
 export type Item = {
   id: string; registry: Registry; kind: "downloads" | "pulls" | "assets"; name: string; title: string; url: string;
   value: number | null; previous: number | null; change: number | null; complete: boolean; total: number | null; since: string | null;
   average: number | null; peak: { date: string; value: number } | null; latest: { version: string; published: string | null } | null;
+  groupId?: string; groupName?: string; isPrimary?: boolean;
+};
+export type PackageGroupConfig = {
+  id: string;
+  name: string;
+  primaryId: string;
+  packageIds: string[];
+  mode: "primary" | "sum";
+};
+export type GroupMember = {
+  id: string;
+  title: string;
+  name: string;
+  registry: Registry;
+  kind: "downloads" | "pulls" | "assets";
+  value: number | null;
+  previous: number | null;
+  change: number | null;
+  total: number | null;
+  isPrimary: boolean;
+};
+export type PackageGroup = {
+  id: string;
+  name: string;
+  mode: "primary" | "sum";
+  primaryId: string;
+  primaryTitle: string;
+  registry: Registry;
+  kind: "downloads" | "pulls" | "assets";
+  value: number | null;
+  previous: number | null;
+  change: number | null;
+  complete: boolean;
+  total: number | null;
+  since: string | null;
+  average: number | null;
+  peak: { date: string; value: number } | null;
+  latest: { version: string; published: string | null } | null;
+  members: GroupMember[];
 };
 export type Row = { date: string; [id: string]: number | string | null };
 export type Share = { name: string; count: number; share: number | null };
@@ -20,6 +59,7 @@ export type View = {
   window?: { start: string; end: string; days: number; previousStart: string; previousEnd: string };
   sync?: { at: string; ok: boolean; errors: string[] } | null;
   items?: Item[]; daily?: Row[]; previousDaily?: Row[];
+  groups?: PackageGroup[]; groupDaily?: Row[]; previousGroupDaily?: Row[];
   releases?: { tags: { id: string; package: string; registry: Registry; tag: string; version: string; published: string | null }[]; published: Record<Registry, number | null> };
   versions?: { id: string; package: string; at: string; total: number; rows: Share[] }[];
   environment?: {
@@ -30,9 +70,14 @@ export type View = {
   coverage?: { id: string; image: string; read: number; total: number | null; rows: { channel: Channel; tags: number; builds: number; archs: { name: string; count: number }[]; maxSize: number | null; pushed: string | null }[] }[];
 };
 
-export const REGISTRY: Record<Registry, string> = { npm: "npm", pypi: "PyPI", docker: "Docker Hub", github: "GitHub" };
-// What a figure counts: npm or PyPI downloads, Docker pulls, or GitHub release-file downloads.
-export const kindLabel = (it: Item) => (it.kind === "pulls" ? $t('dataDownloads.dockerPulls') : it.kind === "assets" ? $t('dataDownloads.releaseFiles') : $t('dataDownloads.registryDownloads', { 0: REGISTRY[it.registry] }));
+export const REGISTRY: Record<Registry, string> = { npm: "npm", npmmirror: "npmmirror", pypi: "PyPI", docker: "Docker Hub", github: "GitHub" };
+// What a figure counts: npm, npmmirror or PyPI downloads, Docker pulls, or GitHub release-file downloads.
+export const kindLabel = (it: Pick<Item, "kind" | "registry">) =>
+  it.kind === "pulls"
+    ? $t('dataDownloads.dockerPulls')
+    : it.kind === "assets"
+      ? $t('dataDownloads.releaseFiles')
+      : $t('dataDownloads.registryDownloads', { 0: REGISTRY[it.registry] });
 // Channels in words, as the dist-tags are (UI review 2026-10-23: "latest", "alpha" and "beta" stayed English beside the translated release channel).
 export const CHANNEL: Record<Channel, { label: () => string; tone: Tone }> = {
   latest: { label: () => $t('dataDownloads.latestVersion'), tone: "blue" }, release: { label: () => $t('dataDownloads.channelRelease'), tone: "green" }, line: { label: () => $t('dataDownloads.channelLine'), tone: "slate" },
