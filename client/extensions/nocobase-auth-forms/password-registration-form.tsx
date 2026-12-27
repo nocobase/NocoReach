@@ -1,3 +1,4 @@
+import { FeedbackForm } from '#components/feedback-form';
 import {
   useId,
   useState,
@@ -11,7 +12,7 @@ import { FieldGroup } from '#components/ui/field';
 import { Input } from '#components/ui/input';
 
 import { invalidProps } from './field-props.js';
-import { AuthField, AuthFormStatus, AuthFormSubmit } from './form-parts.js';
+import { AuthField, AuthFormSubmit } from './form-parts.js';
 
 export interface PasswordRegistrationValues {
   readonly name: string;
@@ -91,14 +92,16 @@ export function PasswordRegistrationForm({
     (event: { target: { value: string } }): void =>
       setValues((current) => ({ ...current, [field]: event.target.value }));
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = async (
+    event: FormEvent<HTMLFormElement>,
+  ): Promise<void> => {
     event.preventDefault();
     if (values.password !== values.confirmation) {
       setMismatch(true);
       return;
     }
     setMismatch(false);
-    void onSubmit({
+    await onSubmit({
       name: values.name.trim(),
       username: values.username.trim(),
       email: values.email.trim(),
@@ -106,52 +109,67 @@ export function PasswordRegistrationForm({
     });
   };
 
-  const confirmationError = mismatch ? labels.passwordMismatch : undefined;
+  const confirmationError =
+    mismatch && values.password !== values.confirmation
+      ? labels.passwordMismatch
+      : undefined;
 
   return (
-    <form className={className} onSubmit={handleSubmit}>
+    <FeedbackForm
+      submitting={submitting}
+      error={error}
+      errorContent={error}
+      className={className}
+      onSubmit={handleSubmit}
+    >
       <FieldGroup>
         <AuthField
+          required
           error={fieldErrors?.name}
           id={ids.name}
           label={labels.name}
-          required
         >
           <Input
             autoComplete='name'
             autoFocus
             id={ids.name}
+            name='name'
             onChange={set('name')}
+            // ui-component-exception: FeedbackForm sets noValidate and reports this constraint under the field in the interface language, so no browser message shows
             required
             value={values.name}
             {...invalidProps(ids.name, fieldErrors?.name)}
           />
         </AuthField>
         <AuthField
+          required
           error={fieldErrors?.username}
           id={ids.username}
           label={labels.username}
-          required
         >
           <Input
             autoComplete='username'
             id={ids.username}
+            name='username'
             onChange={set('username')}
+            // ui-component-exception: FeedbackForm sets noValidate and reports this constraint under the field in the interface language, so no browser message shows
             required
             value={values.username}
             {...invalidProps(ids.username, fieldErrors?.username)}
           />
         </AuthField>
         <AuthField
+          required
           error={fieldErrors?.email}
           id={ids.email}
           label={labels.email}
-          required
         >
           <Input
             autoComplete='email'
             id={ids.email}
+            name='email'
             onChange={set('email')}
+            // ui-component-exception: FeedbackForm sets noValidate and reports this constraint under the field in the interface language, so no browser message shows
             required
             type='email'
             value={values.email}
@@ -159,15 +177,17 @@ export function PasswordRegistrationForm({
           />
         </AuthField>
         <AuthField
+          required
           error={fieldErrors?.password}
           id={ids.password}
           label={labels.password}
-          required
         >
           <Input
             autoComplete='new-password'
             id={ids.password}
+            name='password'
             onChange={set('password')}
+            // ui-component-exception: FeedbackForm sets noValidate and reports this constraint under the field in the interface language, so no browser message shows
             required
             type='password'
             value={values.password}
@@ -175,28 +195,30 @@ export function PasswordRegistrationForm({
           />
         </AuthField>
         <AuthField
+          required
           error={confirmationError}
           id={ids.confirmation}
           label={labels.confirmPassword}
-          required
         >
           <Input
             autoComplete='new-password'
             id={ids.confirmation}
+            name='confirmation'
             onChange={set('confirmation')}
+            // ui-component-exception: FeedbackForm sets noValidate and reports this constraint under the field in the interface language, so no browser message shows
             required
             type='password'
             value={values.confirmation}
             {...invalidProps(ids.confirmation, confirmationError)}
           />
         </AuthField>
-        {error ? <AuthFormStatus type='error'>{error}</AuthFormStatus> : null}
+
         <AuthFormSubmit footer={footer}>
           <Button className='w-full' disabled={submitting} type='submit'>
             {submitting ? labels.submitting : labels.submit}
           </Button>
         </AuthFormSubmit>
       </FieldGroup>
-    </form>
+    </FeedbackForm>
   );
 }

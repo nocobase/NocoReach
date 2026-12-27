@@ -1,3 +1,4 @@
+import { FeedbackForm } from '#components/feedback-form';
 import {
   useId,
   useState,
@@ -11,7 +12,7 @@ import { FieldGroup } from '#components/ui/field';
 import { Input } from '#components/ui/input';
 
 import { invalidProps } from './field-props.js';
-import { AuthField, AuthFormStatus, AuthFormSubmit } from './form-parts.js';
+import { AuthField, AuthFormSubmit } from './form-parts.js';
 import { PasswordInput } from './password-input.js';
 
 export interface PasswordLoginValues {
@@ -71,13 +72,21 @@ export function PasswordLoginForm({
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = async (
+    event: FormEvent<HTMLFormElement>,
+  ): Promise<void> => {
     event.preventDefault();
-    void onSubmit({ identifier: identifier.trim(), password });
+    await onSubmit({ identifier: identifier.trim(), password });
   };
 
   return (
-    <form className={className} onSubmit={handleSubmit}>
+    <FeedbackForm
+      submitting={submitting}
+      error={error}
+      errorContent={error}
+      className={className}
+      onSubmit={handleSubmit}
+    >
       <FieldGroup>
         <AuthField
           error={fieldErrors?.identifier}
@@ -88,7 +97,9 @@ export function PasswordLoginForm({
             autoComplete='username'
             autoFocus
             id={identifierId}
+            name='identifier'
             onChange={(event) => setIdentifier(event.target.value)}
+            // ui-component-exception: FeedbackForm sets noValidate and reports this constraint under the field in the interface language, so no browser message shows
             required
             value={identifier}
             {...invalidProps(identifierId, fieldErrors?.identifier)}
@@ -104,6 +115,7 @@ export function PasswordLoginForm({
             autoComplete='current-password'
             hideLabel={labels.hidePassword}
             id={passwordId}
+            name='password'
             onChange={(event) => setPassword(event.target.value)}
             required
             showLabel={labels.showPassword}
@@ -111,13 +123,13 @@ export function PasswordLoginForm({
             {...invalidProps(passwordId, fieldErrors?.password)}
           />
         </AuthField>
-        {error ? <AuthFormStatus type='error'>{error}</AuthFormStatus> : null}
+
         <AuthFormSubmit footer={footer}>
           <Button className='w-full' disabled={submitting} type='submit'>
             {submitting ? labels.submitting : labels.submit}
           </Button>
         </AuthFormSubmit>
       </FieldGroup>
-    </form>
+    </FeedbackForm>
   );
 }

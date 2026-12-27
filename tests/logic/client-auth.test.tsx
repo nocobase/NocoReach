@@ -39,6 +39,8 @@ vi.mock('@nocobase/app-plugin-authentication/client/actions', () => ({
 }));
 
 vi.mock('@nocobase/app-plugin-authentication/client', () => ({
+  useAuthenticatorSignInMethods: (methods: unknown[]) => methods,
+  useAuthenticatorSignInButtons: () => [],
   useSignUpAvailable: () => signUpAvailable.value,
   usePasswordResetCapability: () => resetCapability,
 }));

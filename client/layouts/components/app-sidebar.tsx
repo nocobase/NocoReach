@@ -26,6 +26,7 @@ import {
 import { TooltipProvider } from '#components/ui/tooltip';
 
 import { useSidebarPreference } from '../use-sidebar-preference.js';
+import { useShellKeyboardFit } from '../use-shell-keyboard-fit.js';
 import { AppBrand } from './app-brand.js';
 
 // The layouts compose shadcn's Sidebar without editing `components/ui/sidebar.tsx`, so the primitive stays as the
@@ -36,6 +37,7 @@ import { AppBrand } from './app-brand.js';
  * (`use-sidebar-preference.ts`) so every layout on this origin opens it the same way. Whether the phone's sheet is
  * open stays local to the layout.
  */
+
 export function AppSidebarProvider({
   children,
 }: {
@@ -43,11 +45,13 @@ export function AppSidebarProvider({
 }): ReactElement {
   const [collapsed, setCollapsed] = useSidebarPreference();
   useSuppressSidebarShortcut();
+  const fitKeyboard = useShellKeyboardFit();
   return (
     <SidebarProvider
+      ref={fitKeyboard}
       open={!collapsed}
       onOpenChange={(open) => setCollapsed(!open)}
-      className='h-svh bg-background'
+      className='min-h-0 h-dvh bg-background'
       // shadcn's 16rem and 3rem, in spacing units: a density preset that changes the unit scales the sidebar together
       // with the items inside it (the provider's documented way to set the widths).
       style={

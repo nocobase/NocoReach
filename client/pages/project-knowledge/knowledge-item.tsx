@@ -1,3 +1,4 @@
+import { OwnDiscardQuestion } from '#components/route-overlay';
 import {
   $legacyText,
   $t,
@@ -190,6 +191,7 @@ function ItemDrawer({
         ) : undefined
       }
     >
+      <OwnDiscardQuestion />
       <ItemForm save={save}>
         <div className='grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]'>
           <label className='nr-field'>

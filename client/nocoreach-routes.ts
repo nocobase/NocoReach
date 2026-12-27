@@ -1,4 +1,4 @@
-import { agentsRoute, runtimesRoute, modelsRoute, usageRoute } from '@nocobase/app-plugin-agents/client/routes';
+import { runtimesRoute, modelsRoute, usageRoute } from '@nocobase/app-plugin-agents/client/routes';
 import { demoModeRoutes } from '@nocobase/app-plugin-demo-mode/client';
 import { CONTENT_WORKSHOP } from './lib/features.js';
 // NocoReach's business pages keep the classic portal paths (apps/portal/src/routes.tsx), so links inside them keep
@@ -60,7 +60,7 @@ import {
 } from '@nocobase/app-client/plugins';
 
 import { useNocoReachLocale } from './i18n/index.js';
-import { RUNTIMES_ACCESS } from './pages/agents/access.js';
+import { MODELS_ACCESS, RUNNER_ACCESS, RUNTIMES_ACCESS, USAGE_ACCESS } from './pages/agents/access.js';
 
 type Loader = () => Promise<{ default: ComponentType<object> }>;
 
@@ -207,10 +207,10 @@ export const nocoReachRoutes: AppClientRouteContribution = defineAppRoutes([
     // services and usage tabs are the Agents plugin's own pages under its own grants. The chat agent's settings open as
     // a dialog over the page.
     { ...page('agents', '/agents', () => import('./pages/agents/index.js'), { title: nav('agent'), icon: Bot, order: 1 }), children: [
-      { ...page('runner-agents', 'runner', () => import('./pages/agents/runner.js')), authz: agentsRoute.authz },
+      { ...page('runner-agents', 'runner', () => import('./pages/agents/runner.js')), authz: RUNNER_ACCESS },
       { ...runtimesRoute, path: 'runtimes', authz: RUNTIMES_ACCESS, componentLoader: gated(withRuntimesSharing) },
-      { ...modelsRoute, path: 'models', componentLoader: gated(modelsRoute.componentLoader) },
-      { ...usageRoute, path: 'usage', componentLoader: gated(usageRoute.componentLoader) },
+      { ...modelsRoute, authz: MODELS_ACCESS, path: 'models', componentLoader: gated(modelsRoute.componentLoader) },
+      { ...usageRoute, authz: USAGE_ACCESS, path: 'usage', componentLoader: gated(usageRoute.componentLoader) },
       page('online-agent-new', 'chat/new', () => import('./online-agent/edit.js')),
       page('online-agent-edit', 'chat/:onlineAgentId', () => import('./online-agent/edit.js')),
     ] },

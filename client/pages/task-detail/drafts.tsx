@@ -89,18 +89,18 @@ export function TaskDraftScope({
 export function TaskDraftNavigationGuard() {
   const { drafts, staying } = useDraftContext();
   const acknowledgedRef = useRef<Drafts>({});
-  useNavigationGuard(async () => {
+  useNavigationGuard(() => {
     // Between the task page and its article page the drafts stay on screen: neither left nor acknowledged.
     if (staying()) return true;
     const changed = Object.entries(drafts).some(
       ([key, entry]) => entry.dirty && acknowledgedRef.current[key] !== entry,
     );
     if (!changed) return true;
-    if (!(await confirmLeaveWithDrafts())) return false;
-    // Acknowledgement is not a save or discard: keep recovery and unload protection.
-    // Entry identity makes any later edit require confirmation again.
-    acknowledgedRef.current = drafts;
-    return true;
+    return confirmLeaveWithDrafts().then((confirmed) => {
+      // Entry identity makes any later edit require confirmation again.
+      if (confirmed) acknowledgedRef.current = drafts;
+      return confirmed;
+    });
   });
   return null;
 }

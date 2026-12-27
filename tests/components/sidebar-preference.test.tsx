@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useSidebarPreference } from '../../client/layouts/use-sidebar-preference';
 
-const key = 'nocobase:sidebar:collapsed';
+const key = 'nocobase:sidebar:collapsed:app:/main';
 
 describe('shared sidebar preference', () => {
   beforeEach(() => localStorage.clear());

@@ -1,11 +1,13 @@
 import type { ApplicationServiceProviderConstructor } from '@nocobase/app-server/application';
 
+import SubmissionProvider from './submission.js';
 import NocoReachProvider from './nocoreach.js';
 import OnlineAgentsProvider from './online-agents.js';
 import ManualTasksProvider from './manual-tasks.js';
 import TestDataProvider from '../test-data/provider.js';
 
 const serviceProviders: readonly ApplicationServiceProviderConstructor[] = [
+  SubmissionProvider,
   NocoReachProvider,
   OnlineAgentsProvider,
   ManualTasksProvider,

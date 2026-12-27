@@ -1,3 +1,4 @@
+import { OwnDiscardQuestion } from '#components/route-overlay';
 import {
   ApiClientError,
   useApiClient,
@@ -680,6 +681,7 @@ function CreateTask({
         )
       }
     >
+      <OwnDiscardQuestion />
       {step === 'idea' ? (
         <div className='space-y-4'>
           {alerts}
@@ -818,11 +820,11 @@ const playbookName = (playbook: ManualTaskDraftView['playbooks'][number]) =>
 // Where a chat model is set up: a link for those who may change model services, the place's name for the others.
 function ModelSetup() {
   const read = useCan({
-    resource: { type: 'settings', id: 'agents.services' },
+    resource: { type: 'resource', id: 'agents.services' },
     action: 'read',
   });
   const manage = useCan({
-    resource: { type: 'settings', id: 'agents.services' },
+    resource: { type: 'resource', id: 'agents.services' },
     action: 'manage',
   });
   const path = $t('manualTask.modelSettingsPath');

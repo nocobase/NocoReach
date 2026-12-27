@@ -1,4 +1,4 @@
-import { RunnerAgentsSection } from '@nocobase/app-plugin-agents/client/kit';
+import { RunnerAgentsSection } from '@nocobase/app-plugin-agents/client/page-kit/agents';
 import { useTranslation } from '@nocobase/i18n/client';
 import { $t } from '#i18n';
 import { PageContainer } from '#components/reach/page';
@@ -21,7 +21,7 @@ export function LocalAgents() {
       <header>
         <h2 className='sr-only'>{$t('common.runnerAgent')}</h2>
         <p className='mt-1.5 max-w-3xl text-sm text-muted-foreground'>
-          {t('agents.description')}
+          {t('agents.emptyDescription')}
         </p>
       </header>
       <RunnerAgentsSection />

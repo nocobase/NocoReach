@@ -105,7 +105,7 @@ describe('in Demo Mode', () => {
     expect(provider).not.toHaveBeenCalled();
 
     // Reads pass through: the same subtree keeps answering for a signed-in visitor.
-    const mail = await testApp.request('/mail/accounts', {
+    const mail = await testApp.request('/me/mail/accounts', {
       headers: { cookie },
     });
     expect(mail.status).toBe(200);

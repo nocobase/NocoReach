@@ -147,7 +147,7 @@ test('the distributed Runner accepts ACP registration and online tool and capaci
     enabledTools: ['amp'],
     capacity: { slots: 2, toolSlots: { amp: 1 } },
   });
-  const changed = await admin.fetch(`/agents/runners/${registered.runnerId}`, {
+  const changed = await admin.fetch(`/settings/agents/runners/${registered.runnerId}`, {
     method: 'PATCH',
     headers: {
       'content-type': 'application/json',
@@ -947,7 +947,7 @@ test('protocol 11 Runner claims a task, returns its result once, and handles can
   expect((await tasks.get(project, cancelledId)).artifacts).toHaveLength(0);
 
   // Generic retry must not create an unmapped plugin run; task retry creates both records.
-  const retryPath = `/agents/runs/${invalid.pluginRunId}/retry`;
+  const retryPath = `/settings/agents/runs/${invalid.pluginRunId}/retry`;
   const beforeRetry = (await agents.runs.list({ agentId: agent.id })).length;
   expect(
     (
@@ -972,7 +972,7 @@ test('protocol 11 Runner claims a task, returns its result once, and handles can
   );
   expect(
     (
-      await admin.fetch(`/agents/runs/${invalid.pluginRunId}/cancel`, {
+      await admin.fetch(`/settings/agents/runs/${invalid.pluginRunId}/cancel`, {
         method: 'POST',
         headers: { origin: 'http://localhost' },
       })
@@ -986,7 +986,7 @@ test('protocol 11 Runner claims a task, returns its result once, and handles can
     .resolve(userAdministrationServiceToken)
     .create({ ...credentials, name: 'Outsider' });
   const outsider = await signIn(testApp, credentials);
-  expect((await outsider.fetch('/agents/runs')).status).toBe(403);
+  expect((await outsider.fetch('/settings/agents/runs')).status).toBe(403);
   const hidden = await outsider.fetch(retryPath, {
     method: 'POST',
     headers: { origin: 'http://localhost' },
@@ -1057,7 +1057,7 @@ test('protocol 11 Runner claims a task, returns its result once, and handles can
     throw new Error('Control run must enqueue');
   await agents.runs.cancel(control.runId, actor);
   const controlRetry = await admin.fetch(
-    `/agents/runs/${control.runId}/retry`,
+    `/settings/agents/runs/${control.runId}/retry`,
     { method: 'POST', headers: { origin: 'http://localhost' } },
   );
   expect(controlRetry.status).toBe(200);
