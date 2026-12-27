@@ -108,7 +108,7 @@ vi.mock('@nocobase/app-plugin-authentication/client', () => ({
   }),
 }));
 vi.mock('@nocobase/app-plugin-authorization/client', () => {
-  const client = { revision: () => 0 };
+  const client = { revision: () => 0, can: () => Promise.resolve(true) };
   return {
     useAuthorizationClient: () => client,
     useAuthorizationRevision: () => 0,

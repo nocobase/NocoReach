@@ -91,6 +91,10 @@ class Members {
           user.id,
           ctx.state?.currentRoles || [],
         ),
+        // The projects this person joined: a role limited to its holder's projects reaches only these.
+        projects: [
+          ...((await this.p.db.access?.projectsOf(String(user.id))) ?? []),
+        ].sort(),
       };
       await next();
     };

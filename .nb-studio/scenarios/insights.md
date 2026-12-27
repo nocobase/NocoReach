@@ -7,7 +7,7 @@ function: Insights
   {
     "key": "insights.runAnalysis",
     "title": "Running the daily analysis requires the analyze capability",
-    "expected": "A member with the analyze capability runs the analysis again and sees new results; a view-only member reads Insights but sees no option to run analysis, and the request is refused.",
+    "expected": "After today's analysis failed, everyone who can read Insights sees the failure message, but only a member allowed to run the analysis in this project sees Run analysis again and gets new results; a view-only member, or a person who may run it only in projects they joined, sees no retry in any other project.",
     "permission": true
   },
   {

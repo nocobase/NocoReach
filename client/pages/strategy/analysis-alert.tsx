@@ -2,15 +2,18 @@ import { useCan } from '@nocobase/app-plugin-authorization/client';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '#components/ui/button';
+import { useBusinessAccess } from '#hooks/use-business-access';
 import { $t, translateSystemError } from '#i18n';
 import { formatTime } from '#lib/format';
 import type { AnalysisStatus } from './service';
 
 export function AnalysisAlert({
+  projectId,
   status,
   busy,
   onRun,
 }: {
+  projectId: number;
   status?: AnalysisStatus;
   busy: boolean;
   onRun: () => void;
@@ -40,6 +43,9 @@ export function AnalysisAlert({
     !manage.isPending &&
     !read.error &&
     !manage.error;
+  // Members who may only view Insights read the failure but get no retry; the server refuses the run either way.
+  const runAccess = useBusinessAccess('nrAnalysis.run', projectId);
+  const canRun = runAccess.can && !runAccess.isPending && !runAccess.error;
   const run = status?.runs[0];
   if (
     !status ||
@@ -99,11 +105,11 @@ export function AnalysisAlert({
         ) : (
           <span>{$t('strategy.analysisContactModelAdmin')}</span>
         )
-      ) : (
+      ) : canRun ? (
         <Button variant='outline' size='sm' disabled={busy} onClick={onRun}>
           {$t('strategy.runAnalysisAgain')}
         </Button>
-      )}
+      ) : null}
     </p>
   );
 }
