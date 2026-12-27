@@ -124,6 +124,9 @@ const SITE_ACTIONS: Record<Site, { use: string[]; configure: string[] }> = {
         'website',
         'websiteTables',
         'websiteIntegrity',
+        'websiteEvents',
+        'websiteEventAttribution',
+        'websiteEventConfig',
         'websiteRow',
         'aiTraffic',
         'websiteToday',
@@ -131,14 +134,17 @@ const SITE_ACTIONS: Record<Site, { use: string[]; configure: string[] }> = {
         'page',
       ]),
     ],
-    configure: list('nrGoogle', [
-      'configure',
-      'authorize',
-      'callback',
-      'resources',
-      'select',
-      'disconnect',
-    ]),
+    configure: [
+      ...list('nrGoogle', [
+        'configure',
+        'authorize',
+        'callback',
+        'resources',
+        'select',
+        'disconnect',
+      ]),
+      'nrDataViews.saveWebsiteEventConfig',
+    ],
   },
   github: {
     use: [

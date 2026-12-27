@@ -534,6 +534,38 @@ const SOURCES: Record<string, Source> = {
       };
     },
   },
+  events: {
+    page: 'Site & product › Events',
+    path: '/events',
+    access: ['nrDataViews', 'websiteEvents'],
+    ranges: WEB_RANGES,
+    async read(s, q) {
+      const v = obj(
+        await call(s, 'dataViews', 'websiteEvents', q.id, {
+          ...rangeOf(q),
+          trafficMode: 'human',
+        }),
+      );
+      if (v.connected === false) return NOT_CONNECTED;
+      if (!v.cutoff) return noData(null);
+      return {
+        dataThrough: v.cutoff,
+        window: v.window,
+        summary: {
+          totals: v.totals ?? null,
+          tiers: v.tiers ?? [],
+          funnel: v.funnel ?? [],
+          readiness: v.readiness ?? null,
+        },
+        tables: {
+          events: list(v.events),
+          tiers: list(v.tiers),
+          funnel: list(v.funnel),
+          daily: list(v.daily),
+        },
+      };
+    },
+  },
   page: {
     page: 'Site & product › Pages',
     path: '/content',
@@ -1570,6 +1602,7 @@ const DESCRIPTION = `Read the data the NocoReach data pages show, with the same 
 search: Search Console (queries, pages, striking, rising_queries, falling_queries, new_queries, rising_pages, falling_pages, new_pages, daily, countries, devices, appearances); filters.keyword and filters.page contain-match queries and pages, filters.country is a country.
 search_detail: one query (filters.keyword, exact) or page (filters.page, full URL): related (its pages or queries), daily.
 traffic: GA4 (page, landing, channel, sourceMedium, campaign, event, country, city, language, device, newVsReturning, browser, os, daily, page_changes, landing_changes, channel_changes); ranges 7, 28, 90, 3m, 12m, all or from/to.
+events: GA4 events and conversions (events, tiers, funnel, daily); human traffic filtered by default; ranges 7, 28, 90, 3m, 12m, all or from/to.
 page: one page's daily clicks, impressions and views (filters.page, URL or path).
 pages: every site page with visits, search clicks and impressions, last modified.
 audit: site audit (issues, pages). indexing: Google indexing of site pages (pages).

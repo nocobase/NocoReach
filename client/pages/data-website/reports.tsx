@@ -23,7 +23,7 @@ import {
 // opens its detail: its days against the period before, every figure with its change, and for pages the search queries.
 // Ticked sources go to the Agent as before (看懂这些访问), ticked pages and landing pages as 优化现有页面.
 import { useMemo, useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { createColumnHelper, type ColumnDef } from '@tanstack/react-table';
 import { ArrowUpRight, Search } from 'lucide-react';
 import {
@@ -69,6 +69,7 @@ import {
   visitSourcesDraft,
 } from '../seo-hand-off';
 import { useFreshData } from '../workspace-cache';
+import { eventDisplay } from '../data-events/model';
 import {
   aiName,
   change,
@@ -189,25 +190,39 @@ const VIEWS: Record<ViewId, View> = {
     id: 'event',
     label: 'dataWebsite.eventName',
     table: 'event',
-    text: (r) => r.dims.eventName,
+    text: (r) => {
+      const disp = eventDisplay(r.dims.eventName);
+      return `${disp.label} ${r.dims.eventName}`;
+    },
     name: (r) => {
       const eventName = r.dims.eventName;
+      const disp = eventDisplay(eventName);
       const auto = isAutomaticEvent(eventName);
       const suspectKey =
         Boolean(r.keyEvents) && (auto || /page_?view/i.test(eventName));
       return (
-        <span className='flex flex-wrap items-center gap-1.5'>
-          <span>{eventName}</span>
-          {r.keyEvents ? (
-            <Tag tone='green'>{$t('common.keyEvents')}</Tag>
-          ) : null}
-          {auto ? (
-            <Tag tone='slate'>{$t('dataWebsite.eventAutoTag')}</Tag>
-          ) : (
-            <Tag tone='blue'>{$t('dataWebsite.eventCustomTag')}</Tag>
-          )}
-          {suspectKey ? (
-            <Tag tone='amber'>{$t('dataWebsite.qualitySuspect')}</Tag>
+        <span className='flex flex-col gap-0.5'>
+          <span className='flex flex-wrap items-center gap-1.5'>
+            <span className='font-medium text-foreground'>{disp.label}</span>
+            <code className='rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-muted-foreground'>
+              {eventName}
+            </code>
+            {r.keyEvents ? (
+              <Tag tone='green'>{$t('common.keyEvents')}</Tag>
+            ) : null}
+            {auto ? (
+              <Tag tone='slate'>{$t('dataWebsite.eventAutoTag')}</Tag>
+            ) : (
+              <Tag tone='blue'>{$t('dataWebsite.eventCustomTag')}</Tag>
+            )}
+            {suspectKey ? (
+              <Tag tone='amber'>{$t('dataWebsite.qualitySuspect')}</Tag>
+            ) : null}
+          </span>
+          {disp.description ? (
+            <span className='text-[11px] text-muted-foreground'>
+              {disp.description}
+            </span>
           ) : null}
         </span>
       );
@@ -408,6 +423,7 @@ export function ReportCard({
   onToggleHost?: (host: string) => void;
   onClearHosts?: () => void;
 }) {
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [eventFilter, setEventFilter] = useState<EventKindFilter>('all');
   const prodHosts = useMemo(
@@ -525,6 +541,16 @@ export function ReportCard({
                     {$t(label)}
                   </button>
                 ))}
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='sm'
+                  className='ml-1 h-8 gap-1 text-xs'
+                  onClick={() => void navigate('/events')}
+                >
+                  <span>{$t('dataEvents.openEventsAnalysis')}</span>
+                  <ArrowUpRight className='size-3.5' />
+                </Button>
               </div>
             ) : null}
             {/* One row of tabs; how a tab's table is broken down is a dropdown in its toolbar, not a second row of

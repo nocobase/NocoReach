@@ -33,6 +33,17 @@ import {
   normalizeTrafficMode,
   type TrafficMode,
 } from './traffic-integrity.js';
+import {
+  AUTOMATIC_GA4_EVENTS,
+  normalizeEventConfig,
+  parseGa4CustomDimensions,
+  suggestedDimensionsForEvent,
+} from '../../shared/event-taxonomy.js';
+import {
+  buildEventAttribution,
+  buildEventsOverview,
+  resolveOrSessionGroups,
+} from './website-events.js';
 import { Ga4Requests } from './ga4-requests.js';
 import { Ga4ReportCache } from './ga4-report-cache.js';
 import { GA4_HISTORY_CACHE_MS, GA4_PARTIAL_CACHE_MS, GA4_TODAY_CACHE_MS, GA4_REALTIME_CACHE_MS } from '../../shared/ga4-cache.js';
@@ -152,7 +163,7 @@ class WebsiteReport{
  zonePending=new Map<string,Promise<string>>();
  tokens=new Map<string|number,{at:number;token:string}>();
  history:Ga4ReportCache;
- constructor(plugin){this.p=plugin;this.history=new Ga4ReportCache((plugin as {db?:LegacyDatabase}).db,'ga4-reports',(plugin as {app?:{logger?:{warn(message:string,meta?:Record<string,unknown>):void}}}).app?.logger);this.zones=new Map();this.liveCache=new Map();this.liveSummaryCache=new Map();}
+ constructor(plugin){this.p=plugin;this.history=new Ga4ReportCache((plugin as {db?:LegacyDatabase}).db,'ga4-reports',(plugin as {app?:{logger?:{warn(message:string,meta?:Record<string,unknown>):void}}}).app?.logger);this.zones=new Map();this.liveCache=new Map();this.liveSummaryCache=new Map();this.metaCache=new Map();}
  // The project's Google connection (proxy profile or simulated upstream), the same one the sync uses.
  json(id,url,init){return googleJson(url,init,this.p.googleFetch?.(id));}
  // Access tokens last an hour; keep one for 45 minutes so the per-minute realtime view does not refresh it every time.
@@ -320,6 +331,187 @@ class WebsiteReport{
   const reqs=aiTrafficRequests(w).map(r=>extraFilter?{...r,dimensionFilter:andFilter(r.dimensionFilter,extraFilter)}:r);
   const reports=await this.batch(id,property,reqs);if(!reports[1])fail(systemMessageText('dataViews.ga4ReadFailed'),502);
   return aiTrafficOf(w,reports.map(r=>r?rowsOf(r):null));}
+ // GA4 property metadata (registered custom dimensions and metrics), cached per property.
+ async metadata(id:string|number,property:string){
+  const key=JSON.stringify(this.scope(id,property)),hit=this.metaCache.get(key);
+  if(hit&&Date.now()-hit.at<hit.ttl)return {data:hit.data,ok:hit.ok};
+  try{
+   const data=await this.json(id,`${DATA}/properties/${property}/metadata`,{...jsonRequest(await this.token(id)),signal:AbortSignal.timeout(15000)});
+   this.metaCache.set(key,{at:Date.now(),data,ok:true,ttl:24*HOUR});
+   return {data,ok:true};
+  }catch(e){
+   this.p.app?.logger?.warn('NocoReach GA4 metadata lookup failed',{property,message:e?.message,code:e?.code,status:e?.status});
+   this.metaCache.set(key,{at:Date.now(),data:null,ok:false,ttl:5*MIN});
+   return {data:null,ok:false};
+  }
+ }
+ // Events & conversions overview: caches raw GA4 event aggregates per window and traffic filter,
+ // then applies the project's current event taxonomy config and GA4 metadata so config edits
+ // take effect immediately without extra GA4 requests.
+ async eventsOverview(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[];trafficMode?:TrafficMode;hosts?:string[];config?:unknown}={}){
+  const trafficMode=normalizeTrafficMode(options.trafficMode),hosts=normalizeHosts(options.hosts);
+  const keyExtra=trafficMode==='all'&&!hosts.length?[]:[trafficMode,hosts];
+  const [raw,meta]=await Promise.all([
+   this.periodPart('events-overview',id,property,w,{...options,keyExtra},async()=>{
+    const filter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:options.cutoff,settledThrough:options.settledThrough,view:options.view});
+    return this.readEventsOverview(id,property,w,filter);
+   }),
+   this.metadata(id,property),
+  ]);
+  // Query OR-deduplicated sessions per active tier / custom funnel step (`eventName IN [...]`)
+  // so each stage counts how many unique sessions completed at least one event in that stage.
+  const orGroups=resolveOrSessionGroups({eventRows:raw.eventRows||[],config:options.config});
+  let groupSessions={};
+  if(orGroups.length){
+   const groupsSig=orGroups.map(g=>g.key);
+   try{
+    const dedup=await this.periodPart('events-or-sessions',id,property,w,{...options,keyExtra:[...keyExtra,groupsSig]},async()=>{
+     const filter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:options.cutoff,settledThrough:options.settledThrough,view:options.view});
+     return this.readEventGroupSessions(id,property,w,orGroups,filter);
+    });
+    groupSessions=dedup?.groups||{};
+   }catch(e){
+    this.p.app?.logger?.warn('NocoReach GA4 OR-deduplicated funnel sessions skipped',{property,message:e?.message});
+   }
+  }
+  const built=buildEventsOverview({
+   window:raw.window||w,
+   totalsRows:raw.totalsRows||[],
+   eventRows:raw.eventRows||[],
+   dailySessionRows:raw.dailySessionRows||[],
+   dailyEventRows:raw.dailyEventRows||[],
+   groupSessions,
+   metadata:meta.data,
+   metadataAvailable:meta.ok,
+   config:options.config,
+   complete:raw.complete!==false,
+  });
+  return {
+   ...built,
+   window:raw.window||w,
+   ...(raw.cutoff?{cutoff:raw.cutoff}:{}),
+   ...(raw.settledThrough?{settledThrough:raw.settledThrough}:{}),
+   ...(raw.cacheExpiresAt?{cacheExpiresAt:raw.cacheExpiresAt}:{}),
+   ...(raw.savedAt?{savedAt:raw.savedAt}:{}),
+   ...(raw.refreshing?{refreshing:raw.refreshing}:{}),
+   ...(trafficMode!=='all'?{trafficMode}:{}),
+   ...(hosts.length?{hosts}:{}),
+  };
+ }
+ async readEventsOverview(id,property,w,extraFilter?){
+  const both=w.all?[range(w.start,w.end,'current')]:[range(w.start,w.end,'current'),range(w.previousStart,w.previousEnd,'previous')];
+  const current=[range(w.start,w.end)];
+  const dayLimit=Math.max(1000,(w.days||Math.ceil((Date.parse(w.end)-Date.parse(w.start))/86400000)+1)*2);
+  const customOnlyFilter={notExpression:{filter:{fieldName:'eventName',inListFilter:{values:[...AUTOMATIC_GA4_EVENTS],caseSensitive:true}}}};
+  const [totalsRep,eventsRep,dailySessRep,dailyEventsRep]=await this.batch(id,property,[
+   request([],['sessions','engagedSessions','activeUsers','keyEvents'],both,null,null,extraFilter),
+   request(['eventName'],EVENT,both,'eventCount',250,extraFilter),
+   request(['date'],['sessions','engagedSessions','keyEvents'],current,null,dayLimit,extraFilter),
+   request(['date','eventName'],['eventCount'],current,null,Math.min(10000,dayLimit*15),andFilter(customOnlyFilter,extraFilter)),
+  ]);
+  if(!totalsRep||!eventsRep)fail(systemMessageText('dataViews.ga4ReadFailed'),502);
+  return {
+   totalsRows:rowsOf(totalsRep),
+   eventRows:rowsOf(eventsRep),
+   dailySessionRows:rowsOf(dailySessRep),
+   dailyEventRows:rowsOf(dailyEventsRep),
+   missing:[...(!dailySessRep?['dailySessions']:[]),...(!dailyEventsRep?['dailyEvents']:[])],
+   complete:Boolean(totalsRep&&eventsRep&&dailySessRep&&dailyEventsRep),
+  };
+ }
+ async readEventGroupSessions(id,property,w,groups,extraFilter?){
+  const both=w.all?[range(w.start,w.end,'current')]:[range(w.start,w.end,'current'),range(w.previousStart,w.previousEnd,'previous')];
+  const reqs=groups.map(g=>{
+   const inFilter={filter:{fieldName:'eventName',inListFilter:{values:g.events,caseSensitive:true}}};
+   return request([],['sessions','activeUsers'],both,null,null,andFilter(inFilter,extraFilter));
+  });
+  const reps=await this.batch(id,property,reqs);
+  const out={};
+  groups.forEach((g,i)=>{
+   const rep=reps[i];
+   if(!rep)return;
+   let curSess=0,prevSess=0,curUsers=0,prevUsers=0,hasPrev=false;
+   for(const r of rowsOf(rep)){
+    if(r.dateRange==='previous'){prevSess+=r.sessions||0;prevUsers+=r.activeUsers||0;hasPrev=true;}
+    else{curSess+=r.sessions||0;curUsers+=r.activeUsers||0;}
+   }
+   out[g.key]={currentSessions:curSess,previousSessions:w.all?null:(hasPrev?prevSess:0),currentUsers:curUsers,previousUsers:w.all?null:(hasPrev?prevUsers:0)};
+  });
+  return {groups:out,missing:[],complete:reps.every(Boolean)};
+ }
+ // Single-event attribution: channels (with channel session denominators for conversion rate),
+ // sources/AI assistants, landing pages, triggering pages, and optional custom parameter breakdown.
+ async eventAttribution(id:string|number,property:string,w:unknown,options:{eventName:string;paramDimension?:string;cutoff?:string;settledThrough?:string;view?:unknown[];trafficMode?:TrafficMode;hosts?:string[];config?:unknown}){
+  const eventName=String(options.eventName||'').trim();
+  if(!eventName||eventName.length>150)fail(systemMessageText('dataViews.ga4RowMissing'),400);
+  const trafficMode=normalizeTrafficMode(options.trafficMode),hosts=normalizeHosts(options.hosts);
+  const meta=await this.metadata(id,property);
+  const registered=parseGa4CustomDimensions(meta.data);
+  const availableParams=suggestedDimensionsForEvent(eventName,registered);
+  const requestedParam=typeof options.paramDimension==='string'?options.paramDimension.trim():'';
+  const activeParam=requestedParam==='none'?null:(availableParams.find(d=>d.apiName===requestedParam||d.parameterName===requestedParam)||availableParams[0]||null);
+  const keyExtra=[eventName,activeParam?.apiName||'',...(trafficMode==='all'&&!hosts.length?[]:[trafficMode,hosts])];
+  const raw=await this.periodPart('event-attribution',id,property,w,{...options,keyExtra},async()=>{
+   const extraFilter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:options.cutoff,settledThrough:options.settledThrough,view:options.view});
+   return this.readEventAttribution(id,property,w,{eventName,extraFilter,activeParam});
+  });
+  const built=buildEventAttribution({
+   eventName,
+   window:raw.window||w,
+   totalsRows:raw.totalsRows||[],
+   dailyRows:raw.dailyRows||[],
+   channelRows:raw.channelRows||[],
+   channelSessionRows:raw.channelSessionRows||[],
+   sourceRows:raw.sourceRows||[],
+   landingRows:raw.landingRows||[],
+   pageRows:raw.pageRows||[],
+   paramRows:raw.paramRows||[],
+   availableParams,
+   activeParam,
+   config:normalizeEventConfig(options.config),
+  });
+  return {
+   ...built,
+   window:raw.window||w,
+   ...(raw.cutoff?{cutoff:raw.cutoff}:{}),
+   ...(raw.settledThrough?{settledThrough:raw.settledThrough}:{}),
+   ...(raw.cacheExpiresAt?{cacheExpiresAt:raw.cacheExpiresAt}:{}),
+   ...(raw.savedAt?{savedAt:raw.savedAt}:{}),
+   ...(raw.refreshing?{refreshing:raw.refreshing}:{}),
+  };
+ }
+ async readEventAttribution(id,property,w,{eventName,extraFilter,activeParam}){
+  const both=w.all?[range(w.start,w.end,'current')]:[range(w.start,w.end,'current'),range(w.previousStart,w.previousEnd,'previous')];
+  const current=[range(w.start,w.end)];
+  const eventFilter=andFilter(exact([['eventName',eventName]]),extraFilter);
+  const dayLimit=Math.max(1000,(w.days||Math.ceil((Date.parse(w.end)-Date.parse(w.start))/86400000)+1)*2);
+  const reqs=[
+   request([],EVENT,both,null,null,eventFilter),
+   request(['date'],EVENT,both,null,dayLimit,eventFilter),
+   request(['sessionDefaultChannelGroup'],EVENT,current,'eventCount',25,eventFilter),
+   request(['sessionDefaultChannelGroup'],['sessions','activeUsers'],current,'sessions',25,extraFilter),
+   request(['sessionSource','sessionMedium'],EVENT,current,'eventCount',30,eventFilter),
+   request(['landingPagePlusQueryString'],EVENT,current,'eventCount',25,eventFilter),
+   request(['hostName','pagePath'],EVENT,current,'eventCount',25,eventFilter),
+  ];
+  if(activeParam){
+   reqs.push(request([activeParam.apiName],EVENT,current,'eventCount',30,eventFilter));
+  }
+  const [totalsRep,dailyRep,chRep,chSessRep,srcRep,landRep,pageRep,paramRep]=await this.batch(id,property,reqs);
+  if(!totalsRep||!dailyRep)fail(systemMessageText('dataViews.ga4ReadFailed'),502);
+  return {
+   totalsRows:rowsOf(totalsRep),
+   dailyRows:rowsOf(dailyRep),
+   channelRows:rowsOf(chRep),
+   channelSessionRows:rowsOf(chSessRep),
+   sourceRows:rowsOf(srcRep),
+   landingRows:rowsOf(landRep),
+   pageRows:rowsOf(pageRep),
+   paramRows:paramRep?rowsOf(paramRep):[],
+   missing:[],
+   complete:Boolean(totalsRep&&dailyRep&&chRep&&chSessRep&&srcRep&&landRep&&pageRep),
+  };
+ }
  periodPart(part:string,id:string|number,property:string,w:unknown,{cutoff,settledThrough,view,keyExtra=[]}:{cutoff?:string;settledThrough?:string;view?:unknown[];keyExtra?:unknown[]},read:()=>Promise<unknown>){const now=businessNow(this.p,id,'google'),guessed=this.zones.get(property)?.confirmed===false;
   return this.history.load(String(id),[part,...this.scope(id,property),w,...keyExtra],async()=>({...await read(),window:w,...(cutoff?{cutoff}:{}),...(settledThrough?{settledThrough}:{})}),value=>{const left=untilMidnight(this.endZone(property),now),since=24*HOUR-left;return value.complete===false||value.missing.length?Math.min(GA4_PARTIAL_CACHE_MS,left):this.nightRead(property,now)?MORNING_READ_HOUR*HOUR-since:left;},
    (value,cacheExpiresAt,saved)=>({...value,cacheExpiresAt:Math.min(cacheExpiresAt,Date.now()+(guessed?GA4_PARTIAL_CACHE_MS:untilMidnight(this.endZone(property),now))),...saved}),view?{family:[part,...this.scope(id,property),...view,...keyExtra]}:{});}

@@ -1105,5 +1105,6 @@
   "nocoreach.nav.connections": "데이터 소스",
   "nocoreach.nav.proxyProfiles": "네트워크",
   "nocoreach.nav.demoData": "데모 관리",
-  "nocoreach.nav.members": "구성원 및 역할"
+  "nocoreach.nav.members": "구성원 및 역할",
+  "nocoreach.nav.events": "이벤트"
 }

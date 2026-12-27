@@ -18,6 +18,7 @@ import {
  */
 export const PAGE_SOURCES: Readonly<Record<string, readonly string[]>> = {
   'website-performance': ['ga4'],
+  'website-events': ['ga4'],
   'content-index': ['site'],
   'site-audit': ['site', 'dataforseo'],
   'data-github': ['github'],
@@ -71,6 +72,7 @@ export function bySources(
 // name a path: the longest that the link's path starts with wins.
 const PAGE_PATHS: readonly (readonly [string, string])[] = [
   ['/website', 'website-performance'],
+  ['/events', 'website-events'],
   ['/content', 'content-index'],
   ['/audit', 'site-audit'],
   ['/data/github', 'data-github'],

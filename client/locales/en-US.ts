@@ -72,6 +72,7 @@ const enUS = {
   'nocoreach.nav.site': 'Site & product',
   'nocoreach.nav.pages': 'Pages',
   'nocoreach.nav.traffic': 'Traffic',
+  'nocoreach.nav.events': 'Events',
   'nocoreach.nav.audit': 'Site audit',
   'nocoreach.nav.github': 'GitHub',
   'nocoreach.nav.downloads': 'Downloads',
