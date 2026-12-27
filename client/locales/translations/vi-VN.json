@@ -40,7 +40,47 @@
     "files.status.error": "Thất bại"
   },
   "status.refreshing": "Đang làm mới",
-  "settings.title": "Cài đặt",
+  "settings": {
+    "title": "Cài đặt hệ thống",
+    "back": "Quay lại",
+    "navigation": "Menu cài đặt",
+    "open": "Mở cài đặt hệ thống",
+    "leave": "Thoát cài đặt hệ thống",
+    "search": "Tìm cài đặt",
+    "clearSearch": "Xóa tìm kiếm",
+    "noMatches": "Không có cài đặt phù hợp",
+    "personal": {
+      "title": "Cài đặt cá nhân",
+      "navigation": "Menu cài đặt cá nhân",
+      "empty": "Chưa có cài đặt cá nhân.",
+      "appearance": {
+        "title": "Tùy chọn",
+        "description": "Chọn ngôn ngữ, chế độ màu và giao diện.",
+        "pageDescription": "Chọn ngôn ngữ, chế độ màu và giao diện riêng cho tài khoản của bạn.",
+        "languageSection": "Ngôn ngữ",
+        "language": "Ngôn ngữ giao diện",
+        "appearanceSection": "Chế độ màu và giao diện",
+        "preset": "Giao diện"
+      }
+    },
+    "home": {
+      "empty": "Không có cài đặt nào khả dụng."
+    },
+    "cancel": "Hủy",
+    "saving": "Đang lưu…",
+    "confirm": "Xác nhận",
+    "discardTitle": "Bỏ thay đổi?",
+    "discardHint": "Các thay đổi chưa lưu sẽ bị mất."
+  },
+  "network.offline": "Bạn đang ngoại tuyến. Hãy kiểm tra kết nối mạng.",
+  "network.unstable": "Kết nối không ổn định. Đã tạm dừng cập nhật tự động. Đang kết nối lại…",
+  "network.retry": "Thử lại ngay",
+  "network.showMore": "Xem toàn bộ thông báo",
+  "network.showLess": "Thu gọn",
+  "status.deniedPage": "Bạn không có quyền truy cập trang này.",
+  "status.reloadPage": "Tải lại trang",
+  "status.retryFailedDescription": "Không tải được. Tải lại trang có thể làm mất các thay đổi chưa lưu.",
+  "navigation.contentFailed": "Không thể tải menu.",
   "databaseExplorer": {
     "title": "Database",
     "description": "Browse database connections, table structures, indexes and constraints, read-only.",
@@ -705,7 +745,8 @@
     "themes": {
       "default": "Rộng rãi",
       "compact": "Gọn"
-    }
+    },
+    "saveFailed": "Không thể lưu tùy chọn. Vui lòng thử lại."
   },
   "app": {
     "title": "NocoReach"
@@ -740,7 +781,8 @@
     "breadcrumb": "Đường dẫn điều hướng",
     "breadcrumbMore": "Hiển thị các cấp ở giữa",
     "back": "Quay lại",
-    "backTo": "Quay lại {{label}}"
+    "backTo": "Quay lại {{label}}",
+    "moreActions": "Thao tác khác"
   },
   "dataTable": {
     "noResults": "Không có kết quả.",

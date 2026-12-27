@@ -2,11 +2,12 @@ import defaultConfigs from './config/index.js';
 import { createAppClientConfig } from '@nocobase/app-client';
 import { defineAppRuntime } from '@nocobase/app-client/runtime';
 
+import { headerActionOverrides, headerActions } from './header-actions.js';
 import locales from './locales/index.js';
+import routeComponentOverrides from './overrides/index.js';
 import plugins from './plugins.js';
 import reactProviders from './react-providers.js';
-import routeComponentOverrides from './overrides/index.js';
-import routes from './routes.js';
+import { createApplicationRoutes } from './routes.js';
 import serviceProviders from './service-provider.js';
 
 const appRuntime = defineAppRuntime({
@@ -16,12 +17,11 @@ const appRuntime = defineAppRuntime({
   serviceProviders,
   locales,
   reactProviders,
-  routes,
-  // NocoReach's Settings group is its own (client/nocoreach-routes.ts); plugins' System settings and Personal settings
-  // pages would add a second settings tree to the sidebar.
-  systemSettingsRoutes: false,
-  personalSettingsRoutes: false,
+  routes: () => createApplicationRoutes(),
   plugins,
+  headerActions,
+  headerActionOverrides,
+  // Plugin pages this application took over with `nocobase plugin eject`; the module is generated.
   routeComponentOverrides,
 });
 

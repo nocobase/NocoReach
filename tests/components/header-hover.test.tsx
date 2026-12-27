@@ -7,6 +7,11 @@ import { ThemeSettings } from '../../client/theme/theme-settings';
 import { UserMenu } from '../../client/layouts/components/user-menu';
 
 // Session requests belong to the authentication tests.
+vi.mock('@nocobase/app-client', async (original) => ({
+  ...(await original<typeof import('@nocobase/app-client')>()),
+  useClientApplication: () => ({ config: { get: () => 'page' } }),
+  useApiClient: () => ({ request: vi.fn() }),
+}));
 vi.mock('@nocobase/app-plugin-authentication/client', () => ({
   useAuthentication: () => ({
     session: { user: { id: 'operator', name: 'Operator' } },

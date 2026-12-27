@@ -40,7 +40,47 @@
     "files.status.error": "Failed"
   },
   "status.refreshing": "Обновление",
-  "settings.title": "Настройки",
+  "settings": {
+    "title": "Системные настройки",
+    "back": "Назад",
+    "navigation": "Меню настроек",
+    "open": "Открыть системные настройки",
+    "leave": "Выйти из системных настроек",
+    "search": "Поиск настроек",
+    "clearSearch": "Очистить поиск",
+    "noMatches": "Настройки не найдены",
+    "personal": {
+      "title": "Личные настройки",
+      "navigation": "Меню личных настроек",
+      "empty": "Личных настроек пока нет.",
+      "appearance": {
+        "title": "Параметры",
+        "description": "Выберите язык интерфейса, цветовую схему и тему.",
+        "pageDescription": "Выберите язык, цветовую схему и тему только для своей учётной записи.",
+        "languageSection": "Язык",
+        "language": "Язык интерфейса",
+        "appearanceSection": "Цветовая схема и тема",
+        "preset": "Тема"
+      }
+    },
+    "home": {
+      "empty": "Нет доступных настроек."
+    },
+    "cancel": "Отмена",
+    "saving": "Сохранение…",
+    "confirm": "Подтвердить",
+    "discardTitle": "Отменить изменения?",
+    "discardHint": "Несохранённые изменения будут потеряны."
+  },
+  "network.offline": "Нет сети. Проверьте подключение.",
+  "network.unstable": "Связь нестабильна. Автообновление приостановлено. Восстанавливаем связь…",
+  "network.retry": "Повторить сейчас",
+  "network.showMore": "Показать уведомление полностью",
+  "network.showLess": "Свернуть",
+  "status.deniedPage": "У вас нет доступа к этой странице.",
+  "status.reloadPage": "Обновить страницу",
+  "status.retryFailedDescription": "Ошибка загрузки. При обновлении страницы несохранённые изменения могут быть потеряны.",
+  "navigation.contentFailed": "Не удалось загрузить меню.",
   "databaseExplorer": {
     "title": "Database",
     "description": "Browse database connections, table structures, indexes and constraints, read-only.",
@@ -710,7 +750,8 @@
     "themes": {
       "default": "Просторная",
       "compact": "Компактная"
-    }
+    },
+    "saveFailed": "Не удалось сохранить настройку. Повторите попытку."
   },
   "app": {
     "title": "NocoReach"
@@ -745,7 +786,8 @@
     "breadcrumb": "Навигационная цепочка",
     "breadcrumbMore": "Показать промежуточные уровни",
     "back": "Назад",
-    "backTo": "Назад — {{label}}"
+    "backTo": "Назад — {{label}}",
+    "moreActions": "Другие действия"
   },
   "dataTable": {
     "noResults": "Нет результатов.",

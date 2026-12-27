@@ -1,3 +1,5 @@
+import { pagePermissionTitles } from './pages/settings/page-permission-titles.js';
+import { permissionPageCatalog } from './pages/settings/permission-catalog.js';
 import webPush from '@nocobase/app-plugin-notification-web-push/client';
 import foundation from '@nocobase/app-plugin-foundation/client';
 import config from '@nocobase/app-plugin-config/client';
@@ -29,7 +31,11 @@ import demoMode from '@nocobase/app-plugin-demo-mode/client';
 const clientPlugins: AppClientPlugins = defineClientPlugins([
   config(),
   authentication(),
-  authorization(),
+  // The Roles and permissions pages list this application's pages and business objects.
+  authorization({
+    pageCatalog: permissionPageCatalog,
+    pageTitles: pagePermissionTitles,
+  }),
   defaultAccess(),
   sharingRules(),
   restrictionRules(),

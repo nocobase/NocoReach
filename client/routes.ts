@@ -1,3 +1,6 @@
+import databaseExplorerRoutes from './pages/settings/database-explorer/routes.js';
+import personalSettingsRoutes from './pages/me/routes.js';
+import settingsShellRoutes from './pages/settings/shell-routes.js';
 import {
   defineAppRoutes,
   type AppClientRouteContribution,
@@ -79,11 +82,19 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
   },
 ]);
 
-// Management pages are application-owned since app-client 3.
+// The System settings shell shows only the modules a viewer may open. The Users and Authorization plugins contribute
+// their modules to the same shell as Database Explorer, `@nocobase/app-plugin-scheduler` adds Workflows and automation ›
+// Schedules, and `@nocobase/app-plugin-notification` adds Messages › Notifications.
+export function createApplicationRoutes(): readonly AppClientRouteContribution[] {
+  return [
+    appRoutes,
+    nocoReachRoutes,
+    settingsShellRoutes,
+    personalSettingsRoutes,
+    databaseExplorerRoutes,
+  ];
+}
 
-const routes: readonly AppClientRouteContribution[] = [
-  appRoutes,
-  nocoReachRoutes,
-];
+const routes: readonly AppClientRouteContribution[] = createApplicationRoutes();
 
 export default routes;

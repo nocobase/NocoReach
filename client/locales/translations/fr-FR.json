@@ -40,7 +40,47 @@
     "files.status.error": "Échec"
   },
   "status.refreshing": "Actualisation",
-  "settings.title": "Paramètres",
+  "settings": {
+    "title": "Paramètres système",
+    "back": "Retour",
+    "navigation": "Menu des paramètres",
+    "open": "Ouvrir les paramètres système",
+    "leave": "Quitter les paramètres système",
+    "search": "Rechercher un paramètre",
+    "clearSearch": "Effacer la recherche",
+    "noMatches": "Aucun paramètre correspondant",
+    "personal": {
+      "title": "Paramètres personnels",
+      "navigation": "Menu des paramètres personnels",
+      "empty": "Aucun paramètre personnel pour le moment.",
+      "appearance": {
+        "title": "Préférences",
+        "description": "Choisissez la langue, les couleurs et le thème.",
+        "pageDescription": "Choisissez la langue, les couleurs et le thème pour votre compte uniquement.",
+        "languageSection": "Langue",
+        "language": "Langue de l’interface",
+        "appearanceSection": "Couleurs et thème",
+        "preset": "Thème"
+      }
+    },
+    "home": {
+      "empty": "Aucun paramètre disponible."
+    },
+    "cancel": "Annuler",
+    "saving": "Enregistrement…",
+    "confirm": "Confirmer",
+    "discardTitle": "Ignorer les modifications ?",
+    "discardHint": "Les modifications non enregistrées seront perdues."
+  },
+  "network.offline": "Vous êtes hors ligne. Vérifiez votre connexion.",
+  "network.unstable": "Connexion instable. Les mises à jour automatiques sont suspendues. Reconnexion…",
+  "network.retry": "Réessayer maintenant",
+  "network.showMore": "Afficher le message complet",
+  "network.showLess": "Afficher moins",
+  "status.deniedPage": "Vous n’avez pas accès à cette page.",
+  "status.reloadPage": "Recharger la page",
+  "status.retryFailedDescription": "Échec du chargement. Les modifications non enregistrées risquent d’être perdues en rechargeant la page.",
+  "navigation.contentFailed": "Impossible de charger le menu.",
   "databaseExplorer": {
     "title": "Database",
     "description": "Browse database connections, table structures, indexes and constraints, read-only.",
@@ -705,7 +745,8 @@
     "themes": {
       "default": "Aéré",
       "compact": "Compact"
-    }
+    },
+    "saveFailed": "Impossible d’enregistrer votre préférence. Réessayez."
   },
   "app": {
     "title": "NocoReach"
@@ -740,7 +781,8 @@
     "breadcrumb": "Fil d’Ariane",
     "breadcrumbMore": "Afficher les niveaux intermédiaires",
     "back": "Retour",
-    "backTo": "Retour à {{label}}"
+    "backTo": "Retour à {{label}}",
+    "moreActions": "Plus d’actions"
   },
   "dataTable": {
     "noResults": "Aucun résultat.",

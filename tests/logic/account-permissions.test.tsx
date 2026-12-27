@@ -1,3 +1,4 @@
+import { NavigationGuardProvider } from '@nocobase/app-client';
 import {
   ClientApplicationContext,
   type ClientApplication,
@@ -24,7 +25,10 @@ import enUS from '../../client/locales/en-US.js';
 const AuthorizationProvider = reactProviders[0].component;
 
 const runtime = await createTestI18nRuntime({
-  application: { namespace: '@nocobase/app-template-default', resources: enUS },
+  application: {
+    namespace: 'test',
+    resources: { ...enUS, users: 'Users', apps: 'Apps' },
+  },
 });
 
 function I18n({ children }: { readonly children: ReactNode }) {
@@ -84,10 +88,12 @@ function setup(
   const tree = () => (
     <ClientApplicationContext.Provider value={app}>
       <MemoryRouter>
-        <AuthorizationProvider>
-          <Menu />
-          <ClientRoute route={routes[1]} />
-        </AuthorizationProvider>
+        <NavigationGuardProvider>
+          <AuthorizationProvider>
+            <Menu />
+            <ClientRoute route={routes[1]} />
+          </AuthorizationProvider>
+        </NavigationGuardProvider>
       </MemoryRouter>
     </ClientApplicationContext.Provider>
   );

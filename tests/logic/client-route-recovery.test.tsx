@@ -1,11 +1,29 @@
+import { NavigationGuardProvider } from '@nocobase/app-client';
+import { MemoryRouter } from 'react-router';
+import type { ReactElement } from 'react';
 import type {
   AppClientRegisteredRoute,
   AppClientRouteComponentModule,
 } from '@nocobase/app-client/plugins';
-import { act, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render as mount,
+  screen,
+} from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ClientRoute } from '../../client/routing/client-route.tsx';
+
+function render(element: ReactElement) {
+  return mount(element, {
+    wrapper: ({ children }) => (
+      <MemoryRouter>
+        <NavigationGuardProvider>{children}</NavigationGuardProvider>
+      </MemoryRouter>
+    ),
+  });
+}
 
 const access = vi.hoisted(() => ({ can: true, isPending: false }));
 
@@ -59,6 +77,33 @@ describe('client route loading beside the access check', () => {
       await screen.findByText('Recovered page', {}, ROUTE_LOAD_TIMEOUT),
     ).toBeVisible();
     expect(componentLoader).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains a hidden settings draft only while access is rechecked and discards it on denial', async () => {
+    const editor = {
+      ...guarded,
+      surface: 'systemSettings' as const,
+      componentLoader: async () => ({
+        default: () => <input aria-label='Role name' />,
+      }),
+    };
+    Object.assign(access, { can: true, isPending: false });
+    const view = render(<ClientRoute route={editor} />);
+    const input = await screen.findByLabelText('Role name');
+    fireEvent.change(input, { target: { value: 'Draft' } });
+    const check = (can: boolean, isPending: boolean) => {
+      Object.assign(access, { can, isPending });
+      view.rerender(<ClientRoute route={editor} />);
+    };
+    check(false, true);
+    expect(input).not.toBeVisible();
+    check(true, false);
+    expect(screen.getByLabelText('Role name')).toHaveValue('Draft');
+    check(false, true);
+    check(false, false);
+    expect(screen.queryByLabelText('Role name')).toBeNull();
+    check(true, false);
+    expect(screen.getByLabelText('Role name')).toHaveValue('');
   });
 
   it('shows Access denied rather than a load failure for a page the user may not open', async () => {

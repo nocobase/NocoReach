@@ -40,7 +40,47 @@
     "files.status.error": "Fehlgeschlagen"
   },
   "status.refreshing": "Aktualisieren",
-  "settings.title": "Einstellungen",
+  "settings": {
+    "title": "Systemeinstellungen",
+    "back": "Zurück",
+    "navigation": "Einstellungsmenü",
+    "open": "Systemeinstellungen öffnen",
+    "leave": "Systemeinstellungen verlassen",
+    "search": "Einstellungen durchsuchen",
+    "clearSearch": "Suche löschen",
+    "noMatches": "Keine passenden Einstellungen",
+    "personal": {
+      "title": "Persönliche Einstellungen",
+      "navigation": "Menü für persönliche Einstellungen",
+      "empty": "Noch keine persönlichen Einstellungen.",
+      "appearance": {
+        "title": "Einstellungen",
+        "description": "Sprache, Farbschema und Design wählen.",
+        "pageDescription": "Wählen Sie Sprache, Farbschema und Design für Ihr Konto.",
+        "languageSection": "Sprache",
+        "language": "Oberflächensprache",
+        "appearanceSection": "Farbschema und Design",
+        "preset": "Design"
+      }
+    },
+    "home": {
+      "empty": "Keine Einstellungen verfügbar."
+    },
+    "cancel": "Abbrechen",
+    "saving": "Wird gespeichert…",
+    "confirm": "Bestätigen",
+    "discardTitle": "Änderungen verwerfen?",
+    "discardHint": "Ungespeicherte Änderungen gehen verloren."
+  },
+  "network.offline": "Sie sind offline. Prüfen Sie Ihre Verbindung.",
+  "network.unstable": "Die Verbindung ist instabil. Automatische Updates pausieren. Verbindung wird wiederhergestellt…",
+  "network.retry": "Jetzt erneut versuchen",
+  "network.showMore": "Vollständigen Hinweis anzeigen",
+  "network.showLess": "Weniger anzeigen",
+  "status.deniedPage": "Sie haben keinen Zugriff auf diese Seite.",
+  "status.reloadPage": "Seite neu laden",
+  "status.retryFailedDescription": "Laden fehlgeschlagen. Beim Neuladen können ungespeicherte Änderungen verloren gehen.",
+  "navigation.contentFailed": "Menü konnte nicht geladen werden.",
   "databaseExplorer": {
     "title": "Database",
     "description": "Browse database connections, table structures, indexes and constraints, read-only.",
@@ -705,7 +745,8 @@
     "themes": {
       "default": "Großzügig",
       "compact": "Kompakt"
-    }
+    },
+    "saveFailed": "Einstellung konnte nicht gespeichert werden. Versuchen Sie es erneut."
   },
   "app": {
     "title": "NocoReach"
@@ -740,7 +781,8 @@
     "breadcrumb": "Pfadnavigation",
     "breadcrumbMore": "Zwischenebenen anzeigen",
     "back": "Zurück",
-    "backTo": "Zurück zu {{label}}"
+    "backTo": "Zurück zu {{label}}",
+    "moreActions": "Weitere Aktionen"
   },
   "dataTable": {
     "noResults": "Keine Ergebnisse.",
