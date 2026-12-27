@@ -1,3 +1,4 @@
+import fileUi from '../extensions/nocobase-file-component-ui/locales/en-US.js';
 import schedules from './schedules/en-US.js';
 import businessMessages from '../../shared/i18n/en.json';
 import systemEnUS from './system/en-US.js';
@@ -11,6 +12,9 @@ const enUS = {
   schedules,
   ...systemEnUS,
   ...agentChat,
+  ...fileUi,
+  'status.refreshing': 'Refreshing',
+  'settings.title': 'Settings',
   appearance: {
     ...systemEnUS.appearance,
     menu: 'Theme',

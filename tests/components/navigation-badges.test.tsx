@@ -212,7 +212,7 @@ it('discards visible counts on project and session boundaries and ignores delaye
   expect(badges().map((b) => b.textContent)).toEqual(['1']);
 });
 it('keeps count in the collapsed link name and tooltip while the primitive hides the visual badge', async () => {
-  localStorage.setItem('nocobase:sidebar:collapsed', 'true');
+  localStorage.setItem('nocobase:sidebar:collapsed:app:/main', 'true');
   const user = userEvent.setup();
   render(tree());
   const link = await screen.findByRole('link', { name: 'Tasks · 100' });

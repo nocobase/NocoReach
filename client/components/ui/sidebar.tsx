@@ -25,8 +25,6 @@ import {
 } from '#components/ui/tooltip';
 import { PanelLeftIcon } from 'lucide-react';
 
-const SIDEBAR_COOKIE_NAME = 'sidebar_state';
-const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 const SIDEBAR_WIDTH = '16rem';
 const SIDEBAR_WIDTH_MOBILE = '18rem';
 const SIDEBAR_WIDTH_ICON = '3rem';
@@ -82,8 +80,7 @@ function SidebarProvider({
         _setOpen(openState);
       }
 
-      // This sets the cookie to keep the sidebar state.
-      document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`;
+      // Persistence belongs to the application-scoped preference, not an origin-wide cookie.
     },
     [setOpenProp, open],
   );
@@ -146,6 +143,21 @@ function SidebarProvider({
         {children}
       </div>
     </SidebarContext.Provider>
+  );
+}
+
+/**
+ * Gives sidebar menus drawn outside the sidebar, such as the personal settings dialog's, the expanded state whatever
+ * the application sidebar's own, so collapsing the sidebar does not turn them into icons with tooltips.
+ */
+function SidebarExpandedScope({ children }: { children: React.ReactNode }) {
+  const context = useSidebar();
+  const value = React.useMemo<SidebarContextProps>(
+    () => ({ ...context, state: 'expanded', open: true }),
+    [context],
+  );
+  return (
+    <SidebarContext.Provider value={value}>{children}</SidebarContext.Provider>
   );
 }
 
@@ -698,6 +710,7 @@ function SidebarMenuSubButton({
 export {
   Sidebar,
   SidebarContent,
+  SidebarExpandedScope,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupAction,

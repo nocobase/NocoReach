@@ -4,6 +4,7 @@ import {
   mkdtemp,
   mkdir,
   readFile,
+  realpath,
   rm,
   symlink,
   writeFile,
@@ -17,7 +18,7 @@ import ts from 'typescript';
 import { expect, it } from 'vitest';
 
 it('resolves the compiled CLI distribution independently of the host root', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'nocoreach-dist-config-'));
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'nocoreach-dist-config-'));
   try {
     const source = await readFile(
       new URL('../../server/config/agents.ts', import.meta.url),

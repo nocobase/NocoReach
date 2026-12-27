@@ -38,11 +38,11 @@ function I18n({ children }: { readonly children: ReactNode }) {
   return <TestI18nProvider runtime={runtime}>{children}</TestI18nProvider>;
 }
 
-const preferenceKey = 'nocobase:sidebar:collapsed';
+const preferenceKey = 'nocobase:sidebar:collapsed:app:/main';
 
 function setCollapsed(collapsed: boolean) {
   localStorage.setItem(preferenceKey, String(collapsed));
-  window.dispatchEvent(new Event('nocobase:sidebar-preference-change'));
+  window.dispatchEvent(new Event('nocobase:sidebar-preference-change:app:/main'));
 }
 
 function page(name: string): AppClientRegisteredRoute {

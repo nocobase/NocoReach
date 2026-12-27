@@ -7,13 +7,43 @@ import {
   type AppQueueConfig,
 } from '@nocobase/app-server/queue';
 
-/**
- * Configurations queues can run on, under `backends`. None is the default: until `queue.default` names one, queues
- * run on the built-in memory configuration, which serves one process and writes its pending jobs under storage/queue
- * when the application stops, and which is reported at startup outside development. Name `memory` to keep that choice
- * without the report. Shared Redis queues require explicit registration of @nocobase/app-plugin-queue-redis/server.
- */
+/** Single-process persistence. Without default, the built-in local configuration remains selected. */
 const queue: AppConfigFactory<AppQueueConfig> = defineAppConfig({
+  fields: {
+    default: { type: 'string', references: 'queue.backends' },
+    'backends.*.concurrency': { type: 'number' },
+    'backends.*.attempts': { type: 'number' },
+    'backends.*.persistence.path': { type: 'string' },
+    'backends.*.rateLimit': { type: 'object' },
+    'backends.*.setupTimeoutMs': { type: 'number' },
+    'backends.*.shutdownTimeoutMs': { type: 'number' },
+    'backends.*.cancellationGraceMs': { type: 'number' },
+    'backends.*.removeOnComplete': { type: 'object' },
+    'backends.*.removeOnFail': { type: 'object' },
+    'backends.*.backoff': { type: 'object' },
+  },
+  variants: {
+    'backends.*': {
+      by: 'adapter',
+      fields: {
+        inMemory: [
+          'queueBackend',
+          'namespace',
+          'concurrency',
+          'attempts',
+          'persistence',
+          'rateLimit',
+          'removeOnComplete',
+          'removeOnFail',
+          'backoff',
+          'setupTimeoutMs',
+          'shutdownTimeoutMs',
+          'cancellationGraceMs',
+        ],
+      },
+    },
+  },
+  secret: ['backends.*.connection.password', 'backends.*.connection.url'],
   defaults: ({ paths }) => ({
     backends: {
       memory: {

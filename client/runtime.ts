@@ -5,10 +5,9 @@ import { defineAppRuntime } from '@nocobase/app-client/runtime';
 import locales from './locales/index.js';
 import plugins from './plugins.js';
 import reactProviders from './react-providers.js';
-import routeComponentOverrides from './route-overrides.js';
+import routeComponentOverrides from './overrides/index.js';
 import routes from './routes.js';
 import serviceProviders from './service-provider.js';
-import sourceExtensions from './source-extensions.js';
 
 const appRuntime = defineAppRuntime({
   packageName: 'nocoreach',
@@ -24,7 +23,6 @@ const appRuntime = defineAppRuntime({
   personalSettingsRoutes: false,
   plugins,
   routeComponentOverrides,
-  sourceExtensions,
 });
 
 export default appRuntime;

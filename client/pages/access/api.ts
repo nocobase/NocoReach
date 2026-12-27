@@ -1,4 +1,8 @@
-import { ApiClientError, useApiClient } from '@nocobase/app-client';
+import {
+  ApiClientError,
+  resolveListState,
+  useApiClient,
+} from '@nocobase/app-client';
 import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
 import { usePermissionGeneration } from '#hooks/use-permission-generation';
 import { useQuery } from '@tanstack/react-query';
@@ -41,7 +45,7 @@ export function useAccessQuery<T>(
   const call = useAccessApi(namespace);
   const { session } = useAuthentication();
   const revision = usePermissionGeneration();
-  return useQuery({
+  const query = useQuery({
     queryKey: [
       'reach-access',
       namespace,
@@ -58,6 +62,13 @@ export function useAccessQuery<T>(
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
   });
+  const state = resolveListState(
+    query,
+    Array.isArray(query.data) ? query.data.length : 1,
+  );
+  return state === 'unauthenticated' || state === 'forbidden'
+    ? { ...query, data: undefined }
+    : query;
 }
 /**
  * How many pending, unexpired invitations wait for the signed-in account: 0 while loading or when the read fails. An

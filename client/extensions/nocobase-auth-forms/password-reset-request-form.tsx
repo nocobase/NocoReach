@@ -1,3 +1,4 @@
+import { FeedbackForm } from '#components/feedback-form';
 import {
   useId,
   useState,
@@ -63,29 +64,37 @@ export function PasswordResetRequestForm({
   const emailId = `${useId()}-email`;
   const [email, setEmail] = useState('');
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = async (
+    event: FormEvent<HTMLFormElement>,
+  ): Promise<void> => {
     event.preventDefault();
-    void onSubmit({ email: email.trim() });
+    await onSubmit({ email: email.trim() });
   };
 
   return (
-    <form className={className} onSubmit={handleSubmit}>
+    <FeedbackForm
+      submitting={submitting}
+      error={error}
+      errorContent={error}
+      className={className}
+      onSubmit={handleSubmit}
+    >
       <FieldGroup>
         <AuthField error={fieldErrors?.email} id={emailId} label={labels.email}>
           <Input
             autoComplete='email'
             autoFocus
             id={emailId}
+            name='email'
             onChange={(event) => setEmail(event.target.value)}
+            // ui-component-exception: FeedbackForm sets noValidate and reports this constraint under the field in the interface language, so no browser message shows
             required
             type='email'
             value={email}
             {...invalidProps(emailId, fieldErrors?.email)}
           />
         </AuthField>
-        {error ? (
-          <AuthFormStatus type='error'>{error}</AuthFormStatus>
-        ) : success ? (
+        {!error && success ? (
           <AuthFormStatus type='success'>{labels.success}</AuthFormStatus>
         ) : null}
         <AuthFormSubmit footer={footer}>
@@ -94,6 +103,6 @@ export function PasswordResetRequestForm({
           </Button>
         </AuthFormSubmit>
       </FieldGroup>
-    </form>
+    </FeedbackForm>
   );
 }

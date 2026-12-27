@@ -1,3 +1,4 @@
+import { actionAccess } from '@nocobase/authorization/core';
 import { authenticationToken, type AuthEnv } from '@nocobase/app-plugin-authentication';
 import {
   authorizationToken,
@@ -40,10 +41,7 @@ export const scheduleManagementRoutes: AppApiRouteContribution<Application> =
     routes.use('*', authentication.required(), authorization.middleware());
     routes.use('*', async (context, next) => {
       if (
-        !(await context.get('authz').can({
-          resource: { type: 'page', id: 'scheduler.schedules' },
-          action: 'access',
-        }))
+        !(await context.get('authz').can(actionAccess('scheduler.schedules', 'read')))
       ) {
         throw new ApiError({
           status: 'PERMISSION_DENIED',

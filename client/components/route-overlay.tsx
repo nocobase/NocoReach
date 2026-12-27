@@ -2,6 +2,7 @@ import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { useTranslation } from '@nocobase/i18n/client';
 import { XIcon } from 'lucide-react';
 import {
+  useEffect,
   createContext,
   useCallback,
   useContext,
@@ -15,18 +16,28 @@ import {
 } from 'react';
 import { useLocation, useNavigate, type To } from 'react-router';
 
+import { DiscardScope, FORM_SUBMIT_EVENT } from '#components/discard-guard';
 import { Button } from '#components/ui/button';
 import {
   Dialog,
   DialogClose,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogOverlay,
   DialogPortal,
   DialogTitle,
 } from '#components/ui/dialog';
+import {
+  RouteOverlayContext,
+  RouteOverlayHostContext,
+  type RouteOverlayHostConfig,
+  type RouteOverlayHostValue,
+} from '@nocobase/app-client/route-containers';
 import { cn } from 'cn';
 
-import { RouteOverlayContext } from './use-route-overlay.js';
+// The template's own forms that ask their own question render it inside the overlay; see `discard-guard.tsx`.
+export { OwnDiscardQuestion } from '#components/discard-guard';
 
 export interface RouteOverlayProps {
   readonly title: ReactNode;
@@ -37,6 +48,21 @@ export interface RouteOverlayProps {
   readonly closeTo?: To;
   /** Runs before every close; resolving `false` keeps the overlay open, for example to guard unsaved changes. */
   readonly beforeClose?: () => boolean | Promise<boolean>;
+  /**
+   * Unsaved changes the overlay cannot see by itself (ui-rules.md T3.9). Every route overlay asks
+   * "Discard changes?" before every way out — ×, Esc, the backdrop, Cancel through `close()`, browser back and
+   * forward, the phone's back gesture and links — while a `FeedbackForm` inside has unsaved input, and reloading or
+   * closing the tab then gets the browser's warning. A `FeedbackForm` given `values={form.getValues}` and
+   * `savedValues` is unsaved whenever its values differ from the saved ones, whatever changed them (a Select, a date,
+   * a relation, an upload, a restored draft); one without them is unsaved once the user typed or changed a native
+   * field in it. `dirty` adds what neither shows (a function is read when leaving): `false` or `undefined` never
+   * switches off unsaved input the overlay found, and a saved draft does not count as saved. Passing it also counts
+   * typing in any other `<form>` inside the overlay. Leaving does not ask during the save itself (while the
+   * `FeedbackForm` is still running its `onSubmit`: navigate or `close()` from it), and still asks while the save
+   * button is disabled, because the input is still there to lose. After a save that failed or was rejected, browser back
+   * and a reload still ask.
+   */
+  readonly dirty?: boolean | (() => boolean);
   readonly className?: string;
 }
 
@@ -50,8 +76,128 @@ const ParentPopupContext =
 /**
  * The shared implementation of `RouteDialog` and `RouteDrawer`: a modal that is open for as long as its route matches,
  * and closes by navigating away from it. Route registration stays with the application.
+ *
+ * On a route that declares a `dialog` or `drawer` presentation the application has already opened the panel, and this
+ * component configures that one instead of opening a second: its title, description, footer, `closeTo` and
+ * `beforeClose` move to the host and its children render in the host's body. On any other route it opens its own.
+ * The host context comes from `@nocobase/app-client`, so a plugin's own copy of this component joins the same panel.
  */
 export function RouteOverlay({
+  dirty,
+  children,
+  ...props
+}: RouteOverlayProps & { readonly drawer?: boolean }): ReactElement {
+  const host = useContext(RouteOverlayHostContext);
+  // Always on inside an application, whether or not the page passes `dirty`: a page cannot leave out the question by
+  // leaving out the prop.
+  const content = (
+    <OverlayDiscardScope dirty={dirty}>{children}</OverlayDiscardScope>
+  );
+  return host ? (
+    <HostedRouteOverlay host={host} {...props}>
+      {content}
+    </HostedRouteOverlay>
+  ) : (
+    <RouteOverlayFrame {...props}>{content}</RouteOverlayFrame>
+  );
+}
+
+/** The overlay's discard question, over the forms in the panel it renders inside. */
+function OverlayDiscardScope({
+  dirty,
+  children,
+}: {
+  readonly dirty?: boolean | (() => boolean);
+  readonly children?: ReactNode;
+}): ReactNode {
+  const popupRef = useContext(ParentPopupContext);
+  return (
+    <DiscardScope containerRef={popupRef} dirty={dirty}>
+      {children}
+    </DiscardScope>
+  );
+}
+
+function HostedRouteOverlay({
+  host,
+  children,
+  drawer: _drawer,
+  ...config
+}: RouteOverlayProps & {
+  readonly host: RouteOverlayHostValue;
+  readonly drawer?: boolean;
+}): ReactElement {
+  // Runs after every render so the footer and guard the host shows are always this render's. There is no cleanup:
+  // the host stops using the configuration once it is told the page is gone, and an `<Activity>` that only hides
+  // the page during a recheck must not take its close guard away.
+  useLayoutEffect(() => {
+    host.configure(config);
+  });
+  return (
+    <RouteOverlayHostContext.Provider value={null}>
+      {children}
+    </RouteOverlayHostContext.Provider>
+  );
+}
+
+export interface RouteOverlayHostProps {
+  readonly drawer?: boolean;
+  /** Shown until the hosted page configures its own title, and whenever its content is concealed. */
+  readonly title: ReactNode;
+  /**
+   * True while the page component is mounted. While it is false — the module is loading, failed or was denied — the
+   * host ignores what an earlier mount configured and closes without a guard.
+   */
+  readonly ready?: boolean;
+  /**
+   * True while the mounted page is hidden, for example during an authorization recheck: the host shows only its own
+   * title and no footer, so nothing the page derived from protected data stays on screen. The page's close guard
+   * is temporarily blocked until the page's effects reconnect, because hiding disconnects form dirty registrations.
+   */
+  readonly concealed?: boolean;
+  readonly children?: ReactNode;
+}
+
+/**
+ * The panel the application opens for a route that declares a `dialog` or `drawer` presentation, before the page
+ * module, its authorization check or its data are ready. Waiting, denial and failure render as its children; once the
+ * page renders its own `RouteDialog` or `RouteDrawer` inside, that configures this panel. There is still one panel
+ * and one focus trap, and the same close path and focus return as a standalone overlay. A hosted page renders its
+ * `RouteDialog` or `RouteDrawer` unconditionally, as its root.
+ */
+export function RouteOverlayHost({
+  drawer = false,
+  title,
+  ready = false,
+  concealed = false,
+  children,
+}: RouteOverlayHostProps): ReactElement {
+  const [config, setConfig] = useState<RouteOverlayHostConfig | null>(null);
+  const host = useMemo<RouteOverlayHostValue>(
+    () => ({ configure: setConfig }),
+    [],
+  );
+  const page = ready ? config : null;
+  const shown = concealed ? null : page;
+  return (
+    <RouteOverlayFrame
+      drawer={drawer}
+      title={shown?.title ?? title}
+      description={shown?.description}
+      footer={shown?.footer}
+      closeTo={page?.closeTo}
+      beforeClose={page?.beforeClose}
+      closeBlocked={ready && concealed}
+      className={page?.className}
+    >
+      <RouteOverlayHostContext.Provider value={host}>
+        {children}
+      </RouteOverlayHostContext.Provider>
+    </RouteOverlayFrame>
+  );
+}
+
+function RouteOverlayFrame({
   title,
   description,
   children,
@@ -60,10 +206,24 @@ export function RouteOverlay({
   beforeClose,
   className,
   drawer = false,
-}: RouteOverlayProps & { readonly drawer?: boolean }): ReactElement {
+  closeBlocked = false,
+}: RouteOverlayProps & {
+  readonly drawer?: boolean;
+  readonly closeBlocked?: boolean;
+}): ReactElement {
   const { t } = useTranslation();
   const parentPopup = useContext(ParentPopupContext);
   const popupRef = useRef<HTMLDivElement>(null);
+  const [portal, setPortal] = useState<HTMLDivElement | null>(null);
+  // A parent route's Activity can stop at its first DOM element, while this portal lives outside that element.
+  // Base UI creates the portal after mount, so track the actual node before connecting its visibility lifecycle.
+  useLayoutEffect(() => {
+    if (!portal) return;
+    portal.style.removeProperty('display');
+    return () => {
+      portal.style.display = 'none';
+    };
+  }, [portal]);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     previousFocusRef.current =
@@ -73,29 +233,57 @@ export function RouteOverlay({
   }, []);
   const navigate = useNavigate();
   const location = useLocation();
-  const [closingLocation, setClosingLocation] = useState<
-    typeof location | null
-  >(null);
-  const isClosing = closingLocation === location;
+  const closeScope = useMemo(
+    () => ({ location, closeBlocked }),
+    [location, closeBlocked],
+  );
+  const [closingScope, setClosingScope] = useState<typeof closeScope | null>(
+    null,
+  );
+  const isClosing = closingScope === closeScope;
   const pendingRef = useRef<Promise<void> | null>(null);
   const generationRef = useRef(0);
+  // The forms of this panel whose FeedbackForm save is running: until it settles, Esc, the backdrop, × and Cancel
+  // (`close()`) keep the panel open, so a failed save still finds its input. A page needs no `beforeClose` for it.
+  const savingRef = useRef(new Set<Element>());
+  useEffect(() => {
+    const submit = (event: Event): void => {
+      const form = event.target;
+      if (
+        !(form instanceof Element) ||
+        form.closest('[data-slot=route-overlay-content]') !== popupRef.current
+      )
+        return;
+      const { phase } = (event as CustomEvent<{ phase?: string }>).detail ?? {};
+      if (phase === 'start') savingRef.current.add(form);
+      else if (phase === 'end') savingRef.current.delete(form);
+    };
+    document.addEventListener(FORM_SUBMIT_EVENT, submit);
+    return () => document.removeEventListener(FORM_SUBMIT_EVENT, submit);
+  }, []);
 
-  // A still-mounted parent can change location while its confirmation is pending.
-  // Invalidate that request as well as requests from an unmounted route.
+  // A location change or concealment invalidates pending closes. Activity cleanup can resolve a form's old
+  // confirmation, but that result must never navigate, including after permission is restored.
   useLayoutEffect(() => {
     generationRef.current += 1;
     pendingRef.current = null;
     return () => {
       generationRef.current += 1;
+      setClosingScope(null);
     };
-  }, [location]);
+  }, [location, closeBlocked]);
 
   const close = useCallback((): Promise<void> => {
+    if (closeBlocked) return Promise.resolve();
+    if ([...savingRef.current].some((form) => form.isConnected))
+      return Promise.resolve();
     if (pendingRef.current) return pendingRef.current;
     const requestGeneration = generationRef.current;
-    setClosingLocation(location);
+    setClosingScope(closeScope);
     const request = Promise.resolve()
       .then(async () => {
+        // A recheck can start while an earlier confirmation is open, or before this microtask runs.
+        if (generationRef.current !== requestGeneration) return;
         const allowed = beforeClose ? await beforeClose() : true;
         if (allowed && generationRef.current === requestGeneration) {
           await navigate(
@@ -107,12 +295,12 @@ export function RouteOverlay({
       .finally(() => {
         if (generationRef.current === requestGeneration) {
           pendingRef.current = null;
-          setClosingLocation(null);
+          setClosingScope(null);
         }
       });
     pendingRef.current = request;
     return request;
-  }, [beforeClose, closeTo, location, navigate]);
+  }, [beforeClose, closeBlocked, closeScope, closeTo, location, navigate]);
   const value = useMemo(() => ({ close, isClosing }), [close, isClosing]);
 
   return (
@@ -121,6 +309,7 @@ export function RouteOverlay({
           finds the enclosing panel without knowing where the outlet lives. */}
       <ParentPopupContext.Provider value={popupRef}>
         <Dialog
+          backDismiss={false}
           open
           onOpenChange={(open) => {
             if (!open)
@@ -129,9 +318,10 @@ export function RouteOverlay({
               });
           }}
         >
-          <DialogPortal>
+          <DialogPortal ref={setPortal}>
             {/* Each nested panel needs its own backdrop above its parent panel. */}
             <DialogOverlay forceRender />
+            {/* ui-component-exception: the bottom inset comes from the device safe area and has no spacing scale equivalent */}
             <DialogPrimitive.Popup
               ref={popupRef}
               data-slot='route-overlay-content'
@@ -147,35 +337,46 @@ export function RouteOverlay({
                 return true;
               }}
               className={cn(
-                'fixed top-1/2 left-1/2 z-50 w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl bg-popover text-popover-foreground shadow-lg outline-none duration-150 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95',
+                // The frame of `DialogContent` (position, surface, ring, motion), laid out as a column so the header and
+                // footer stay fixed while only the body scrolls within the viewport cap.
+                'fixed top-1/2 left-1/2 z-50 w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl bg-popover text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95',
+                // Route dialogs hold the 5-8 field forms, hence wider than the plain dialog's default.
                 'flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl',
                 // The viewport constraints are deliberate; all ordinary styling uses theme tokens.
                 drawer &&
-                  'top-0 right-0 left-auto h-dvh max-h-dvh w-full max-w-full translate-x-0 translate-y-0 rounded-none sm:max-w-xl data-open:slide-in-from-right data-open:zoom-in-100',
+                  'top-0 right-0 left-auto h-dvh max-h-dvh w-full max-w-full translate-x-0 translate-y-0 rounded-none max-md:pb-[env(safe-area-inset-bottom)] sm:max-w-xl data-open:slide-in-from-right data-open:zoom-in-100',
                 className,
               )}
             >
+              {/* The regions reproduce `DialogContent`'s `p-6 gap-5` around the dialog primitives, split so the body can
+                  scroll on its own: the header and body own the padding, and the body's top padding is the gap. */}
               <header
                 data-slot='route-overlay-header'
-                className='flex shrink-0 flex-col gap-2 border-b p-6 pr-14'
+                className='shrink-0 px-6 pt-6'
               >
-                <DialogTitle>{title}</DialogTitle>
-                {description != null && (
-                  <DialogDescription>{description}</DialogDescription>
-                )}
+                <DialogHeader>
+                  <DialogTitle>{title}</DialogTitle>
+                  {description != null && (
+                    <DialogDescription>{description}</DialogDescription>
+                  )}
+                </DialogHeader>
               </header>
               <div
                 data-slot='route-overlay-body'
-                className='min-h-0 flex-1 overflow-y-auto p-6'
+                className={cn(
+                  'min-h-0 flex-1 overflow-y-auto px-6 pt-5',
+                  footer != null ? 'pb-5' : 'pb-6',
+                )}
               >
                 {children}
               </div>
               {footer != null && (
-                <footer
-                  data-slot='route-overlay-footer'
-                  className='flex shrink-0 flex-wrap justify-end gap-2 border-t bg-muted/30 p-6'
-                >
-                  {footer}
+                <footer data-slot='route-overlay-footer' className='shrink-0'>
+                  {/* `DialogFooter` pulls itself out of `DialogContent`'s padding with negative margins; here it
+                      already sits at the panel's edges, and the panel clips the corners. */}
+                  <DialogFooter className='mx-0 mb-0 rounded-none'>
+                    {footer}
+                  </DialogFooter>
                 </footer>
               )}
               <DialogClose
@@ -183,7 +384,7 @@ export function RouteOverlay({
                   <Button
                     variant='ghost'
                     size='icon-sm'
-                    className='absolute top-4 right-4'
+                    className='absolute top-2 end-2 max-sm:top-1 max-sm:end-1 max-sm:size-[44px]'
                   />
                 }
               >
@@ -197,5 +398,18 @@ export function RouteOverlay({
         </Dialog>
       </ParentPopupContext.Provider>
     </RouteOverlayContext.Provider>
+  );
+}
+
+/** Ends a `RouteOverlayHost`'s reach, so a route rendered inside one that is not hosted builds its own overlay. */
+export function RouteOverlayHostBoundary({
+  children,
+}: {
+  readonly children?: ReactNode;
+}): ReactElement {
+  return (
+    <RouteOverlayHostContext.Provider value={null}>
+      {children}
+    </RouteOverlayHostContext.Provider>
   );
 }

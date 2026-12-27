@@ -1,9 +1,9 @@
-import type { AppClientRoutePageDefinition } from '@nocobase/app-client/plugins';
+import { pageAccess } from '@nocobase/authorization/core';
 
-// The check a tab of the Agent page shows behind: its route's authz. Keep the routes in client/nocoreach-routes.ts
-// on the plugin's authz so a tab shows exactly to those its route admits.
-export const routeAccess = ({ authz }: AppClientRoutePageDefinition) =>
-  authz === 'skip' ? undefined : authz;
+// NocoReach tabs have their own page grants. The plugin checks the corresponding API actions.
+export const RUNNER_ACCESS = pageAccess('nocoreach.runnerAgents');
+export const MODELS_ACCESS = pageAccess('nocoreach.models');
+export const USAGE_ACCESS = pageAccess('nocoreach.usage');
 
 /**
  * The Runtimes tab stays behind the `runtimes` page every role holds (server/access/roles.ts), not the plugin's

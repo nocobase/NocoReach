@@ -261,7 +261,7 @@ test('menu counts: personal waiting tasks and all pending opportunities',async()
  // e was last raised 15 days before the latest analysis: expired, so it is not counted (14 days, 2026-10-19).
  assert.equal(newPending(state),1,'only a: b is handed off, c ignored, d not new, e from an older analysis');assert.equal(newPending({}),0);
  const filters=[];const s=new StrategyService({db:{getRepository:n=>n==='nrTasks'?{find:async({filter})=>{filters.push(filter);return tasks;}}:{findOne:async()=>({get:()=>state})}}});
- s.p.taskExecution={tasks:async id=>s.p.db.getRepository('nrTasks').find({filter:{projectId:id}})};
+ s.p.taskExecution={pageTasks:async id=>s.p.db.getRepository('nrTasks').find({filter:{projectId:id}})};
  // 1 waits at a review step and 5 was handed off but not started (counted since 2026-10-08); 2 is running, 3 and 4 are closed.
  assert.deepEqual(await s.badges('1',{auth:{user:{id:1}},state:{nrRole:'admin'}}),{tasks:2,opportunities:2,insights:2});assert.deepEqual(filters[0],{projectId:'1'});
  // Only your own tasks (2026-10-08): 1 is Lin's; 5 has no owner and counts for 管理员 only; 6 is yours and waiting.
@@ -287,7 +287,7 @@ test('menu counts: an Agent step that failed or waits to be started again waits 
   {id:7,evidence:{work:work({latestRun:{id:'r7',status:'failed'},humanOwnerId:'2'})}},
  ];
  const s=new StrategyService({db:{getRepository:n=>n==='nrTasks'?{find:async()=>tasks}:{findOne:async()=>({get:()=>({revision:1,proposals:[]})})}}});
- s.p.taskExecution={tasks:async()=>tasks};
+ s.p.taskExecution={pageTasks:async()=>tasks};
  // 1 failed, 2 was stopped and 3 withdrawn by a closing then reopened; 4 and 5 are at work, 6 is closed, 7 is Lin's.
  assert.equal((await s.badges('1',{auth:{user:{id:1}},state:{nrRole:'member'}})).tasks,3);
  assert.equal((await s.badges('1',{auth:{user:{id:2}},state:{nrRole:'member'}})).tasks,1);

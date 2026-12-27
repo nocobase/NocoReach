@@ -307,3 +307,33 @@ test('the board keeps recent finished tasks and opens the Done list for the olde
     tasks.pop();
   }
 });
+
+test.each(['zh-CN', 'en-US'])(
+  'large task lists keep the entire sorted set reachable and reset the page on scope change in %s',
+  async (locale) => {
+    const extra = Array.from({ length: 60 }, (_, i) =>
+      makeTask(100 + i, 'todo'),
+    );
+    tasks.push(...extra);
+    try {
+      await setup('/actions?view=list&sort=no&order=asc', locale);
+      await screen.findByText('Fixture task 159');
+      expect(document.querySelectorAll('tbody tr')).toHaveLength(50);
+      const next = screen.getByRole('button', {
+        name: $t('tablePagination.next'),
+      });
+      await userEvent.click(next);
+      expect(screen.getByTestId('url')).toHaveTextContent('page=2');
+      expect(document.querySelectorAll('tbody tr')).toHaveLength(15);
+      await userEvent.click(
+        screen.getByRole('button', {
+          name: new RegExp($t('optimizationWork.waitingForMe')),
+        }),
+      );
+      expect(screen.getByTestId('url')).not.toHaveTextContent('page=');
+      await assertWaiting();
+    } finally {
+      tasks.splice(-extra.length);
+    }
+  },
+);

@@ -41,9 +41,14 @@ test.runIf(process.env.NOCOREACH_TEST_DIST === '1')(
     await new Promise<void>((resolve) => reservation.close(() => resolve()));
     const origin = `http://127.0.0.1:${port}`;
     const basePath = '/reach-test';
+    const initialAdmin = {
+      ...DEFAULT_ADMIN_CREDENTIALS,
+      password: randomBytes(24).toString('hex'),
+    };
     const config = await createTestAppConfig({
       config: {
         app: { publicOrigin: origin },
+        users: { initialAdmin },
         secrets: {
           keys: [{ version: 1, key: randomBytes(32).toString('hex') }],
         },
@@ -155,7 +160,18 @@ test.runIf(process.env.NOCOREACH_TEST_DIST === '1')(
             timeout: 180_000,
             maxBuffer: 4 * 1024 * 1024,
           },
-        );
+        ).catch((error) => {
+          // The CLI writes structured failures to stdout, which execFile omits from its message.
+          const output = withoutKnexReturningWarnings(error.stdout ?? '');
+          if (output.trim().startsWith('{')) {
+            const failure = JSON.parse(output).error;
+            if (failure?.message)
+              throw new Error(`${args.join(' ')} failed: ${failure.message}`, {
+                cause: error,
+              });
+          }
+          throw error;
+        });
         expect(JSON.parse(withoutKnexReturningWarnings(stdout)).ok).toBe(true);
       }
       await boot();
@@ -170,7 +186,7 @@ test.runIf(process.env.NOCOREACH_TEST_DIST === '1')(
       expect((await fetch(`${origin}${basePath}/api/swagger`)).status).toBe(
         401,
       );
-      const admin = await signIn(target, DEFAULT_ADMIN_CREDENTIALS);
+      const admin = await signIn(target, initialAdmin);
       const specification = await (await admin.fetch('/swagger')).json();
       expect(specification.paths['/api/nocoreachTasks']).toBeDefined();
       const post = (route: string, body: unknown) =>
@@ -216,7 +232,7 @@ test.runIf(process.env.NOCOREACH_TEST_DIST === '1')(
         id: task.id,
         title: task.title,
       });
-      await signIn(target, DEFAULT_ADMIN_CREDENTIALS);
+      await signIn(target, initialAdmin);
     } finally {
       await stop();
       await database.disconnect();

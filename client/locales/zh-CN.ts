@@ -1,3 +1,4 @@
+import fileUi from '../extensions/nocobase-file-component-ui/locales/zh-CN.js';
 import schedules from './schedules/zh-CN.js';
 import businessMessages from '../../shared/i18n/zh.json';
 import systemZhCN from './system/zh-CN.js';
@@ -11,6 +12,9 @@ const zhCN: AppResource = {
   schedules,
   ...systemZhCN,
   ...agentChat,
+  ...fileUi,
+  'status.refreshing': '正在刷新',
+  'settings.title': '设置',
   appearance: {
     ...systemZhCN.appearance,
     menu: '主题',

@@ -1,3 +1,6 @@
+import webPush from '@nocobase/app-plugin-notification-web-push/client';
+import foundation from '@nocobase/app-plugin-foundation/client';
+import config from '@nocobase/app-plugin-config/client';
 import nocoreachMock from '../app-plugins/nocoreach-mock/client/index.js';
 import { MockSettingsPage } from './mock-integrations.js';
 import mail from '@nocobase/app-plugin-mail/client';
@@ -24,6 +27,7 @@ import demoMode from '@nocobase/app-plugin-demo-mode/client';
 // Array order is contribution order. A plugin is enabled by appearing in this
 // list; removing its entry and its import disables it.
 const clientPlugins: AppClientPlugins = defineClientPlugins([
+  config(),
   authentication(),
   authorization(),
   defaultAccess(),
@@ -43,6 +47,8 @@ const clientPlugins: AppClientPlugins = defineClientPlugins([
   // NocoReach renders its own Agent panel, chat pages and header (client/extensions/nocobase-agent-chat/ and
   // client/layouts/), so the plugin's header button, panel and conversation pages stay out.
   agents({ headerAction: false, panel: false, chatRoutes: false }),
+  foundation(),
+  webPush(),
   nocoreachMock({
     page: MockSettingsPage,
     parent: 'nocoreach:nav-settings',

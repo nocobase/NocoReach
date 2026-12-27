@@ -188,5 +188,6 @@ export const mockExternalGuard: AppApiRouteContribution<Application> =
     // Inbox read-state mutations use the separate /notificationInApp namespace and stay available.
     router.use('/notifications/*', guard);
     router.use('/mail/*', guard);
+    router.use('/me/mail/*', guard);
     return new Hono().route('/', router);
   });

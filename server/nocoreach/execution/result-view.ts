@@ -9,6 +9,7 @@ import {
 import { taskSource } from '../../../shared/task-source.js';
 import { CHECKPOINTS, shift } from './effect.js';
 import { projectWork, taskStanding, type Work } from './model.js';
+import { ProjectReads } from './project-reads.js';
 import { pagesById } from './task-scan.js';
 
 type Task = {
@@ -28,6 +29,7 @@ type Strategy = {
   }[];
 };
 type Service = {
+  readonly taskReadEpoch?: object;
   repo(name: string): { find(options: object): Promise<{ toJSON(): Task }[]> };
   task(project: string, id: string): Promise<Task>;
   effectPages(work: Work): string[];
@@ -168,7 +170,14 @@ export function resultSummary(task: Task, pages: string[]) {
 }
 type Summary = NonNullable<ReturnType<typeof resultSummary>>;
 // Every result of the project, newest first (the tasks read in pages by id, task-scan.ts).
-async function summaries(service: Service, project: string) {
+const reading = new ProjectReads<Summary[]>();
+function summaries(service: Service, project: string) {
+  return reading.read(service.taskReadEpoch ?? service, String(project), () =>
+    scanSummaries(service, project),
+  );
+}
+
+async function scanSummaries(service: Service, project: string) {
   const items: Summary[] = [];
   for await (const rows of pagesById(service.repo('nrTasks'), {
     filter: { projectId: project },

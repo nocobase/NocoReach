@@ -12,7 +12,7 @@ import {
 } from '@nocobase/i18n/testing';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
-import demoEn from '../../node_modules/@nocobase/app-plugin-demo-mode/dist/client/locales/en-US.js';
+import demoEn from '../../node_modules/@nocobase/app-plugin-demo-mode/client/locales/en-US.ts';
 import { HeaderDemoModeMenu } from '../../client/layouts/components/demo-mode-menu.js';
 import { setDictionary } from '../../client/i18n/index.js';
 

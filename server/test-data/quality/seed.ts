@@ -434,9 +434,7 @@ async function grantsOf(
       grants.push(name);
     else if (held.length) grants.push(`${name}.member`);
   }
-  // The document's actions: `<type>:<id>/<action>` is a grant the authorization checks (pages, settings items, mail),
-  // any other an action the Agents caller gate allows a person, which on the Agents routes also needs a NocoReach role
-  // (access/plugin-boundary.ts).
+  // Mail now declares resource actions without the legacy type prefix. Agents use their own caller gate.
   const member = (await access.role(userId)) !== null;
   const authorization = app.container.resolve(authorizationToken);
   const principal = { type: 'user', id: userId };
@@ -452,14 +450,13 @@ async function grantsOf(
     .gate.allowed({ kind: 'user', userId, displayName: userId });
   for (const action of documented) {
     const typed = /^([^:/]+):(.+)\/([^/]+)$/.exec(action);
-    if (
-      typed
-        ? await context.can({
-            resource: { type: typed[1], id: typed[2] },
-            action: typed[3],
-          })
-        : member && gate.has(action)
-    )
+    const mail = /^(mail\.[^/]+)\/([^/]+)$/.exec(action);
+    const check = typed
+      ? { resource: { type: typed[1], id: typed[2] }, action: typed[3] }
+      : mail
+        ? { resource: { type: 'resource', id: mail[1] }, action: mail[2] }
+        : null;
+    if (check ? await context.can(check) : member && gate.has(action))
       grants.push(action);
   }
   return [...new Set(grants)].sort();

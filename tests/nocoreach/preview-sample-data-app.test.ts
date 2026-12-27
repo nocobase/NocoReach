@@ -167,7 +167,8 @@ describe('an installation that did not ask for sample data', () => {
   test('stays without it', async ({ testApp }) => {
     const runtime = testApp.application.container.resolve(nocoReachToken);
     await runtime.ready;
-    expect(await ledgerStatus(testApp)).toBe('skipped');
+    // A disabled registration remains pending until sample data is explicitly requested.
+    expect(await ledgerStatus(testApp)).toBeUndefined();
     expect(await runtime.plugin.projects.all()).toEqual([]);
   });
 });
