@@ -36,6 +36,9 @@ vi.mock('@nocobase/app-plugin-authentication/client', () => ({
 vi.mock('@nocobase/app-plugin-authorization/client', () => ({
   useAuthorizationRevision: () => 0,
 }));
+vi.mock('#hooks/use-business-access', () => ({
+  useBusinessAccess: () => ({ can: true, isPending: false }),
+}));
 vi.mock('#pages/reach-data', () => ({
   useProject: () => ({ project: { id: 1, domains: ['nocobase.com'] } }),
   taskRecords: async () => [],
@@ -195,7 +198,7 @@ describe('下载量', () => {
     ).toBeTruthy();
     expect(within(tile('npm:app')).getByText('5,600')).toBeTruthy();
     expect(
-      within(tile('npm:app')).getByText('日均 200 · 最新版本 2.1.0'),
+      within(tile('npm:app')).getByText('日均 200 · 累计 9,800 · 最新版本 2.1.0'),
     ).toBeTruthy();
     expect(within(tile('docker:o/app')).getByText('+1,400')).toBeTruthy();
     expect(within(tile('docker:o/app')).getByText('累计 10,000')).toBeTruthy();
@@ -223,6 +226,11 @@ describe('下载量', () => {
     const versions = document.querySelector('[data-versions]') as HTMLElement;
     expect(within(versions).getByText('2.2 beta')).toBeTruthy();
     expect(within(versions).getByText('90.0%')).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: '发版与架构详情（Docker 发布覆盖与运行环境）',
+      }),
+    );
     const environment = document.querySelector(
       '[data-environment]',
     ) as HTMLElement;
@@ -277,13 +285,9 @@ describe('下载量', () => {
       within(report).getByRole('button', { name: '测试版' }),
     );
     expect(within(report).queryByText('2.0.0')).toBeNull();
-    await userEvent.click(
-      within(report).getByRole('tab', { name: 'Docker 标签' }),
-    );
-    expect(within(report).getByText('2.1.0-alpha.1')).toBeTruthy();
-    expect(within(report).getByText('amd64 · arm64')).toBeTruthy();
-    await userEvent.type(within(report).getByRole('textbox'), 'alpha');
-    expect(within(report).queryByText('amd64 · arm64')).toBeNull();
+    expect(
+      within(report).queryByRole('tab', { name: 'Docker 标签' }),
+    ).toBeNull();
     await userEvent.click(
       within(report).getByRole('tab', { name: 'Release 安装包' }),
     );

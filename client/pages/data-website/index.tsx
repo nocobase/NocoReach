@@ -51,8 +51,10 @@ import {
 import { MetricTile } from '../data-parts';
 import { HandOffBar } from '../hand-off-bar';
 import { Bars } from './bars';
+import { TrafficIntegrityCard } from './integrity';
 import { ReportCard } from './reports';
 import { TodayCard } from './today';
+import { Segmented } from '#components/reach/segmented';
 import { explainChange, type Driver } from './drivers';
 import {
   issuesFor,
@@ -69,13 +71,16 @@ import {
   KPI_KEYS,
   METRICS,
   ownDays,
+  regionName,
   show,
   TABLE_LABELS,
   trendPoints,
   visitorName,
+  type IntegrityReport,
   type MetricKey,
   type Report,
   type Row,
+  type TrafficMode,
 } from './model';
 import '../data-views.css';
 import { formatDate, joinEntries, joinList, joinSentences } from '#lib/format';
@@ -129,13 +134,49 @@ function useTrafficPart(
     | Pick<Project, 'id' | 'analyticsPropertyId' | 'searchConsoleProperty'>
     | undefined,
   r: Range,
+  trafficMode: TrafficMode = 'all',
+  hosts: string[] = [],
 ) {
+  const filterSuffix =
+    trafficMode !== 'all' || hosts.length
+      ? `:${trafficMode}:${hosts.join(',')}`
+      : '';
   return useFreshData<Report>(
     project
-      ? `${TRAFFIC_PARTS[action]}:${project.id}:${project.analyticsPropertyId}:${project.searchConsoleProperty}:${JSON.stringify(r)}`
+      ? `${TRAFFIC_PARTS[action]}:${project.id}:${project.analyticsPropertyId}:${project.searchConsoleProperty}:${JSON.stringify(r)}${filterSuffix}:v2`
       : null,
     () =>
       api.action<Report>('nrDataViews', action, {
+        method: 'POST',
+        body: {
+          projectId: project!.id,
+          ...r,
+          ...(trafficMode !== 'all' ? { trafficMode } : {}),
+          ...(hosts.length ? { hosts } : {}),
+          acceptSaved: true,
+        },
+        unwrap: 'data',
+      }),
+    {
+      staleTime: GA4_HISTORY_CACHE_MS,
+      retryDelay: GA4_PARTIAL_CACHE_MS,
+      expiresAt: ga4CacheExpiry,
+    },
+  );
+}
+
+function useTrafficIntegrity(
+  project:
+    | Pick<Project, 'id' | 'analyticsPropertyId' | 'searchConsoleProperty'>
+    | undefined,
+  r: Range,
+) {
+  return useFreshData<IntegrityReport>(
+    project
+      ? `data-view:website-integrity:${project.id}:${project.analyticsPropertyId}:${project.searchConsoleProperty}:${JSON.stringify(r)}:v2`
+      : null,
+    () =>
+      api.action<IntegrityReport>('nrDataViews', 'websiteIntegrity', {
         method: 'POST',
         body: { projectId: project!.id, ...r, acceptSaved: true },
         unwrap: 'data',
@@ -155,10 +196,14 @@ export default function DataWebsite() {
   const r = RANGES.includes(range.range) ? range : { range: '28' };
   const valid = validRange(r);
   const [metric, setMetric] = useState<MetricKey>('users');
+  const [trafficMode, setTrafficMode] = useState<TrafficMode>('human');
+  const [selectedHosts, setSelectedHosts] = useState<string[]>([]);
   const { data: report, error } = useTrafficPart(
     'website',
     valid ? project : undefined,
     r,
+    trafficMode,
+    selectedHosts,
   );
   const w = report?.window;
   const ready = Boolean(report?.connected && report.cutoff && report.totals);
@@ -168,7 +213,26 @@ export default function DataWebsite() {
     data: rest,
     error: restError,
     reload: retryRest,
-  } = useTrafficPart('websiteTables', valid && ready ? project : undefined, r);
+  } = useTrafficPart(
+    'websiteTables',
+    valid && ready ? project : undefined,
+    r,
+    trafficMode,
+    selectedHosts,
+  );
+  const { data: integrity } = useTrafficIntegrity(
+    valid && ready ? project : undefined,
+    r,
+  );
+  const prodHosts = (integrity?.hosts ?? []).filter((h) => !h.isNonProd);
+  const activeProdHosts = prodHosts.filter(
+    (h) => h.humanSessions >= 10 || h.totalSessions >= 25,
+  );
+  const quickHosts = activeProdHosts.length ? activeProdHosts : prodHosts;
+  const toggleHost = (host: string) =>
+    setSelectedHosts((cur) =>
+      cur.includes(host) ? cur.filter((h) => h !== host) : [...cur, host],
+    );
   // Pages explain a change only when they cover the same days as the figures; a copy of another window waits for its new one.
   const explained =
     ready &&
@@ -177,13 +241,15 @@ export default function DataWebsite() {
     rest.window?.end === w?.end
       ? { ...report!, changes: { ...report!.changes, ...rest.changes } }
       : report;
-  const issues = ready ? qualityIssues(report!) : [];
+  const issues = ready
+    ? qualityIssues(report!, trafficMode === 'all' ? integrity : undefined)
+    : [];
   const suspect = suspectChannels(issues);
   const keyEventRateSuspect = issues.some((i) => i.kind === 'highKeyEventRate');
   const pageUrl = (page: string) =>
     page.startsWith('http')
       ? page
-      : `https://${project?.domains?.[0] ?? ''}${page}`;
+      : `https://${selectedHosts.length === 1 ? selectedHosts[0] : (project?.domains?.[0] ?? '')}${page}`;
   return (
     <PageContainer className='nr-data-page'>
       <PageHeader
@@ -191,35 +257,130 @@ export default function DataWebsite() {
         title={$t('dataWebsite.traffic')}
         description={$t('dataWebsite.visitorsSourcesPagesEvents')}
       />
-      <RangePicker
-        value={r}
-        onChange={setRange}
-        options={RANGES}
-        summary={
-          w
-            ? 'all' in w && w.all
-              ? $t('rangePicker.availableRange', {
-                  0: formatDate(w.start),
-                  1: formatDate(w.end),
-                })
-              : $t('common.comparedPreviousDaysDataThrough', {
-                  0: formatDate(w.start),
-                  1: formatDate(w.end),
-                  2: w.days,
-                  3: formatDate(report?.cutoff),
-                })
-            : undefined
-        }
-      />
-      {/* The figures' copy only: a copy of the other tables is said in the report card, on their tabs. */}
-      <SavedReportNote {...savedCopyNote(report)} />
-      {/* The date range sits right under the header, as on every data page; Today follows it (UI review 2026-10-22). */}
+      {/* Live & Today sits above the historical range picker so its scope is clearly independent. */}
       {report?.connected ? (
         <TodayCard
           projectId={project?.id}
           propertyId={project?.analyticsPropertyId}
+          trafficMode={trafficMode}
+          hosts={selectedHosts}
         />
       ) : null}
+      <div className='flex flex-col gap-3 border-t border-border pt-4'>
+        <RangePicker
+          value={r}
+          onChange={setRange}
+          options={RANGES}
+          summary={
+            w
+              ? 'all' in w && w.all
+                ? $t('rangePicker.availableRange', {
+                    0: formatDate(w.start),
+                    1: formatDate(w.end),
+                  })
+                : $t('common.comparedPreviousDaysDataThrough', {
+                    0: formatDate(w.start),
+                    1: formatDate(w.end),
+                    2: w.days,
+                    3: formatDate(report?.cutoff),
+                  })
+              : undefined
+          }
+        />
+        {/* The figures' copy only: a copy of the other tables is said in the report card, on their tabs. */}
+        <SavedReportNote {...savedCopyNote(report)} />
+        {ready ? (
+          <div className='flex flex-wrap items-center gap-2'>
+            <Segmented
+              label={$t('dataWebsite.trafficMode')}
+              value={trafficMode}
+              onChange={(id) => setTrafficMode(id as TrafficMode)}
+              options={[
+                { id: 'human', label: $t('dataWebsite.trafficModeHuman') },
+                { id: 'bot', label: $t('dataWebsite.trafficModeBot') },
+                { id: 'all', label: $t('dataWebsite.trafficModeAll') },
+              ]}
+            />
+            {quickHosts.length > 1 ? (
+              <div
+                className='flex flex-wrap items-center gap-1.5'
+                role='group'
+                aria-label={$t('dataWebsite.sitesFilter')}
+              >
+                <button
+                  type='button'
+                  aria-pressed={selectedHosts.length === 0}
+                  onClick={() => setSelectedHosts([])}
+                  className={cn(
+                    'h-8 rounded-md border px-2.5 text-xs transition-colors',
+                    selectedHosts.length === 0
+                      ? 'border-primary bg-muted font-medium text-foreground'
+                      : 'border-border text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {$t('dataWebsite.allProdSites')}
+                </button>
+                {quickHosts.slice(0, 6).map((h) => {
+                  const host = h.host.toLowerCase();
+                  const active = selectedHosts.includes(host);
+                  return (
+                    <button
+                      key={host}
+                      type='button'
+                      aria-pressed={active}
+                      onClick={() => toggleHost(host)}
+                      className={cn(
+                        'h-8 rounded-md border px-2.5 font-mono text-xs transition-colors',
+                        active
+                          ? 'border-primary bg-primary/10 font-medium text-foreground'
+                          : 'border-border text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {h.host}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            {integrity?.summary &&
+            integrity.summary.botShare > 0 &&
+            trafficMode === 'human' ? (
+              <button
+                type='button'
+                onClick={() => setTrafficMode('bot')}
+                className='ml-auto inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground'
+              >
+                <span>
+                  {$t('dataWebsite.filteredBotSummary', {
+                    0: show(integrity.summary.botShare, 'percent'),
+                    1: count(integrity.summary.bot.sessions),
+                  })}
+                </span>
+                <span className='font-medium text-primary'>
+                  {$t('dataWebsite.viewBotRadar')}
+                </span>
+              </button>
+            ) : null}
+            {integrity?.summary &&
+            integrity.summary.botShare >= 0.15 &&
+            trafficMode === 'all' ? (
+              <Button
+                variant='outline'
+                size='sm'
+                onClick={() => setTrafficMode('human')}
+                className='ml-auto h-8 gap-1.5 text-xs'
+              >
+                <Tag tone='amber'>
+                  {$t('dataWebsite.botSharePill', {
+                    0: show(integrity.summary.botShare, 'percent'),
+                  })}
+                </Tag>
+                <span>{$t('dataWebsite.switchToHuman')}</span>
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
       {error ? (
         <LoadError
           title={$t('dataWebsite.notLoadTrafficData')}
@@ -308,10 +469,32 @@ export default function DataWebsite() {
             <QualityNotes issues={issuesFor(issues, metric)} />
           </div>
           <TrendCard key={metric} report={report!} metric={metric} />
+          {trafficMode === 'bot' && integrity?.summary ? (
+            <TrafficIntegrityCard
+              integrity={integrity}
+              selectedHosts={selectedHosts}
+              onToggleHost={toggleHost}
+              onClearHosts={() => setSelectedHosts([])}
+              mode='full'
+            />
+          ) : null}
           <div className='grid gap-3 lg:grid-cols-2'>
             <ChannelCard report={report!} issues={issues} />
-            <AudienceCard report={report!} />
+            {trafficMode === 'bot' ? (
+              <BotGeoCard report={report!} rest={rest} />
+            ) : (
+              <AudienceCard report={report!} />
+            )}
           </div>
+          {trafficMode === 'all' && integrity?.summary ? (
+            <TrafficIntegrityCard
+              integrity={integrity}
+              selectedHosts={selectedHosts}
+              onToggleHost={toggleHost}
+              onClearHosts={() => setSelectedHosts([])}
+              mode='compact'
+            />
+          ) : null}
           <ReportCard
             report={report!}
             rest={rest}
@@ -321,6 +504,11 @@ export default function DataWebsite() {
             projectId={project?.id}
             propertyId={project?.analyticsPropertyId}
             toUrl={pageUrl}
+            trafficMode={trafficMode}
+            hosts={selectedHosts}
+            integrity={integrity}
+            onToggleHost={toggleHost}
+            onClearHosts={() => setSelectedHosts([])}
           />
         </>
       ) : null}
@@ -489,7 +677,7 @@ function TrendCard({ report, metric }: { report: Report; metric: MetricKey }) {
 // 数据可能有问题: an issue qualityIssues (quality.ts) found, as its title, what was seen, and where in GA4 to fix it.
 // The text is written here, per rule; nothing is generated.
 function qualityText(i: QualityIssue): [string, string, string] {
-  const pct = (v: number) => show(v, 'percent');
+  const pct = (v: number | null | undefined) => show(v, 'percent');
   if (i.kind === 'lowEngagementChannel') {
     const detail = $t('dataWebsite.qualityLowEngagementDetail', {
       0: pct(i.share),
@@ -529,6 +717,30 @@ function qualityText(i: QualityIssue): [string, string, string] {
           })
         : $t('dataWebsite.qualityKeyEventRateDetail'),
       $t('dataWebsite.qualityKeyEventRateFix'),
+    ];
+  if (i.kind === 'highBotShare')
+    return [
+      $t('dataWebsite.qualityBotShareTitle', { 0: pct(i.share) }),
+      $t('dataWebsite.qualityBotShareDetail', {
+        0: pct(i.humanRate),
+        1: count(i.humanSessions),
+        2: `${i.botEngSec.toFixed(1)}s`,
+      }),
+      $t('dataWebsite.qualityBotShareFix'),
+    ];
+  if (i.kind === 'botKeyEvents')
+    return [
+      $t('dataWebsite.qualityBotKeyEventsTitle', { 0: pct(i.share) }),
+      $t('dataWebsite.qualityBotKeyEventsDetail', { 0: count(i.botKeyEvents) }),
+      $t('dataWebsite.qualityBotKeyEventsFix'),
+    ];
+  if (i.kind === 'nonProdHosts')
+    return [
+      $t('dataWebsite.qualityNonProdTitle', { 0: count(i.sessions) }),
+      $t('dataWebsite.qualityNonProdDetail', {
+        0: i.hosts.join(', ') || 'localhost',
+      }),
+      $t('dataWebsite.qualityNonProdFix'),
     ];
   return [
     $t('dataWebsite.qualityNoSourceTitle', { 0: pct(i.share) }),
@@ -673,6 +885,31 @@ function AudienceCard({ report }: { report: Report }) {
           {$t('dataWebsite.noDataSelectedPeriod')}
         </p>
       ) : null}
+    </Card>
+  );
+}
+
+function BotGeoCard({ report, rest }: { report: Report; rest?: Report }) {
+  const total = report.totals?.current?.sessions ?? 0;
+  const rows = (rest?.tables?.country ?? []).slice(0, 7);
+  return (
+    <Card className='gap-3 px-4'>
+      <div className='flex items-center gap-1'>
+        <h2 className='text-sm font-semibold'>
+          {$t('dataWebsite.countryRegion')}
+        </h2>
+      </div>
+      {rows.length ? (
+        <Bars
+          rows={rows}
+          total={total}
+          name={(r) => regionName(r.dims.countryId, r.dims.country)}
+        />
+      ) : (
+        <p className='text-sm text-muted-foreground'>
+          {$t('dataWebsite.noDataSelectedPeriod')}
+        </p>
+      )}
     </Card>
   );
 }

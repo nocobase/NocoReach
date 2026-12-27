@@ -1,8 +1,7 @@
-import type { MetricKey, Report, Row } from './model';
+import type { IntegrityReport, MetricKey, Report, Row } from './model';
 
-// 数据可能有问题: patterns in the period report that usually mean GA4's numbers are off rather than that visitors changed,
-// found by rule from the report the page already has. Each names what it points at, so the page can mark that channel or
-// figure where it is shown, and says why and where in GA4 to look.
+// Data quality warnings: patterns in the period report and traffic integrity analysis
+// that usually mean GA4's numbers are distorted rather than real visitors changing.
 
 export type QualityIssue =
   | {
@@ -16,7 +15,16 @@ export type QualityIssue =
       gained: number | null;
     }
   | { kind: 'highKeyEventRate'; rate: number; events: KeyEventSuspect[] }
-  | { kind: 'noSource'; share: number };
+  | { kind: 'noSource'; share: number }
+  | {
+      kind: 'highBotShare';
+      share: number;
+      humanRate: number | null;
+      humanSessions: number;
+      botEngSec: number;
+    }
+  | { kind: 'botKeyEvents'; share: number; botKeyEvents: number }
+  | { kind: 'nonProdHosts'; sessions: number; hosts: string[] };
 
 /** A key event that is probably not a conversion: one that by its name counts page views, an event GA4 records on its own,
  * or one making up most key events. */
@@ -50,7 +58,10 @@ export const NO_SOURCE = 0.1;
 const engagement = (r: { engaged?: number; sessions?: number }) =>
   r.sessions ? (r.engaged ?? 0) / r.sessions : null;
 
-export function qualityIssues(report: Report): QualityIssue[] {
+export function qualityIssues(
+  report: Report,
+  integrity?: IntegrityReport,
+): QualityIssue[] {
   const totals = report.totals?.current;
   const sessions = totals?.sessions ?? 0;
   if (!totals || !sessions) return [];
@@ -127,6 +138,42 @@ export function qualityIssues(report: Report): QualityIssue[] {
     const share = Math.max(unassigned, notSet) / sessions;
     if (share >= NO_SOURCE) issues.push({ kind: 'noSource', share });
   }
+
+  const summary = integrity?.summary;
+  if (summary) {
+    if (summary.botShare >= 0.15 && (summary.bot.sessions ?? 0) >= 100) {
+      issues.push({
+        kind: 'highBotShare',
+        share: summary.botShare,
+        humanRate: engagement(summary.human),
+        humanSessions: summary.human.sessions ?? 0,
+        botEngSec: summary.bot.sessions
+          ? (summary.bot.duration ?? 0) / summary.bot.sessions
+          : 0,
+      });
+    }
+    if (
+      summary.botKeyEventShare >= 0.15 &&
+      (summary.bot.keyEvents ?? 0) >= 20
+    ) {
+      issues.push({
+        kind: 'botKeyEvents',
+        share: summary.botKeyEventShare,
+        botKeyEvents: summary.bot.keyEvents ?? 0,
+      });
+    }
+    if (summary.nonProd.sessions >= 20) {
+      const nonProdHosts = (integrity?.hosts ?? [])
+        .filter((h) => h.isNonProd)
+        .map((h) => h.host)
+        .slice(0, 4);
+      issues.push({
+        kind: 'nonProdHosts',
+        sessions: summary.nonProd.sessions,
+        hosts: nonProdHosts,
+      });
+    }
+  }
   return issues;
 }
 
@@ -152,6 +199,16 @@ export const ISSUE_METRICS: Record<QualityIssue['kind'], MetricKey[]> = {
   ],
   noSource: ['users', 'newUsers', 'sessions', 'views'],
   highKeyEventRate: ['keyEvents', 'keyEventRate'],
+  highBotShare: [
+    'users',
+    'newUsers',
+    'sessions',
+    'views',
+    'engagementRate',
+    'engagementTime',
+  ],
+  botKeyEvents: ['keyEvents', 'keyEventRate'],
+  nonProdHosts: ['users', 'sessions', 'views'],
 };
 export const issuesFor = (issues: QualityIssue[], metric: MetricKey) =>
   issues.filter((i) => ISSUE_METRICS[i.kind].includes(metric));

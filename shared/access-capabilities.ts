@@ -123,6 +123,7 @@ const SITE_ACTIONS: Record<Site, { use: string[]; configure: string[] }> = {
         'searchRow',
         'website',
         'websiteTables',
+        'websiteIntegrity',
         'websiteRow',
         'aiTraffic',
         'websiteToday',
@@ -186,7 +187,7 @@ const SITE_ACTIONS: Record<Site, { use: string[]; configure: string[] }> = {
   },
   packages: {
     use: [...list('nrPackages', ['status', 'sync']), 'nrDataViews.downloads'],
-    configure: list('nrPackages', ['preview', 'add', 'remove']),
+    configure: list('nrPackages', ['preview', 'add', 'remove', 'saveGroups']),
   },
   hackernews: {
     use: [
