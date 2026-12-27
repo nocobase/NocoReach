@@ -26,6 +26,7 @@ import {
 } from '@nocobase/app-server/runtime';
 import { spaRootRoutes } from '@nocobase/app-server/spa';
 import { taskAgentRetryGuard } from './routes/agent-retry-guard';
+import { responseCompression } from './routes/response-compression.js';
 import { accessGuard } from './routes/access-guard.js';
 import { MockDatasetSafetyProvider } from './providers/mock-dataset.js';
 import {
@@ -73,6 +74,7 @@ export function createApp(runtime: AppRuntimeContext): Application {
   app.addServiceProvider(MessageBrokerServiceProvider);
   app.addServiceProvider(RuntimeModulesProvider);
   app.addServiceProvider(MockDatasetSafetyProvider);
+  app.addHttpMiddleware(responseCompression);
   app.addHttpMiddleware(requestLoggingMiddleware);
   app.addHttpMiddleware(sessionHttpMiddleware);
   app.addHttpMiddleware(i18nHttpMiddleware);
