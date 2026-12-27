@@ -40,6 +40,9 @@ vi.mock('../../client/pages/me', async (original) => ({
     mine: (owner?: string | null) => (owner ? owner === 'me' : true),
   }),
 }));
+vi.mock('../../client/hooks/use-business-access', () => ({
+  useBusinessAccess: () => ({ can: true, isPending: false }),
+}));
 vi.mock('../../client/pages/reach-data', () => ({
   useProject: () => ({ project: { id: 7, name: 'Fixture' } }),
   taskRecords: async () => fixture.tasks,

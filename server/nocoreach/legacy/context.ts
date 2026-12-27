@@ -86,6 +86,8 @@ export interface LegacyContextInput {
   readonly logger: LegacyLogger;
   /** The request's resolved locale, for text stored in the requester's language; without it server copy stays Chinese. */
   readonly locale?: string;
+  /** A person's browser sign-in, not an API key: only then may a response carry what only the browser needs. */
+  readonly interactive?: boolean;
 }
 
 export interface CookieOut {
@@ -118,6 +120,7 @@ export function legacyContext(input: LegacyContextInput) {
     state: {
       currentRoles: input.roles,
       currentUser: input.user ? { id: input.user.id } : undefined,
+      interactive: input.interactive === true,
     } as Values,
     app: input.app,
     db: input.app.db,

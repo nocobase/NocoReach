@@ -22,7 +22,12 @@ const { request, navigate, state, confirm, warning, navigationGuard, status } =
     confirm: vi.fn(),
     warning: vi.fn(),
     status: vi.fn(),
-    state: { project: '1', session: 'session-1', configure: true },
+    state: {
+      project: '1',
+      session: 'session-1',
+      configure: true,
+      create: true as boolean | undefined,
+    },
   }));
 const testApi = { request };
 vi.mock('@nocobase/app-client', async (original) => ({
@@ -44,6 +49,13 @@ vi.mock('react-router', () => ({
 }));
 vi.mock('@nocobase/app-plugin-authorization/client', () => ({
   useCan: () => ({ can: state.configure, isPending: false }),
+}));
+// undefined: the create permission is still being read.
+vi.mock('../../client/hooks/use-business-access.js', () => ({
+  useBusinessAccess: () => ({
+    can: state.create === true,
+    isPending: state.create === undefined,
+  }),
 }));
 vi.mock('../../client/lib/nocoreach-api.js', () => ({
   nocobaseClient: { action: status, wrapRequests: () => undefined },
@@ -92,9 +104,25 @@ beforeEach(() => {
   state.project = '1';
   state.session = 'session-1';
   state.configure = true;
+  state.create = true;
   setDictionary(english);
 });
 afterEach(cleanup);
+
+it('sends a member who may not create tasks back to Tasks without showing the form', () => {
+  state.create = undefined;
+  const { container, rerender } = render(<TaskCreatePage />);
+  expect(container).toBeEmptyDOMElement();
+  expect(navigate).not.toHaveBeenCalled();
+  state.create = false;
+  rerender(<TaskCreatePage />);
+  expect(container).toBeEmptyDOMElement();
+  expect(navigate).toHaveBeenCalledWith(
+    { pathname: '/actions', search: '?scope=waiting' },
+    { replace: true },
+  );
+  expect(request).not.toHaveBeenCalled();
+});
 
 it('allows correcting a draft after a definitive validation failure', async () => {
   request

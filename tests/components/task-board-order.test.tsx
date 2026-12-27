@@ -46,6 +46,9 @@ vi.mock('../../client/pages/me', async (importOriginal) => ({
     mine: () => true,
   }),
 }));
+vi.mock('../../client/hooks/use-business-access', () => ({
+  useBusinessAccess: () => ({ can: true, isPending: false }),
+}));
 vi.mock('../../client/pages/reach-data', () => ({
   useProject: () => ({ project: { id: 1, name: 'Example' } }),
   taskRecords,
