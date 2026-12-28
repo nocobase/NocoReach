@@ -9505,5 +9505,22 @@
   "dataEvents.known.engagedRead.label": "深度浏览官网/文档",
   "dataEvents.known.engagedRead.desc": "前台真实停留达标（官网 ≥30s / 文档 ≥45s）且滚动过半，每页记一次",
   "dataEvents.known.videoMilestone.label": "主视频观看到一半 (50%)",
-  "dataEvents.known.videoMilestone.desc": "访客观看官网品牌片或演示视频进度达到 50%"
+  "dataEvents.known.videoMilestone.desc": "访客观看官网品牌片或演示视频进度达到 50%",
+  "dataEvents.siteGroupV3": "V3 站群",
+  "dataEvents.siteGroupV2": "V2 站群",
+  "dataEvents.versionCompareTitle": "V3 与 V2 站群转化对比",
+  "dataEvents.versionCompareTip": "按域名自动区分 V3 站点与旧版 V2 站点，直观对比各层进度与转化率；点击行可一键筛选整页。",
+  "dataEvents.colVersion": "站点版本",
+  "dataEvents.known.wechatOfficialOpen.label": "查看公众号二维码",
+  "dataEvents.known.wechatOfficialOpen.desc": "访客在中文站页脚悬停或点击了微信公众号二维码",
+  "dataEvents.known.wechatQrOpen.label": "查看微信咨询码",
+  "dataEvents.known.wechatQrOpen.desc": "访客在中文联系页展开了微信商业咨询二维码",
+  "dataEvents.known.wechatCodeCopy.label": "复制微信咨询码",
+  "dataEvents.known.wechatCodeCopy.desc": "访客复制了 4 位专属咨询码（如 NB-4829），用于加好友备注",
+  "dataEvents.known.wechatQrScan.label": "微信扫码进入咨询页",
+  "dataEvents.known.wechatQrScan.desc": "访客用手机微信实际扫了带参二维码并打开顾问页（已绑定桌面端来路与 V2/V3 版本）",
+  "dataEvents.known.customerSignup.label": "商业门户注册账号",
+  "dataEvents.known.customerSignup.desc": "访客在 Customer Portal 完成商业账号注册",
+  "dataEvents.known.commercialOrderPaid.label": "商业版付费成单",
+  "dataEvents.known.commercialOrderPaid.desc": "客户在 Customer Portal 完成商业授权或订阅支付"
 }

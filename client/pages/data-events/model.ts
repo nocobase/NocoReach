@@ -84,6 +84,19 @@ export type EventReadiness = {
   metadataAvailable: boolean;
 };
 
+export type SiteVersionComparisonRow = {
+  id: 'v3' | 'v2';
+  hosts: string[];
+  sessions: number;
+  attention: number;
+  evaluation: number;
+  adoption: number;
+  conversion: number;
+  friction: number;
+  businessEvents: number;
+  conversionRate: number | null;
+};
+
 export type EventsReport = Partial<SavedCopy> & {
   connected: boolean;
   cacheExpiresAt?: number;
@@ -106,6 +119,7 @@ export type EventsReport = Partial<SavedCopy> & {
   funnel?: EventFunnelStep[];
   daily?: EventDailyPoint[];
   events?: EventRow[];
+  siteVersions?: SiteVersionComparisonRow[];
   config?: ProjectEventConfig;
   readiness?: EventReadiness;
   trafficMode?: TrafficMode;

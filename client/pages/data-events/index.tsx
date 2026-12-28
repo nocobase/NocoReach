@@ -26,6 +26,7 @@ import { nocobaseClient as api } from '#lib/nocoreach-api';
 import { toast } from '#lib/toast';
 import { cn } from '#lib/utils';
 import { formatDate, formatPercent } from '#lib/format';
+import { deriveSiteVersionGroups } from '../../../shared/event-taxonomy.js';
 import {
   GA4_HISTORY_CACHE_MS,
   GA4_PARTIAL_CACHE_MS,
@@ -204,6 +205,12 @@ export default function DataEvents() {
     (h) => h.humanSessions >= 10 || h.totalSessions >= 25,
   );
   const quickHosts = activeProdHosts.length ? activeProdHosts : prodHosts;
+  const versionGroups = useMemo(
+    () => deriveSiteVersionGroups(quickHosts.map((h) => h.host)),
+    [quickHosts],
+  );
+  const sameHostSet = (a: string[], b: string[]) =>
+    a.length === b.length && a.every((h) => b.includes(h));
   const toggleHost = (host: string) =>
     setSelectedHosts((cur) =>
       cur.includes(host) ? cur.filter((h) => h !== host) : [...cur, host],
@@ -214,6 +221,7 @@ export default function DataEvents() {
   const tiers = report?.tiers ?? [];
   const funnel = report?.funnel ?? [];
   const daily = report?.daily ?? [];
+  const siteVersions = report?.siteVersions ?? [];
   const readiness = report?.readiness;
 
   // Choose a sensible default event for the attribution explorer:
@@ -447,6 +455,29 @@ export default function DataEvents() {
                 >
                   {$t('dataWebsite.allProdSites')}
                 </button>
+                {versionGroups.map((g) => {
+                  const active = sameHostSet(selectedHosts, g.hosts);
+                  return (
+                    <button
+                      key={g.id}
+                      type='button'
+                      aria-pressed={active}
+                      onClick={() =>
+                        setSelectedHosts(active ? [] : [...g.hosts])
+                      }
+                      className={cn(
+                        'h-8 rounded-md border px-2.5 text-xs transition-colors',
+                        active
+                          ? 'border-primary bg-primary/10 font-medium text-foreground'
+                          : 'border-border text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {g.id === 'v3'
+                        ? $t('dataEvents.siteGroupV3')
+                        : $t('dataEvents.siteGroupV2')}
+                    </button>
+                  );
+                })}
                 {quickHosts.slice(0, 6).map((h) => {
                   const host = h.host.toLowerCase();
                   const active = selectedHosts.includes(host);
@@ -721,6 +752,99 @@ export default function DataEvents() {
               )}
             </Card>
           </div>
+
+          {/* Row 2.5: Side-by-side V3 vs V2 site-version comparison when both host families are present */}
+          {siteVersions.length >= 2 ? (
+            <Card className='gap-3 px-4 py-4'>
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <div className='flex items-center gap-1.5'>
+                  <h2 className='text-sm font-semibold'>
+                    {$t('dataEvents.versionCompareTitle')}
+                  </h2>
+                  <InfoTip label={$t('dataEvents.versionCompareTitle')}>
+                    {$t('dataEvents.versionCompareTip')}
+                  </InfoTip>
+                </div>
+              </div>
+              <div className='overflow-x-auto'>
+                <table className='w-full text-xs'>
+                  <thead>
+                    <tr className='border-b border-border text-muted-foreground'>
+                      <th className='py-2 text-left font-medium'>
+                        {$t('dataEvents.colVersion')}
+                      </th>
+                      <th className='py-2 text-right font-medium'>
+                        {$t('dataEvents.funnelSessions')}
+                      </th>
+                      <th className='py-2 text-right font-medium'>
+                        {$t('dataEvents.tierAttention')}
+                      </th>
+                      <th className='py-2 text-right font-medium'>
+                        {$t('dataEvents.tierEvaluation')}
+                      </th>
+                      <th className='py-2 text-right font-medium'>
+                        {$t('dataEvents.tierAdoption')}
+                      </th>
+                      <th className='py-2 text-right font-medium'>
+                        {$t('dataEvents.tierConversion')}
+                      </th>
+                      <th className='py-2 text-right font-medium'>
+                        {$t('dataEvents.conversionRate')}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {siteVersions.map((v) => {
+                      const active = sameHostSet(selectedHosts, v.hosts);
+                      return (
+                        <tr
+                          key={v.id}
+                          onClick={() =>
+                            setSelectedHosts(active ? [] : [...v.hosts])
+                          }
+                          className={cn(
+                            'cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40',
+                            active ? 'bg-primary/5' : '',
+                          )}
+                        >
+                          <td className='py-2.5 pr-3'>
+                            <div className='flex flex-wrap items-center gap-1.5'>
+                              <Tag tone={v.id === 'v3' ? 'blue' : 'slate'}>
+                                {v.id === 'v3'
+                                  ? $t('dataEvents.siteGroupV3')
+                                  : $t('dataEvents.siteGroupV2')}
+                              </Tag>
+                              <span className='font-mono text-[11px] text-muted-foreground'>
+                                {v.hosts.join(', ')}
+                              </span>
+                            </div>
+                          </td>
+                          <td className='py-2.5 text-right tabular-nums'>
+                            {count(v.sessions)}
+                          </td>
+                          <td className='py-2.5 text-right tabular-nums text-muted-foreground'>
+                            {count(v.attention)}
+                          </td>
+                          <td className='py-2.5 text-right tabular-nums text-muted-foreground'>
+                            {count(v.evaluation)}
+                          </td>
+                          <td className='py-2.5 text-right tabular-nums text-muted-foreground'>
+                            {count(v.adoption)}
+                          </td>
+                          <td className='py-2.5 text-right font-medium tabular-nums text-foreground'>
+                            {count(v.conversion)}
+                          </td>
+                          <td className='py-2.5 text-right font-medium tabular-nums text-foreground'>
+                            {formatPercent(v.conversionRate)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          ) : null}
 
           {/* Row 3: Single-Event Attribution Explorer */}
           {activeEventName ? (

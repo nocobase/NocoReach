@@ -91,6 +91,10 @@ export const KNOWN_EVENT_META: Readonly<
     labelKey: 'dataEvents.known.videoComplete.label',
     descKey: 'dataEvents.known.videoComplete.desc',
   },
+  wechat_official_open: {
+    labelKey: 'dataEvents.known.wechatOfficialOpen.label',
+    descKey: 'dataEvents.known.wechatOfficialOpen.desc',
+  },
   // L2 Active Evaluation (CTA, quickstart, docs search & AI)
   cta_click: {
     labelKey: 'dataEvents.known.ctaClick.label',
@@ -99,6 +103,14 @@ export const KNOWN_EVENT_META: Readonly<
   quickstart_open: {
     labelKey: 'dataEvents.known.quickstartOpen.label',
     descKey: 'dataEvents.known.quickstartOpen.desc',
+  },
+  wechat_qr_open: {
+    labelKey: 'dataEvents.known.wechatQrOpen.label',
+    descKey: 'dataEvents.known.wechatQrOpen.desc',
+  },
+  wechat_code_copy: {
+    labelKey: 'dataEvents.known.wechatCodeCopy.label',
+    descKey: 'dataEvents.known.wechatCodeCopy.desc',
   },
   doc_search: {
     labelKey: 'dataEvents.known.docSearch.label',
@@ -141,6 +153,18 @@ export const KNOWN_EVENT_META: Readonly<
   partner_apply_success: {
     labelKey: 'dataEvents.known.partnerApplySuccess.label',
     descKey: 'dataEvents.known.partnerApplySuccess.desc',
+  },
+  wechat_qr_scan: {
+    labelKey: 'dataEvents.known.wechatQrScan.label',
+    descKey: 'dataEvents.known.wechatQrScan.desc',
+  },
+  customer_signup: {
+    labelKey: 'dataEvents.known.customerSignup.label',
+    descKey: 'dataEvents.known.customerSignup.desc',
+  },
+  commercial_order_paid: {
+    labelKey: 'dataEvents.known.commercialOrderPaid.label',
+    descKey: 'dataEvents.known.commercialOrderPaid.desc',
   },
   generate_lead: {
     labelKey: 'dataEvents.known.generateLead.label',
@@ -282,16 +306,16 @@ const FRICTION_RE =
   /(^|_|-)(error|err|fail|failed|failure|timeout|blocked|invalid|rate_limit|404|not_found|zero_result|exception|crash)(_|-|$)/i;
 
 const CONVERSION_RE =
-  /(^|_|-)(lead_submit_success|partner_apply_success|generate_lead|sign_up|signup|register|purchase|subscribe|subscription|book_demo|demo_booked|contact_submit|contact_success|form_success|apply_success|checkout_complete|order_complete|conversion)(_|-|$)/i;
+  /(^|_|-)(lead_submit_success|partner_apply_success|wechat_qr_scan|customer_signup|commercial_order_paid|generate_lead|sign_up|signup|register|purchase|subscribe|subscription|book_demo|demo_booked|contact_submit|contact_success|form_success|apply_success|checkout_complete|order_complete|conversion)(_|-|$)/i;
 
 const ADOPTION_RE =
-  /(^|_|-)(install_cmd_copy|doc_code_copy|code_copy|copy_cmd|copy_install|trial_start|start_trial|begin_checkout|add_to_cart|download|deploy|cli_install|sdk_install|self_host|upgrade)(_|-|$)/i;
+  /(^|_|-)(install_cmd_copy|doc_code_copy|copy_cmd|copy_install|trial_start|start_trial|begin_checkout|add_to_cart|download|deploy|cli_install|sdk_install|self_host|upgrade)(_|-|$)/i;
 
 const EVALUATION_RE =
-  /(^|_|-)(cta_click|quickstart_open|quickstart|doc_search|doc_search_select|doc_ask_submit|doc_ask_citation_click|doc_ai_action|pricing|demo|contact_click|github_click|signup_start|lead_start|get_started|search|ask|chat|ai_action|copy_md|open_chatgpt|open_claude|compare)(_|-|$)/i;
+  /(^|_|-)(cta_click|quickstart_open|quickstart|wechat_qr_open|wechat_code_copy|doc_search|doc_search_select|doc_ask_submit|doc_ask_citation_click|doc_ai_action|pricing|demo|contact_click|github_click|signup_start|lead_start|get_started|search|ask|chat|ai_action|copy_md|open_chatgpt|open_claude|compare)(_|-|$)/i;
 
 const ATTENTION_RE =
-  /(^|_|-)(engaged_read|deep_read|article_read|doc_read|video_play|video_milestone|video_complete|watch|read_complete|share|bookmark|feedback)(_|-|$)/i;
+  /(^|_|-)(engaged_read|deep_read|article_read|doc_read|video_play|video_milestone|video_complete|wechat_official_open|watch|read_complete|share|bookmark|feedback)(_|-|$)/i;
 
 export function isAutomaticGa4Event(eventName: string): boolean {
   return AUTOMATIC_GA4_EVENTS.has(String(eventName || '').trim());
@@ -374,14 +398,40 @@ const EVENT_PREFERRED_PARAMS: Array<{ match: RegExp; params: string[] }> = [
     params: ['form_lang', 'reason', 'page_lang', 'site_section'],
   },
   {
+    match: /wechat_qr_scan/i,
+    params: [
+      'orig_version',
+      'orig_source',
+      'orig_medium',
+      'consult_code',
+      'orig_landing',
+    ],
+  },
+  {
+    match: /wechat/i,
+    params: [
+      'consult_code',
+      'first_version',
+      'first_source',
+      'site_version',
+      'page_lang',
+    ],
+  },
+  {
+    match: /commercial|customer_signup/i,
+    params: ['first_version', 'first_source', 'site_version', 'consult_code'],
+  },
+  {
     match: /error|fail/i,
     params: ['reason', 'form_type', 'form_lang', 'site_section'],
   },
 ];
 
 const GENERAL_PARAMS = [
-  'site_app',
   'site_version',
+  'first_version',
+  'first_source',
+  'site_app',
   'site_section',
   'page_lang',
   'client_env',
@@ -462,6 +512,8 @@ export const RECOMMENDED_CUSTOM_DIMENSIONS = [
   { parameterName: 'cta_id', scope: 'event' as const },
   { parameterName: 'site_app', scope: 'event' as const },
   { parameterName: 'site_version', scope: 'event' as const },
+  { parameterName: 'first_version', scope: 'event' as const },
+  { parameterName: 'first_source', scope: 'event' as const },
   { parameterName: 'site_section', scope: 'event' as const },
   { parameterName: 'page_lang', scope: 'event' as const },
   { parameterName: 'client_env', scope: 'event' as const },
@@ -469,7 +521,40 @@ export const RECOMMENDED_CUSTOM_DIMENSIONS = [
   { parameterName: 'action', scope: 'event' as const },
   { parameterName: 'reason', scope: 'event' as const },
   { parameterName: 'percent', scope: 'event' as const },
+  { parameterName: 'consult_code', scope: 'event' as const },
+  { parameterName: 'orig_source', scope: 'event' as const },
+  { parameterName: 'orig_version', scope: 'event' as const },
 ] as const;
+
+export type SiteVersionGroup = {
+  id: 'v3' | 'v2';
+  hosts: string[];
+};
+
+const LEGACY_V2_HOST_RE = /(^|\.)(nocode|v2|legacy)\./i;
+
+/**
+ * Universally groups production hostnames into current (V3) vs legacy (V2) site
+ * families when both are present on the same GA4 property.
+ */
+export function deriveSiteVersionGroups(
+  hosts: readonly string[],
+): SiteVersionGroup[] {
+  const clean = [
+    ...new Set(
+      hosts
+        .map((h) => h.trim().toLowerCase())
+        .filter((h) => h && h !== '(not set)'),
+    ),
+  ];
+  const v2 = clean.filter((h) => LEGACY_V2_HOST_RE.test(h));
+  const v3 = clean.filter((h) => !LEGACY_V2_HOST_RE.test(h));
+  if (!v2.length || !v3.length) return [];
+  return [
+    { id: 'v3', hosts: v3 },
+    { id: 'v2', hosts: v2 },
+  ];
+}
 
 const LEGACY_TIER_MAP: Record<string, ConfigurableEventTier> = {
   intent: 'adoption',

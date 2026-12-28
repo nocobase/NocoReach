@@ -380,6 +380,8 @@ class WebsiteReport{
    eventRows:raw.eventRows||[],
    dailySessionRows:raw.dailySessionRows||[],
    dailyEventRows:raw.dailyEventRows||[],
+   hostSessionRows:raw.hostSessionRows||[],
+   hostEventRows:raw.hostEventRows||[],
    groupSessions,
    metadata:meta.data,
    metadataAvailable:meta.ok,
@@ -403,11 +405,13 @@ class WebsiteReport{
   const current=[range(w.start,w.end)];
   const dayLimit=Math.max(1000,(w.days||Math.ceil((Date.parse(w.end)-Date.parse(w.start))/86400000)+1)*2);
   const customOnlyFilter={notExpression:{filter:{fieldName:'eventName',inListFilter:{values:[...AUTOMATIC_GA4_EVENTS],caseSensitive:true}}}};
-  const [totalsRep,eventsRep,dailySessRep,dailyEventsRep]=await this.batch(id,property,[
+  const [totalsRep,eventsRep,dailySessRep,dailyEventsRep,hostSessRep,hostEventsRep]=await this.batch(id,property,[
    request([],['sessions','engagedSessions','activeUsers','keyEvents'],both,null,null,extraFilter),
    request(['eventName'],EVENT,both,'eventCount',250,extraFilter),
    request(['date'],['sessions','engagedSessions','keyEvents'],current,null,dayLimit,extraFilter),
    request(['date','eventName'],['eventCount'],current,null,Math.min(10000,dayLimit*15),andFilter(customOnlyFilter,extraFilter)),
+   request(['hostName'],['sessions','activeUsers'],current,'sessions',40,extraFilter),
+   request(['hostName','eventName'],['eventCount'],current,'eventCount',400,andFilter(customOnlyFilter,extraFilter)),
   ]);
   if(!totalsRep||!eventsRep)fail(systemMessageText('dataViews.ga4ReadFailed'),502);
   return {
@@ -415,6 +419,8 @@ class WebsiteReport{
    eventRows:rowsOf(eventsRep),
    dailySessionRows:rowsOf(dailySessRep),
    dailyEventRows:rowsOf(dailyEventsRep),
+   hostSessionRows:rowsOf(hostSessRep),
+   hostEventRows:rowsOf(hostEventsRep),
    missing:[...(!dailySessRep?['dailySessions']:[]),...(!dailyEventsRep?['dailyEvents']:[])],
    complete:Boolean(totalsRep&&eventsRep&&dailySessRep&&dailyEventsRep),
   };

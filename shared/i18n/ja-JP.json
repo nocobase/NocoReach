@@ -9505,5 +9505,22 @@
   "dataEvents.known.engagedRead.label": "Engaged read",
   "dataEvents.known.engagedRead.desc": "Visitor actively stayed on the page (30s+ site / 45s+ docs) and scrolled at least 50%",
   "dataEvents.known.videoMilestone.label": "Video watched halfway (50%)",
-  "dataEvents.known.videoMilestone.desc": "Visitor watched at least 50% of the main product or brand film"
+  "dataEvents.known.videoMilestone.desc": "Visitor watched at least 50% of the main product or brand film",
+  "dataEvents.siteGroupV3": "V3 sites",
+  "dataEvents.siteGroupV2": "V2 sites",
+  "dataEvents.versionCompareTitle": "V3 vs V2 comparison",
+  "dataEvents.versionCompareTip": "Compares sessions and progressive event stages between V3 hosts and legacy V2 hosts on the same GA4 property. Click a row to filter the page.",
+  "dataEvents.colVersion": "Site version",
+  "dataEvents.known.wechatOfficialOpen.label": "WeChat official QR viewed",
+  "dataEvents.known.wechatOfficialOpen.desc": "Visitor hovered or clicked the WeChat official account QR code in the footer",
+  "dataEvents.known.wechatQrOpen.label": "WeChat consult QR opened",
+  "dataEvents.known.wechatQrOpen.desc": "Visitor interacted with the WeChat commercial consultation QR code on the contact page",
+  "dataEvents.known.wechatCodeCopy.label": "Consult code copied",
+  "dataEvents.known.wechatCodeCopy.desc": "Visitor copied their 4-digit consultation code (e.g. NB-4829) for WeChat verification",
+  "dataEvents.known.wechatQrScan.label": "WeChat QR scanned",
+  "dataEvents.known.wechatQrScan.desc": "Visitor scanned the tracked WeChat consultation QR on mobile and opened the advisor page",
+  "dataEvents.known.customerSignup.label": "Customer portal sign up",
+  "dataEvents.known.customerSignup.desc": "Visitor created an account in the Customer Portal",
+  "dataEvents.known.commercialOrderPaid.label": "Commercial order paid",
+  "dataEvents.known.commercialOrderPaid.desc": "Commercial license or subscription order paid in Customer Portal"
 }

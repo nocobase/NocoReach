@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifyEventTier,
+  deriveSiteVersionGroups,
   humanizeEventName,
   normalizeEventConfig,
   parseGa4CustomDimensions,
@@ -37,9 +38,27 @@ describe('event-taxonomy (4-stage progressive journey classification)', () => {
     expect(classifyEventTier('doc_code_copy', { keyEvents: 25 })).toBe(
       'adoption',
     );
-    // L4 Commercial conversion
+    // L4 Commercial conversion (including WeChat scan and Customer Portal commercial milestones)
     expect(classifyEventTier('lead_submit_success')).toBe('conversion');
     expect(classifyEventTier('partner_apply_success')).toBe('conversion');
+    expect(classifyEventTier('wechat_qr_scan')).toBe('conversion');
+    expect(classifyEventTier('customer_signup')).toBe('conversion');
+    expect(classifyEventTier('commercial_order_paid')).toBe('conversion');
+    expect(classifyEventTier('wechat_qr_open')).toBe('evaluation');
+    expect(classifyEventTier('wechat_code_copy')).toBe('evaluation');
+    expect(classifyEventTier('wechat_official_open')).toBe('attention');
+
+    // Site version grouping splits V3 vs V2 host families automatically.
+    expect(
+      deriveSiteVersionGroups([
+        'www.nocobase.com',
+        'docs.nocobase.com',
+        'nocode.nocobase.com',
+      ]),
+    ).toEqual([
+      { id: 'v3', hosts: ['www.nocobase.com', 'docs.nocobase.com'] },
+      { id: 'v2', hosts: ['nocode.nocobase.com'] },
+    ]);
     // Friction
     expect(classifyEventTier('lead_submit_error')).toBe('friction');
     expect(classifyEventTier('partner_apply_error')).toBe('friction');
@@ -283,6 +302,33 @@ describe('website-events (OR-deduplicated funnel overview & attribution)', () =>
         { date: '20261201', eventName: 'lead_submit_success', eventCount: 6 },
         { date: '20261202', eventName: 'lead_submit_error', eventCount: 3 },
       ],
+      hostSessionRows: [
+        { hostName: 'www.nocobase.com', sessions: 700 },
+        { hostName: 'docs.nocobase.com', sessions: 100 },
+        { hostName: 'nocode.nocobase.com', sessions: 200 },
+      ],
+      hostEventRows: [
+        {
+          hostName: 'www.nocobase.com',
+          eventName: 'engaged_read',
+          eventCount: 500,
+        },
+        {
+          hostName: 'www.nocobase.com',
+          eventName: 'lead_submit_success',
+          eventCount: 16,
+        },
+        {
+          hostName: 'nocode.nocobase.com',
+          eventName: 'engaged_read',
+          eventCount: 120,
+        },
+        {
+          hostName: 'nocode.nocobase.com',
+          eventName: 'lead_submit_success',
+          eventCount: 4,
+        },
+      ],
       groupSessions,
       metadata: {
         dimensions: [{ apiName: 'customEvent:cta_id', uiName: 'CTA ID' }],
@@ -333,6 +379,22 @@ describe('website-events (OR-deduplicated funnel overview & attribution)', () =>
       adoption: 40,
       conversion: 6,
       businessTotal: 326,
+    });
+
+    // V3 vs V2 site-version comparison computes sessions and conversion rates per host group.
+    expect(overview.siteVersions).toHaveLength(2);
+    expect(overview.siteVersions[0]).toMatchObject({
+      id: 'v3',
+      sessions: 800,
+      attention: 500,
+      conversion: 16,
+    });
+    expect(overview.siteVersions[0].conversionRate).toBeCloseTo(16 / 800);
+    expect(overview.siteVersions[1]).toMatchObject({
+      id: 'v2',
+      sessions: 200,
+      attention: 120,
+      conversion: 4,
     });
   });
 

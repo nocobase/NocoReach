@@ -6,6 +6,7 @@
 
 import {
   classifyEventTier,
+  deriveSiteVersionGroups,
   isAutomaticGa4Event,
   isBusinessEventTier,
   normalizeEventConfig,
@@ -92,6 +93,19 @@ export type StepSessionMetric = {
   previousUsers: number | null;
 };
 
+export type SiteVersionComparisonRow = {
+  id: 'v3' | 'v2';
+  hosts: string[];
+  sessions: number;
+  attention: number;
+  evaluation: number;
+  adoption: number;
+  conversion: number;
+  friction: number;
+  businessEvents: number;
+  conversionRate: number | null;
+};
+
 export type EventsOverviewData = {
   totals: {
     sessions: number;
@@ -109,6 +123,7 @@ export type EventsOverviewData = {
   funnel: EventFunnelStep[];
   daily: EventDailyPoint[];
   events: EventRow[];
+  siteVersions: SiteVersionComparisonRow[];
   config: ProjectEventConfig;
   readiness: EventReadiness;
   complete: boolean;
@@ -277,6 +292,9 @@ export function buildEventsOverview(input: {
   eventRows: Ga4Row[];
   dailySessionRows: Ga4Row[];
   dailyEventRows: Ga4Row[];
+  /** Optional host x event rows and host session rows for V3 vs V2 site-group comparison. */
+  hostSessionRows?: Ga4Row[];
+  hostEventRows?: Ga4Row[];
   /** Optional map of eventGroupKey(eventNames) -> OR-deduplicated GA4 session counts. */
   groupSessions?: Record<string, StepSessionMetric>;
   metadata: unknown;
@@ -616,6 +634,60 @@ export function buildEventsOverview(input: {
     (e) => !e.isAutomatic && e.events > 0,
   ).length;
 
+  // Build V3 vs V2 site-version comparison when both host families are active.
+  const hostSessionsMap = new Map<string, number>();
+  for (const r of input.hostSessionRows || []) {
+    const h = s(r.hostName).trim().toLowerCase();
+    if (!h || h === '(not set)') continue;
+    hostSessionsMap.set(h, (hostSessionsMap.get(h) || 0) + n(r.sessions));
+  }
+  const versionGroups = deriveSiteVersionGroups([...hostSessionsMap.keys()]);
+  const hostToGroup = new Map<string, 'v3' | 'v2'>();
+  for (const g of versionGroups) {
+    for (const h of g.hosts) hostToGroup.set(h, g.id);
+  }
+  const siteVersions: SiteVersionComparisonRow[] = versionGroups.map((g) => {
+    const row: SiteVersionComparisonRow = {
+      id: g.id,
+      hosts: g.hosts,
+      sessions: g.hosts.reduce(
+        (acc, h) => acc + (hostSessionsMap.get(h) || 0),
+        0,
+      ),
+      attention: 0,
+      evaluation: 0,
+      adoption: 0,
+      conversion: 0,
+      friction: 0,
+      businessEvents: 0,
+      conversionRate: null,
+    };
+    return row;
+  });
+  const versionById = new Map(siteVersions.map((v) => [v.id, v]));
+  if (siteVersions.length > 0) {
+    for (const r of input.hostEventRows || []) {
+      const h = s(r.hostName).trim().toLowerCase();
+      const gid = hostToGroup.get(h);
+      if (!gid) continue;
+      const name = s(r.eventName).trim();
+      if (!name || config.tiers[name] === 'ignore') continue;
+      const tier = tierLookup.get(name) ?? classifyEventTier(name, { config });
+      if (tier === 'automatic') continue;
+      const cnt = n(r.eventCount);
+      const slot = versionById.get(gid)!;
+      if (tier === 'attention') slot.attention += cnt;
+      else if (tier === 'evaluation') slot.evaluation += cnt;
+      else if (tier === 'adoption') slot.adoption += cnt;
+      else if (tier === 'conversion') slot.conversion += cnt;
+      else if (tier === 'friction') slot.friction += cnt;
+      slot.businessEvents += cnt;
+    }
+    for (const v of siteVersions) {
+      v.conversionRate = ratio(v.conversion, v.sessions);
+    }
+  }
+
   return {
     totals: {
       sessions: curSessions,
@@ -633,6 +705,7 @@ export function buildEventsOverview(input: {
     funnel,
     daily,
     events,
+    siteVersions,
     config,
     readiness: {
       registeredDimensions,
