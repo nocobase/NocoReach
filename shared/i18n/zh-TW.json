@@ -9552,5 +9552,11 @@
   "dataEvents.paramVal.ctaGetStartedFeature": "功能頁開始使用",
   "dataEvents.paramVal.ctaContactPro": "定價專業版諮詢",
   "dataEvents.paramVal.ctaContactEnterprise": "定價企業版諮詢",
-  "dataEvents.paramVal.ctaContactStudio": "Studio 諮詢"
+  "dataEvents.paramVal.ctaContactStudio": "Studio 諮詢",
+  "dataEvents.paramVal.ctaPartnerApplyJump": "跳轉夥伴申請表",
+  "dataEvents.paramVal.ctaFindPartnerJump": "跳轉找夥伴表單",
+  "dataEvents.paramVal.solutionAppCrm": "NocoCRM",
+  "dataEvents.paramVal.solutionAppItam": "NocoITAM",
+  "dataEvents.paramVal.solutionAppSupport": "NocoSupport",
+  "dataEvents.paramVal.solutionAppReach": "NocoReach"
 }

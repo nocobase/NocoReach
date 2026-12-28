@@ -293,7 +293,15 @@ export const KNOWN_PARAM_VALUE_KEYS: Readonly<
     contact_enterprise: 'dataEvents.paramVal.ctaContactEnterprise',
     contact_studio: 'dataEvents.paramVal.ctaContactStudio',
     partner: 'dataEvents.paramVal.ctaPartner',
+    partner_apply_jump: 'dataEvents.paramVal.ctaPartnerApplyJump',
+    find_partner_jump: 'dataEvents.paramVal.ctaFindPartnerJump',
     customer_portal: 'dataEvents.paramVal.ctaCustomerPortal',
+  },
+  solution_app: {
+    crm: 'dataEvents.paramVal.solutionAppCrm',
+    itam: 'dataEvents.paramVal.solutionAppItam',
+    support: 'dataEvents.paramVal.solutionAppSupport',
+    reach: 'dataEvents.paramVal.solutionAppReach',
   },
   action: {
     copy_md: 'dataEvents.paramVal.actionCopyMd',
@@ -442,7 +450,10 @@ const EVENT_PREFERRED_PARAMS: Array<{ match: RegExp; params: string[] }> = [
     match: /install_cmd_copy/i,
     params: ['target_id', 'page_lang', 'site_section'],
   },
-  { match: /quickstart/i, params: ['modal_id', 'page_lang', 'site_section'] },
+  {
+    match: /quickstart/i,
+    params: ['trigger', 'modal_id', 'page_lang', 'site_section'],
+  },
   {
     match: /partner_apply/i,
     params: ['form_type', 'reason', 'country_code', 'form_lang'],

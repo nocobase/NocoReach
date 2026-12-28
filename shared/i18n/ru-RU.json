@@ -9570,5 +9570,11 @@
   "dataEvents.paramVal.ctaGetStartedFeature": "Feature Get Started",
   "dataEvents.paramVal.ctaContactPro": "Pricing Pro Inquiry",
   "dataEvents.paramVal.ctaContactEnterprise": "Pricing Enterprise Inquiry",
-  "dataEvents.paramVal.ctaContactStudio": "Studio Inquiry"
+  "dataEvents.paramVal.ctaContactStudio": "Studio Inquiry",
+  "dataEvents.paramVal.ctaPartnerApplyJump": "Jump to Partner Application",
+  "dataEvents.paramVal.ctaFindPartnerJump": "Jump to Find a Partner Form",
+  "dataEvents.paramVal.solutionAppCrm": "NocoCRM",
+  "dataEvents.paramVal.solutionAppItam": "NocoITAM",
+  "dataEvents.paramVal.solutionAppSupport": "NocoSupport",
+  "dataEvents.paramVal.solutionAppReach": "NocoReach"
 }
