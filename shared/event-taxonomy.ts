@@ -91,6 +91,18 @@ export const KNOWN_EVENT_META: Readonly<
     labelKey: 'dataEvents.known.videoComplete.label',
     descKey: 'dataEvents.known.videoComplete.desc',
   },
+  solution_video_play: {
+    labelKey: 'dataEvents.known.solutionVideoPlay.label',
+    descKey: 'dataEvents.known.solutionVideoPlay.desc',
+  },
+  solution_video_milestone: {
+    labelKey: 'dataEvents.known.solutionVideoMilestone.label',
+    descKey: 'dataEvents.known.solutionVideoMilestone.desc',
+  },
+  solution_video_complete: {
+    labelKey: 'dataEvents.known.solutionVideoComplete.label',
+    descKey: 'dataEvents.known.solutionVideoComplete.desc',
+  },
   wechat_official_open: {
     labelKey: 'dataEvents.known.wechatOfficialOpen.label',
     descKey: 'dataEvents.known.wechatOfficialOpen.desc',
@@ -136,6 +148,14 @@ export const KNOWN_EVENT_META: Readonly<
   demo_launch: {
     labelKey: 'dataEvents.known.demoLaunch.label',
     descKey: 'dataEvents.known.demoLaunch.desc',
+  },
+  solution_demo_try: {
+    labelKey: 'dataEvents.known.solutionDemoTry.label',
+    descKey: 'dataEvents.known.solutionDemoTry.desc',
+  },
+  solution_demo_open: {
+    labelKey: 'dataEvents.known.solutionDemoOpen.label',
+    descKey: 'dataEvents.known.solutionDemoOpen.desc',
   },
   install_cmd_copy: {
     labelKey: 'dataEvents.known.installCmdCopy.label',
@@ -252,8 +272,26 @@ export const KNOWN_PARAM_VALUE_KEYS: Readonly<
   cta_id: {
     github: 'dataEvents.paramVal.ctaGithub',
     demo: 'dataEvents.paramVal.ctaDemo',
+    solution_try_online: 'dataEvents.paramVal.ctaSolutionTryOnline',
+    solution_demo: 'dataEvents.paramVal.ctaSolutionDemo',
+    watch_main_video: 'dataEvents.paramVal.ctaWatchMainVideo',
+    studio_install: 'dataEvents.paramVal.ctaStudioInstall',
+    studio_docs: 'dataEvents.paramVal.ctaStudioDocs',
+    studio: 'dataEvents.paramVal.ctaStudio',
+    docs: 'dataEvents.paramVal.ctaDocs',
+    forum: 'dataEvents.paramVal.ctaForum',
+    nocode_v2: 'dataEvents.paramVal.ctaNocodeV2',
+    get_started: 'dataEvents.paramVal.ctaGetStarted',
+    get_started_home: 'dataEvents.paramVal.ctaGetStartedHome',
+    get_started_core: 'dataEvents.paramVal.ctaGetStartedCore',
+    get_started_solutions: 'dataEvents.paramVal.ctaGetStartedSolutions',
+    get_started_community: 'dataEvents.paramVal.ctaGetStartedCommunity',
+    get_started_feature: 'dataEvents.paramVal.ctaGetStartedFeature',
     pricing: 'dataEvents.paramVal.ctaPricing',
     contact: 'dataEvents.paramVal.ctaContact',
+    contact_pro: 'dataEvents.paramVal.ctaContactPro',
+    contact_enterprise: 'dataEvents.paramVal.ctaContactEnterprise',
+    contact_studio: 'dataEvents.paramVal.ctaContactStudio',
     partner: 'dataEvents.paramVal.ctaPartner',
     customer_portal: 'dataEvents.paramVal.ctaCustomerPortal',
   },
@@ -313,7 +351,7 @@ const CONVERSION_RE =
   /(^|_|-)(lead_submit_success|partner_apply_success|wechat_qr_scan|customer_signup|commercial_order_paid|generate_lead|sign_up|signup|register|purchase|subscribe|subscription|book_demo|demo_booked|contact_submit|contact_success|form_success|apply_success|checkout_complete|order_complete|conversion)(_|-|$)/i;
 
 const ADOPTION_RE =
-  /(^|_|-)(demo_launch|demo_start|install_cmd_copy|doc_code_copy|copy_cmd|copy_install|trial_start|start_trial|begin_checkout|add_to_cart|download|deploy|cli_install|sdk_install|self_host|upgrade)(_|-|$)/i;
+  /(^|_|-)(demo_launch|demo_start|solution_demo_try|solution_demo_open|install_cmd_copy|doc_code_copy|copy_cmd|copy_install|trial_start|start_trial|begin_checkout|add_to_cart|download|deploy|cli_install|sdk_install|self_host|upgrade)(_|-|$)/i;
 
 const EVALUATION_RE =
   /(^|_|-)(cta_click|quickstart_open|quickstart|wechat_qr_open|wechat_code_copy|doc_search|doc_search_select|doc_ask_submit|doc_ask_citation_click|doc_ai_action|pricing|demo|contact_click|github_click|signup_start|lead_start|get_started|search|ask|chat|ai_action|copy_md|open_chatgpt|open_claude|compare)(_|-|$)/i;
@@ -375,6 +413,14 @@ const EVENT_PREFERRED_PARAMS: Array<{ match: RegExp; params: string[] }> = [
   {
     match: /engaged_read/i,
     params: ['site_app', 'site_section', 'page_lang', 'site_version'],
+  },
+  {
+    match: /solution_video/i,
+    params: ['solution_app', 'video_src', 'percent', 'page_lang', 'site_section'],
+  },
+  {
+    match: /solution_demo/i,
+    params: ['solution_app', 'site_section', 'page_lang', 'site_version'],
   },
   { match: /video_milestone/i, params: ['percent', 'video_src', 'page_lang'] },
   { match: /video/i, params: ['video_src', 'page_lang', 'site_section'] },
