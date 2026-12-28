@@ -4691,11 +4691,5 @@
   "链接了竞品、没链接我们的网站": "analysisRules.linkGap",
   "每月一次：用外链 › 外链差距对比最多 3 个竞品，找出链接了至少设定数量的竞品、没有链接本站的网站，按权威度排序。Agent 起草联系邮件，你确认后自己发。": "analysisRules.linkGapHelp",
   "链接的竞品至少": "analysisRules.linkedCompetitorsLeast",
-  "网站至少": "analysisRules.sitesLeast",
-  "dataEvents.paramVal.ctaPartnerApplyJump": "Jump to Partner Application",
-  "dataEvents.paramVal.ctaFindPartnerJump": "Jump to Find a Partner Form",
-  "dataEvents.paramVal.solutionAppCrm": "NocoCRM",
-  "dataEvents.paramVal.solutionAppItam": "NocoITAM",
-  "dataEvents.paramVal.solutionAppSupport": "NocoSupport",
-  "dataEvents.paramVal.solutionAppReach": "NocoReach"
+  "网站至少": "analysisRules.sitesLeast"
 }
