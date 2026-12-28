@@ -9522,5 +9522,7 @@
   "dataEvents.known.customerSignup.label": "商业门户注册账号",
   "dataEvents.known.customerSignup.desc": "访客在 Customer Portal 完成商业账号注册",
   "dataEvents.known.commercialOrderPaid.label": "商业版付费成单",
-  "dataEvents.known.commercialOrderPaid.desc": "客户在 Customer Portal 完成商业授权或订阅支付"
+  "dataEvents.known.commercialOrderPaid.desc": "客户在 Customer Portal 完成商业授权或订阅支付",
+  "dataEvents.known.demoLaunch.label": "启动在线 Demo",
+  "dataEvents.known.demoLaunch.desc": "打开了 NocoBase 在线 Demo 体验环境"
 }

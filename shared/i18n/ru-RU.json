@@ -9540,5 +9540,7 @@
   "dataEvents.known.customerSignup.label": "Customer portal sign up",
   "dataEvents.known.customerSignup.desc": "Visitor created an account in the Customer Portal",
   "dataEvents.known.commercialOrderPaid.label": "Commercial order paid",
-  "dataEvents.known.commercialOrderPaid.desc": "Commercial license or subscription order paid in Customer Portal"
+  "dataEvents.known.commercialOrderPaid.desc": "Commercial license or subscription order paid in Customer Portal",
+  "dataEvents.known.demoLaunch.label": "Запуск онлайн-демо",
+  "dataEvents.known.demoLaunch.desc": "Открыт интерактивный онлайн-стенд NocoBase"
 }

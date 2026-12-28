@@ -132,7 +132,11 @@ export const KNOWN_EVENT_META: Readonly<
     labelKey: 'dataEvents.known.docAiAction.label',
     descKey: 'dataEvents.known.docAiAction.desc',
   },
-  // L3 Hands-on Adoption (install / code copy / trial start)
+  // L3 Hands-on Adoption (install / demo launch / code copy / trial start)
+  demo_launch: {
+    labelKey: 'dataEvents.known.demoLaunch.label',
+    descKey: 'dataEvents.known.demoLaunch.desc',
+  },
   install_cmd_copy: {
     labelKey: 'dataEvents.known.installCmdCopy.label',
     descKey: 'dataEvents.known.installCmdCopy.desc',
@@ -309,7 +313,7 @@ const CONVERSION_RE =
   /(^|_|-)(lead_submit_success|partner_apply_success|wechat_qr_scan|customer_signup|commercial_order_paid|generate_lead|sign_up|signup|register|purchase|subscribe|subscription|book_demo|demo_booked|contact_submit|contact_success|form_success|apply_success|checkout_complete|order_complete|conversion)(_|-|$)/i;
 
 const ADOPTION_RE =
-  /(^|_|-)(install_cmd_copy|doc_code_copy|copy_cmd|copy_install|trial_start|start_trial|begin_checkout|add_to_cart|download|deploy|cli_install|sdk_install|self_host|upgrade)(_|-|$)/i;
+  /(^|_|-)(demo_launch|demo_start|install_cmd_copy|doc_code_copy|copy_cmd|copy_install|trial_start|start_trial|begin_checkout|add_to_cart|download|deploy|cli_install|sdk_install|self_host|upgrade)(_|-|$)/i;
 
 const EVALUATION_RE =
   /(^|_|-)(cta_click|quickstart_open|quickstart|wechat_qr_open|wechat_code_copy|doc_search|doc_search_select|doc_ask_submit|doc_ask_citation_click|doc_ai_action|pricing|demo|contact_click|github_click|signup_start|lead_start|get_started|search|ask|chat|ai_action|copy_md|open_chatgpt|open_claude|compare)(_|-|$)/i;
@@ -384,6 +388,10 @@ const EVENT_PREFERRED_PARAMS: Array<{ match: RegExp; params: string[] }> = [
     params: ['code_lang', 'page_lang', 'site_section'],
   },
   { match: /doc_ask/i, params: ['is_followup', 'has_quote', 'page_lang'] },
+  {
+    match: /demo_launch/i,
+    params: ['site_version', 'first_version', 'site_section', 'page_lang'],
+  },
   {
     match: /install_cmd_copy/i,
     params: ['target_id', 'page_lang', 'site_section'],

@@ -9524,5 +9524,7 @@
   "dataEvents.known.customerSignup.label": "Customer portal sign up",
   "dataEvents.known.customerSignup.desc": "Visitor created an account in the Customer Portal",
   "dataEvents.known.commercialOrderPaid.label": "Commercial order paid",
-  "dataEvents.known.commercialOrderPaid.desc": "Commercial license or subscription order paid in Customer Portal"
+  "dataEvents.known.commercialOrderPaid.desc": "Commercial license or subscription order paid in Customer Portal",
+  "dataEvents.known.demoLaunch.label": "라이브 데모 실행",
+  "dataEvents.known.demoLaunch.desc": "NocoBase 온라인 라이브 데모를 실행함"
 }

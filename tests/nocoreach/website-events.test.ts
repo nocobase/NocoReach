@@ -32,6 +32,9 @@ describe('event-taxonomy (4-stage progressive journey classification)', () => {
     expect(classifyEventTier('doc_ask_submit')).toBe('evaluation');
     expect(classifyEventTier('doc_ai_action')).toBe('evaluation');
     // L3 Hands-on adoption (stays adoption even when marked as GA4 Key Event)
+    expect(classifyEventTier('demo_launch', { keyEvents: 12 })).toBe(
+      'adoption',
+    );
     expect(classifyEventTier('install_cmd_copy', { keyEvents: 15 })).toBe(
       'adoption',
     );
