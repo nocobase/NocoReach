@@ -11,6 +11,7 @@ import { CONTENT_WORKSHOP } from './lib/features.js';
 // A data page is in the menu once its source is connected (client/components/app-shell/nav-sources.tsx); its address
 // opens it either way, with the page's own prompt to connect.
 import {
+  Activity,
   AtSign,
   Clock,
   Bookmark,
@@ -173,6 +174,7 @@ export const nocoReachRoutes: AppClientRouteContribution = defineAppRoutes([
   group('nav-site', nav('site'), Globe2, 4, [
     page('content-index', '/content', () => import('./pages/content-index.js'), { title: nav('pages'), icon: Files, order: 2 }),
     page('website-performance', '/website', () => import('./pages/data-website/index.js'), { title: nav('traffic'), icon: Globe, order: 1 }),
+    page('website-events', '/events', () => import('./pages/data-events/index.js'), { title: nav('events'), icon: Activity, order: 1.5 }),
     page('site-audit', '/audit', () => import('./pages/site-audit.js'), { title: nav('audit'), icon: ClipboardCheck, order: 3 }),
     page('data-github', '/data/github', () => import('./pages/data-github/index.js'), { title: nav('github'), icon: Github, order: 4 }),
     page('data-downloads', '/data/downloads', () => import('./pages/data-downloads/index.js'), { title: nav('downloads'), icon: Package, order: 5 }),

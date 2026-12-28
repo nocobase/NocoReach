@@ -1113,9 +1113,10 @@ test('growth sources: site search read from GA4 for free, the markets chosen by 
   expect(s.siteSearch.rows).toEqual([
     { term: 'merge contacts', searches: 73, users: 46 },
   ]);
-  expect(on.asked[0].dimensionFilter.filter.stringFilter.value).toBe(
+  expect(on.asked[0].dimensionFilter.filter.inListFilter.values).toEqual([
     'view_search_results',
-  );
+    'doc_search',
+  ]);
   // Without a verified DataForSEO connection the paid steps are not tried.
   expect(Object.keys(s).sort()).toEqual(['siteSearch']);
   // The team's markets replace the AI's (at most five, known ones only); an empty list hands the choice back to the AI.

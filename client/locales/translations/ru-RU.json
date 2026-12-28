@@ -1113,5 +1113,6 @@
   "nocoreach.nav.connections": "Источники данных",
   "nocoreach.nav.proxyProfiles": "Сеть",
   "nocoreach.nav.demoData": "Управление деморежимом",
-  "nocoreach.nav.members": "Участники и роли"
+  "nocoreach.nav.members": "Участники и роли",
+  "nocoreach.nav.events": "События"
 }

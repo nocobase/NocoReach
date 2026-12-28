@@ -194,6 +194,25 @@ function fixture() {
           complete: true,
         };
       },
+      async websiteEvents(id, v) {
+        note('websiteEvents', v);
+        return {
+          connected: true,
+          cutoff: day(0),
+          window,
+          totals: { sessions: 5000, businessEvents: 820 },
+          events: many(25, (i) => ({
+            eventName: `ev_${i}`,
+            tier: 'evaluation',
+            eventCount: 200 - i,
+            activeUsers: 100 - i,
+          })),
+          tiers: [{ tier: 'conversion', eventCount: 40, sessions: 35 }],
+          funnel: [{ id: 'sessions', label: 'Sessions', sessions: 5000 }],
+          daily: daily(() => ({ conversion: 4, adoption: 12 })),
+          readiness: { customDimensionsCount: 10 },
+        };
+      },
       async page(id, v) {
         note('page', v);
         return {
@@ -781,7 +800,7 @@ const required: Record<string, Row> = {
 
 it('every source answers bounded rows with its page, cutoff, period, total and next offset', async () => {
   const { ask } = setup();
-  expect(QUERY_SOURCES).toHaveLength(26);
+  expect(QUERY_SOURCES).toHaveLength(27);
   const problems: string[] = [];
   for (const source of QUERY_SOURCES) {
     const out = await ask({ source, ...required[source] });

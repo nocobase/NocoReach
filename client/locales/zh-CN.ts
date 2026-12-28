@@ -66,6 +66,7 @@ const zhCN: AppResource = {
   'nocoreach.nav.site': '网站与产品',
   'nocoreach.nav.pages': '页面',
   'nocoreach.nav.traffic': '访问',
+  'nocoreach.nav.events': '事件',
   'nocoreach.nav.audit': '审计',
   'nocoreach.nav.github': 'GitHub',
   'nocoreach.nav.downloads': '下载量',

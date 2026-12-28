@@ -546,6 +546,20 @@ function google(
     });
   if (
     u.hostname === 'analyticsdata.googleapis.com' &&
+    p === `/v1beta/properties/${propertyId}/metadata`
+  )
+    return json({
+      name: `properties/${propertyId}/metadata`,
+      dimensions: [
+        { apiName: 'customEvent:cta_id', uiName: 'CTA ID' },
+        { apiName: 'customEvent:site_app', uiName: 'Site App' },
+        { apiName: 'customEvent:site_version', uiName: 'Site Version' },
+        { apiName: 'customEvent:page_lang', uiName: 'Page Language' },
+      ],
+      metrics: [],
+    });
+  if (
+    u.hostname === 'analyticsdata.googleapis.com' &&
     p === `/v1beta/properties/${propertyId}:runReport`
   )
     return ga4(b, c);

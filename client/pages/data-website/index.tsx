@@ -5,6 +5,7 @@ import {
   ChartLine as Line,
 } from '#components/reach/chart-legend';
 import { $t, $tj, getCurrentLocale } from '#i18n';
+import { deriveSiteVersionGroups } from '../../../shared/event-taxonomy.js';
 import {
   GA4_HISTORY_CACHE_MS,
   GA4_PARTIAL_CACHE_MS,
@@ -229,6 +230,9 @@ export default function DataWebsite() {
     (h) => h.humanSessions >= 10 || h.totalSessions >= 25,
   );
   const quickHosts = activeProdHosts.length ? activeProdHosts : prodHosts;
+  const versionGroups = deriveSiteVersionGroups(quickHosts.map((h) => h.host));
+  const sameHostSet = (a: string[], b: string[]) =>
+    a.length === b.length && a.every((h) => b.includes(h));
   const toggleHost = (host: string) =>
     setSelectedHosts((cur) =>
       cur.includes(host) ? cur.filter((h) => h !== host) : [...cur, host],
@@ -320,6 +324,29 @@ export default function DataWebsite() {
                 >
                   {$t('dataWebsite.allProdSites')}
                 </button>
+                {versionGroups.map((g) => {
+                  const active = sameHostSet(selectedHosts, g.hosts);
+                  return (
+                    <button
+                      key={g.id}
+                      type='button'
+                      aria-pressed={active}
+                      onClick={() =>
+                        setSelectedHosts(active ? [] : [...g.hosts])
+                      }
+                      className={cn(
+                        'h-8 rounded-md border px-2.5 text-xs transition-colors',
+                        active
+                          ? 'border-primary bg-primary/10 font-medium text-foreground'
+                          : 'border-border text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {g.id === 'v3'
+                        ? $t('dataEvents.siteGroupV3')
+                        : $t('dataEvents.siteGroupV2')}
+                    </button>
+                  );
+                })}
                 {quickHosts.slice(0, 6).map((h) => {
                   const host = h.host.toLowerCase();
                   const active = selectedHosts.includes(host);
