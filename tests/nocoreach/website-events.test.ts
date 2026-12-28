@@ -16,11 +16,16 @@ import {
 
 describe('event-taxonomy (4-stage progressive journey classification)', () => {
   it('classifies attention, evaluation, adoption, conversion, friction, and automatic events cleanly', () => {
-    // L1 Deep attention
+    // L1 Deep attention (main brand film vs solution intro videos are tracked separately)
     expect(classifyEventTier('engaged_read')).toBe('attention');
     expect(classifyEventTier('video_play')).toBe('attention');
     expect(classifyEventTier('video_milestone')).toBe('attention');
     expect(classifyEventTier('video_complete')).toBe('attention');
+    expect(classifyEventTier('solution_video_play')).toBe('attention');
+    expect(classifyEventTier('solution_video_milestone')).toBe('attention');
+    expect(classifyEventTier('solution_video_complete', { keyEvents: 10 })).toBe(
+      'attention',
+    );
     // Video complete stays in L1 Attention even if also marked as a GA4 Key Event.
     expect(classifyEventTier('video_complete', { keyEvents: 40 })).toBe(
       'attention',
@@ -33,6 +38,12 @@ describe('event-taxonomy (4-stage progressive journey classification)', () => {
     expect(classifyEventTier('doc_ai_action')).toBe('evaluation');
     // L3 Hands-on adoption (stays adoption even when marked as GA4 Key Event)
     expect(classifyEventTier('demo_launch', { keyEvents: 12 })).toBe(
+      'adoption',
+    );
+    expect(classifyEventTier('solution_demo_try', { keyEvents: 8 })).toBe(
+      'adoption',
+    );
+    expect(classifyEventTier('solution_demo_open', { keyEvents: 6 })).toBe(
       'adoption',
     );
     expect(classifyEventTier('install_cmd_copy', { keyEvents: 15 })).toBe(
