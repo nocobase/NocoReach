@@ -1,5 +1,6 @@
 import { $t, getCurrentLocale } from '#i18n';
 import { formatCount, formatDuration, formatPercent } from '#lib/format';
+import { isAutomaticGa4Event } from '../../../shared/event-taxonomy.js';
 import type { ChangeTables } from './drivers';
 import type { SavedCopy } from '../../../shared/google-cache.js';
 // 访问 (GA4): the shapes the server answers with (server/nocoreach/website-report.ts), the metrics as GA4 names and
@@ -158,22 +159,7 @@ export type RowDetail = Partial<SavedCopy> & {
   topPages?: EventTopPage[];
   topChannels?: EventTopChannel[];
 };
-const AUTOMATIC_EVENTS = new Set([
-  'page_view',
-  'session_start',
-  'first_visit',
-  'user_engagement',
-  'scroll',
-  'click',
-  'form_start',
-  'form_submit',
-  'file_download',
-  'view_search_results',
-  'video_start',
-  'video_progress',
-  'video_complete',
-]);
-export const isAutomaticEvent = (name: string) => AUTOMATIC_EVENTS.has(name);
+export const isAutomaticEvent = (name: string) => isAutomaticGa4Event(name);
 export type TodayTotals = {
   users: number;
   views: number;
