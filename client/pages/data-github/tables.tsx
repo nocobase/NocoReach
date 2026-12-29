@@ -104,23 +104,32 @@ export function ReportCard({ view, projectId }: { view: View; projectId?: number
   const pathCompared = pathWindowed ? (t.paths?.windowed?.comparedTo ?? null) : (t.paths?.comparedWith ?? null);
   return (
     <Card className="gap-0 py-0" data-report="">
-      <DataTableTabs value={tab} onValueChange={choose} description={notes[tab]} tools={<>
-        {activeSnap?.windowed ? (
-          <Segmented
-            label={$t('dataGithub.snapshotScope')}
-            value={snapMode}
-            onChange={(v) => setSnapMode(v as "windowed" | "latest")}
-            options={[
-              { id: "windowed", label: $t('dataGithub.scopeWindowed', { 0: num(activeSnap.windowed.days) }) },
-              { id: "latest", label: $t('dataGithub.scopeLatest14') },
-            ]}
-          />
-        ) : null}
-        <label className="relative flex items-center">
-          <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
-          <Input aria-label={$t('dataGithub.searchIn', { 0: label })} className="h-8 w-64 pl-8" placeholder={$t('dataGithub.searchIn', { 0: label })} value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-      </>}>
+      <DataTableTabs
+        value={tab}
+        onValueChange={choose}
+        description={notes[tab]}
+        subBar={
+          activeSnap?.windowed ? (
+            <Segmented
+              variant="track"
+              size="sm"
+              label={$t('dataGithub.snapshotScope')}
+              value={snapMode}
+              onChange={(v) => setSnapMode(v as "windowed" | "latest")}
+              options={[
+                { id: "windowed", label: $t('dataGithub.scopeWindowed', { 0: num(activeSnap.windowed.days) }) },
+                { id: "latest", label: $t('dataGithub.scopeLatest14') },
+              ]}
+            />
+          ) : undefined
+        }
+        tools={
+          <label className="relative flex items-center">
+            <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
+            <Input aria-label={$t('dataGithub.searchIn', { 0: label })} className="h-8 w-64 pl-8" placeholder={$t('dataGithub.searchIn', { 0: label })} value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+        }
+      >
         {TABS.map((x) => <TabsTrigger key={x.id} value={x.id}>{x.label()}</TabsTrigger>)}
       </DataTableTabs>
       {tab === "referrers" && t.referrers ? <SnapshotTrend key={`referrers:${t.referrers.dates[0]}:${t.referrers.date}`} snap={t.referrers} pick={$t('dataGithub.chooseSites')} name={(l) => ("referrer" in l ? l.referrer : "")} /> : null}

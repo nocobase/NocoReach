@@ -551,6 +551,29 @@ label:has(> .sr-only:focus-visible),
   height: 2px;
 }
 
+/* Card-header line tabs inside `DataTableTabs`: the outer row owns the full-width bottom rule so right-aligned
+   actions share the same baseline, and a long list of tabs wraps cleanly without clipping. */
+[data-slot='card-tabs']
+  [data-slot='tabs-list'][data-variant='line'][data-orientation='horizontal'] {
+  width: auto;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 0 calc(var(--spacing) * 5);
+  padding: 0;
+  border-bottom: 0;
+}
+[data-slot='card-tabs']
+  [data-slot='tabs-list'][data-variant='line'][data-orientation='horizontal']
+  > [data-slot='tabs-trigger'] {
+  height: calc(var(--spacing) * 10.5);
+}
+[data-slot='card-tabs']
+  [data-slot='tabs-list'][data-variant='line'][data-orientation='horizontal']
+  > [data-slot='tabs-trigger']::after {
+  bottom: -1px;
+  background: var(--primary);
+}
+
 /* Segmented tabs: a table's row filters in its toolbar (2026-10-22 decision D1), the same square grey-ground group as
    `Segmented` (components/reach/segmented.tsx): a thin border, no gaps, the chosen one on the muted ground. Unlayered,
    so it wins over the primitive's utilities. A long row wraps. */

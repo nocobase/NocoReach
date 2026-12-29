@@ -56,6 +56,11 @@ import { TrafficIntegrityCard } from './integrity';
 import { ReportCard } from './reports';
 import { TimeHeatmapPanel } from './retention';
 import { TodayCard } from './today';
+import {
+  DataScopeBar,
+  DataScopeDivider,
+  DataScopeGroup,
+} from '#components/reach/data-scope-bar';
 import { Segmented } from '#components/reach/segmented';
 import { explainChange, type Driver } from './drivers';
 import {
@@ -262,7 +267,7 @@ export default function DataWebsite() {
         title={$t('dataWebsite.traffic')}
         description={$t('dataWebsite.visitorsSourcesPagesEvents')}
       />
-      {/* Live & Today sits above the historical range picker so its scope is clearly independent. */}
+      {/* Live & Today sits above the historical scope bar so its scope is clearly independent. */}
       {report?.connected ? (
         <TodayCard
           projectId={project?.id}
@@ -271,143 +276,159 @@ export default function DataWebsite() {
           hosts={selectedHosts}
         />
       ) : null}
-      <div className='flex flex-col gap-3 border-t border-border pt-4'>
-        <RangePicker
-          value={r}
-          onChange={setRange}
-          options={RANGES}
-          summary={
-            w
-              ? 'all' in w && w.all
-                ? $t('rangePicker.availableRange', {
-                    0: formatDate(w.start),
-                    1: formatDate(w.end),
-                  })
-                : $t('common.comparedPreviousDaysDataThrough', {
-                    0: formatDate(w.start),
-                    1: formatDate(w.end),
-                    2: w.days,
-                    3: formatDate(report?.cutoff),
-                  })
-              : undefined
+      <div className='flex flex-col gap-2'>
+        <DataScopeBar
+          primary={
+            <RangePicker
+              embedded
+              value={r}
+              onChange={setRange}
+              options={RANGES}
+              summary={
+                w
+                  ? 'all' in w && w.all
+                    ? $t('rangePicker.availableRange', {
+                        0: formatDate(w.start),
+                        1: formatDate(w.end),
+                      })
+                    : $t('common.comparedPreviousDaysDataThrough', {
+                        0: formatDate(w.start),
+                        1: formatDate(w.end),
+                        2: w.days,
+                        3: formatDate(report?.cutoff),
+                      })
+                  : undefined
+              }
+            />
+          }
+          secondary={
+            ready ? (
+              <>
+                <DataScopeGroup label={$t('dataWebsite.trafficMode')}>
+                  <Segmented
+                    variant='track'
+                    size='sm'
+                    label={$t('dataWebsite.trafficMode')}
+                    value={trafficMode}
+                    onChange={(id) => setTrafficMode(id as TrafficMode)}
+                    options={[
+                      { id: 'human', label: $t('dataWebsite.trafficModeHuman') },
+                      { id: 'bot', label: $t('dataWebsite.trafficModeBot') },
+                      { id: 'all', label: $t('dataWebsite.trafficModeAll') },
+                    ]}
+                  />
+                </DataScopeGroup>
+                {quickHosts.length > 1 ? (
+                  <>
+                    <DataScopeDivider />
+                    <DataScopeGroup label={$t('dataWebsite.sitesFilter')}>
+                      <div
+                        className='flex flex-wrap items-center gap-1'
+                        role='group'
+                        aria-label={$t('dataWebsite.sitesFilter')}
+                      >
+                        <button
+                          type='button'
+                          aria-pressed={selectedHosts.length === 0}
+                          onClick={() => setSelectedHosts([])}
+                          className={cn(
+                            'h-7 rounded-md border px-2 text-xs transition-all',
+                            selectedHosts.length === 0
+                              ? 'border-primary/50 bg-background font-medium text-foreground shadow-2xs'
+                              : 'border-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground',
+                          )}
+                        >
+                          {$t('dataWebsite.allProdSites')}
+                        </button>
+                        {versionGroups.map((g) => {
+                          const active = sameHostSet(selectedHosts, g.hosts);
+                          return (
+                            <button
+                              key={g.id}
+                              type='button'
+                              aria-pressed={active}
+                              onClick={() =>
+                                setSelectedHosts(active ? [] : [...g.hosts])
+                              }
+                              className={cn(
+                                'h-7 rounded-md border px-2 text-xs transition-all',
+                                active
+                                  ? 'border-primary/50 bg-background font-medium text-foreground shadow-2xs'
+                                  : 'border-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground',
+                              )}
+                            >
+                              {g.id === 'v3'
+                                ? $t('dataEvents.siteGroupV3')
+                                : $t('dataEvents.siteGroupV2')}
+                            </button>
+                          );
+                        })}
+                        {quickHosts.slice(0, 6).map((h) => {
+                          const host = h.host.toLowerCase();
+                          const active = selectedHosts.includes(host);
+                          return (
+                            <button
+                              key={host}
+                              type='button'
+                              aria-pressed={active}
+                              onClick={() => toggleHost(host)}
+                              className={cn(
+                                'h-7 rounded-md border px-2 font-mono text-xs transition-all',
+                                active
+                                  ? 'border-primary/50 bg-background font-medium text-foreground shadow-2xs'
+                                  : 'border-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground',
+                              )}
+                            >
+                              {h.host}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </DataScopeGroup>
+                  </>
+                ) : null}
+                {integrity?.summary &&
+                integrity.summary.botShare > 0 &&
+                trafficMode === 'human' ? (
+                  <button
+                    type='button'
+                    onClick={() => setTrafficMode('bot')}
+                    className='ml-auto inline-flex h-7 items-center gap-1.5 rounded-md border border-border/80 bg-background/80 px-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground'
+                  >
+                    <span>
+                      {$t('dataWebsite.filteredBotSummary', {
+                        0: show(integrity.summary.botShare, 'percent'),
+                        1: count(integrity.summary.bot.sessions),
+                      })}
+                    </span>
+                    <span className='font-medium text-primary'>
+                      {$t('dataWebsite.viewBotRadar')}
+                    </span>
+                  </button>
+                ) : null}
+                {integrity?.summary &&
+                integrity.summary.botShare >= 0.15 &&
+                trafficMode === 'all' ? (
+                  <Button
+                    variant='outline'
+                    size='sm'
+                    onClick={() => setTrafficMode('human')}
+                    className='ml-auto h-7 gap-1.5 bg-background text-xs'
+                  >
+                    <Tag tone='amber'>
+                      {$t('dataWebsite.botSharePill', {
+                        0: show(integrity.summary.botShare, 'percent'),
+                      })}
+                    </Tag>
+                    <span>{$t('dataWebsite.switchToHuman')}</span>
+                  </Button>
+                ) : null}
+              </>
+            ) : undefined
           }
         />
         {/* The figures' copy only: a copy of the other tables is said in the report card, on their tabs. */}
         <SavedReportNote {...savedCopyNote(report)} />
-        {ready ? (
-          <div className='flex flex-wrap items-center gap-2'>
-            <Segmented
-              label={$t('dataWebsite.trafficMode')}
-              value={trafficMode}
-              onChange={(id) => setTrafficMode(id as TrafficMode)}
-              options={[
-                { id: 'human', label: $t('dataWebsite.trafficModeHuman') },
-                { id: 'bot', label: $t('dataWebsite.trafficModeBot') },
-                { id: 'all', label: $t('dataWebsite.trafficModeAll') },
-              ]}
-            />
-            {quickHosts.length > 1 ? (
-              <div
-                className='flex flex-wrap items-center gap-1.5'
-                role='group'
-                aria-label={$t('dataWebsite.sitesFilter')}
-              >
-                <button
-                  type='button'
-                  aria-pressed={selectedHosts.length === 0}
-                  onClick={() => setSelectedHosts([])}
-                  className={cn(
-                    'h-8 rounded-md border px-2.5 text-xs transition-colors',
-                    selectedHosts.length === 0
-                      ? 'border-primary bg-muted font-medium text-foreground'
-                      : 'border-border text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {$t('dataWebsite.allProdSites')}
-                </button>
-                {versionGroups.map((g) => {
-                  const active = sameHostSet(selectedHosts, g.hosts);
-                  return (
-                    <button
-                      key={g.id}
-                      type='button'
-                      aria-pressed={active}
-                      onClick={() =>
-                        setSelectedHosts(active ? [] : [...g.hosts])
-                      }
-                      className={cn(
-                        'h-8 rounded-md border px-2.5 text-xs transition-colors',
-                        active
-                          ? 'border-primary bg-primary/10 font-medium text-foreground'
-                          : 'border-border text-muted-foreground hover:text-foreground',
-                      )}
-                    >
-                      {g.id === 'v3'
-                        ? $t('dataEvents.siteGroupV3')
-                        : $t('dataEvents.siteGroupV2')}
-                    </button>
-                  );
-                })}
-                {quickHosts.slice(0, 6).map((h) => {
-                  const host = h.host.toLowerCase();
-                  const active = selectedHosts.includes(host);
-                  return (
-                    <button
-                      key={host}
-                      type='button'
-                      aria-pressed={active}
-                      onClick={() => toggleHost(host)}
-                      className={cn(
-                        'h-8 rounded-md border px-2.5 font-mono text-xs transition-colors',
-                        active
-                          ? 'border-primary bg-primary/10 font-medium text-foreground'
-                          : 'border-border text-muted-foreground hover:text-foreground',
-                      )}
-                    >
-                      {h.host}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-            {integrity?.summary &&
-            integrity.summary.botShare > 0 &&
-            trafficMode === 'human' ? (
-              <button
-                type='button'
-                onClick={() => setTrafficMode('bot')}
-                className='ml-auto inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground'
-              >
-                <span>
-                  {$t('dataWebsite.filteredBotSummary', {
-                    0: show(integrity.summary.botShare, 'percent'),
-                    1: count(integrity.summary.bot.sessions),
-                  })}
-                </span>
-                <span className='font-medium text-primary'>
-                  {$t('dataWebsite.viewBotRadar')}
-                </span>
-              </button>
-            ) : null}
-            {integrity?.summary &&
-            integrity.summary.botShare >= 0.15 &&
-            trafficMode === 'all' ? (
-              <Button
-                variant='outline'
-                size='sm'
-                onClick={() => setTrafficMode('human')}
-                className='ml-auto h-8 gap-1.5 text-xs'
-              >
-                <Tag tone='amber'>
-                  {$t('dataWebsite.botSharePill', {
-                    0: show(integrity.summary.botShare, 'percent'),
-                  })}
-                </Tag>
-                <span>{$t('dataWebsite.switchToHuman')}</span>
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
       </div>
       {error ? (
         <LoadError
