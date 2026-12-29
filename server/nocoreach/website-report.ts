@@ -25,6 +25,7 @@ import {
   andFilter,
   buildBotExpression,
   buildTrafficFilter,
+  countFilterDimensions,
   detectBehavioralClusters,
   detectReferralSpam,
   detectResolutionClusters,
@@ -256,12 +257,16 @@ class WebsiteReport{
  // daily trends, per-host split and top bot-targeted landing pages.
  integrity(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[]}={}){
   return this.periodPart('integrity',id,property,w,options,()=>this.readIntegrity(id,property,w));}
- async resolveTrafficFilter(id:string|number,property:string,w:unknown,{trafficMode,hosts,cutoff,settledThrough,view}:{trafficMode:TrafficMode;hosts:string[];cutoff?:string;settledThrough?:string;view?:unknown[]}){
-  if(trafficMode==='all'&&!hosts.length)return undefined;
-  if(trafficMode==='all')return buildTrafficFilter({trafficMode:'all',hosts,nonProdHosts:[],behavioralClusters:[]});
+ async resolveTrafficFilterSpec(id:string|number,property:string,w:unknown,{trafficMode,hosts,cutoff,settledThrough,view}:{trafficMode:TrafficMode;hosts:string[];cutoff?:string;settledThrough?:string;view?:unknown[]}){
+  if(trafficMode==='all'&&!hosts.length)return null;
+  if(trafficMode==='all')return {trafficMode:'all' as const,hosts,nonProdHosts:[] as string[],behavioralClusters:[]};
   const info=await this.integrity(id,property,w,{cutoff,settledThrough,view});
   const spec=info?.filterSpec||{nonProdHosts:[],behavioralClusters:[]};
-  return buildTrafficFilter({trafficMode,hosts,nonProdHosts:spec.nonProdHosts||[],behavioralClusters:spec.behavioralClusters||[]});}
+  return {trafficMode,hosts,nonProdHosts:spec.nonProdHosts||[],behavioralClusters:spec.behavioralClusters||[]};}
+ async resolveTrafficFilter(id:string|number,property:string,w:unknown,{trafficMode,hosts,cutoff,settledThrough,view,queryDimensions}:{trafficMode:TrafficMode;hosts:string[];cutoff?:string;settledThrough?:string;view?:unknown[];queryDimensions?:readonly string[]}){
+  if(trafficMode==='all'&&!hosts.length)return undefined;
+  const spec=await this.resolveTrafficFilterSpec(id,property,w,{trafficMode,hosts,cutoff,settledThrough,view});
+  return spec?buildTrafficFilter({...spec,queryDimensions}):undefined;}
  async readIntegrity(id:string|number,property:string,w:any){
   let projectDomains:string[]=[];
   try{const proj=await this.p.project?.(id);if(Array.isArray(proj?.domains))projectDomains=proj.domains;}catch{}
@@ -627,11 +632,16 @@ class WebsiteReport{
   const trafficMode=normalizeTrafficMode(options.trafficMode),hosts=normalizeHosts(options.hosts);
   const keyExtra=trafficMode==='all'&&!hosts.length?[]:[trafficMode,hosts];
   return this.periodPart('ai-traffic',id,property,w,{...options,keyExtra},async()=>{
-   const filter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:options.cutoff,settledThrough:options.settledThrough,view:options.view});
-   return this.readAiTraffic(id,property,w,filter);
+   const filterSpec=await this.resolveTrafficFilterSpec(id,property,w,{trafficMode,hosts,cutoff:options.cutoff,settledThrough:options.settledThrough,view:options.view});
+   return this.readAiTraffic(id,property,w,filterSpec);
   });}
- async readAiTraffic(id,property,w,extraFilter?){
-  const reqs=aiTrafficRequests(w).map(r=>extraFilter?{...r,dimensionFilter:andFilter(r.dimensionFilter,extraFilter)}:r);
+ async readAiTraffic(id,property,w,filterSpec?){
+  const reqs=aiTrafficRequests(w).map(r=>{
+   if(!filterSpec)return r;
+   const queryDimensions=[...(r.dimensions||[]).map(d=>d.name),...countFilterDimensions(r.dimensionFilter)];
+   const extraFilter=buildTrafficFilter({...filterSpec,queryDimensions});
+   return extraFilter?{...r,dimensionFilter:andFilter(r.dimensionFilter,extraFilter)}:r;
+  });
   const reports=await this.batch(id,property,reqs);if(!reports[1])fail(systemMessageText('dataViews.ga4ReadFailed'),502);
   return aiTrafficOf(w,reports.map(r=>r?rowsOf(r):null));}
  // GA4 property metadata (registered custom dimensions and metrics), cached per property.
@@ -761,8 +771,8 @@ class WebsiteReport{
   const activeParam=requestedParam==='none'?null:(availableParams.find(d=>d.apiName===requestedParam||d.parameterName===requestedParam)||availableParams[0]||null);
   const keyExtra=[eventName,activeParam?.apiName||'',...(trafficMode==='all'&&!hosts.length?[]:[trafficMode,hosts])];
   const raw=await this.periodPart('event-attribution',id,property,w,{...options,keyExtra},async()=>{
-   const extraFilter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:options.cutoff,settledThrough:options.settledThrough,view:options.view});
-   return this.readEventAttribution(id,property,w,{eventName,extraFilter,activeParam});
+   const filterSpec=await this.resolveTrafficFilterSpec(id,property,w,{trafficMode,hosts,cutoff:options.cutoff,settledThrough:options.settledThrough,view:options.view});
+   return this.readEventAttribution(id,property,w,{eventName,filterSpec,activeParam});
   });
   const built=buildEventAttribution({
    eventName,
@@ -789,22 +799,31 @@ class WebsiteReport{
    ...(raw.refreshing?{refreshing:raw.refreshing}:{}),
   };
  }
- async readEventAttribution(id,property,w,{eventName,extraFilter,activeParam}){
+ async readEventAttribution(id,property,w,{eventName,filterSpec,activeParam}){
   const both=w.all?[range(w.start,w.end,'current')]:[range(w.start,w.end,'current'),range(w.previousStart,w.previousEnd,'previous')];
   const current=[range(w.start,w.end)];
+  const extraFilter=filterSpec?buildTrafficFilter(filterSpec):undefined;
   const eventFilter=andFilter(exact([['eventName',eventName]]),extraFilter);
+  const sourceFilter=andFilter(
+   exact([['eventName',eventName]]),
+   filterSpec?buildTrafficFilter({...filterSpec,queryDimensions:['eventName','sessionSource','sessionMedium']}):undefined,
+  );
   const dayLimit=Math.max(1000,(w.days||Math.ceil((Date.parse(w.end)-Date.parse(w.start))/86400000)+1)*2);
   const reqs=[
    request([],EVENT,both,null,null,eventFilter),
    request(['date'],EVENT,both,null,dayLimit,eventFilter),
    request(['sessionDefaultChannelGroup'],EVENT,current,'eventCount',25,eventFilter),
    request(['sessionDefaultChannelGroup'],['sessions','activeUsers'],current,'sessions',25,extraFilter),
-   request(['sessionSource','sessionMedium'],EVENT,current,'eventCount',30,eventFilter),
+   request(['sessionSource','sessionMedium'],EVENT,current,'eventCount',30,sourceFilter),
    request(['landingPagePlusQueryString'],EVENT,current,'eventCount',25,eventFilter),
    request(['hostName','pagePath'],EVENT,current,'eventCount',25,eventFilter),
   ];
   if(activeParam){
-   reqs.push(request([activeParam.apiName],EVENT,current,'eventCount',30,eventFilter));
+   const paramFilter=andFilter(
+    exact([['eventName',eventName]]),
+    filterSpec?buildTrafficFilter({...filterSpec,queryDimensions:['eventName',activeParam.apiName]}):undefined,
+   );
+   reqs.push(request([activeParam.apiName],EVENT,current,'eventCount',30,paramFilter));
   }
   const [totalsRep,dailyRep,chRep,chSessRep,srcRep,landRep,pageRep,paramRep]=await this.batch(id,property,reqs);
   if(!totalsRep||!dailyRep)fail(systemMessageText('dataViews.ga4ReadFailed'),502);
@@ -863,7 +882,8 @@ class WebsiteReport{
   const dates=[w.start,w.end,w.previousStart,w.previousEnd,Boolean(w.all)];// A new window answers from the same row's previous one while it is read, so the row keeps the window it holds,
   // and the `settledThrough` of the day it was read.
   return this.history.load(String(id),['row',...this.scope(id,property),dates,table,pairs,...keyExtra],async()=>{
-   const extraFilter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:w.end,settledThrough:v.settledThrough,view:v.view});
+   const queryDimensions=['date',...pairs.map(([k])=>k)];
+   const extraFilter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:w.end,settledThrough:v.settledThrough,view:v.view,queryDimensions});
    return {...await this.readRow(id,property,w,{table,pairs,extraFilter}),window:w,...(v.settledThrough?{settledThrough:v.settledThrough}:{})};
   },()=>v.settled===true?GOOGLE_SAVED_REPORT_MS:GA4_HISTORY_CACHE_MS,(value,cacheExpiresAt,saved)=>({...value,cacheExpiresAt,...saved}),Array.isArray(v.view)?{family:['row',...this.scope(id,property),table,pairs,...v.view,Math.round((Date.parse(w.end)-Date.parse(w.start))/86400000)+1,Boolean(w.all),...keyExtra]}:{});}
  async readRow(id,property,w,{table,pairs,extraFilter}){const t=TABLES[table];
@@ -922,7 +942,7 @@ class WebsiteReport{
    extraFilter=buildTrafficFilter({trafficMode,hosts,nonProdHosts:spec.nonProdHosts||[],behavioralClusters:spec.behavioralClusters||[]});
    // Today's source breakdown queries sessionSource + sessionMedium + hour; substitute
    // Direct channel with sessionSource='(direct)' so both Layer 1 and Layer 2 filters stay within GA4's 9-dimension limit.
-   sourceExtraFilter=buildTrafficFilter({trafficMode,hosts,nonProdHosts:spec.nonProdHosts||[],behavioralClusters:spec.behavioralClusters||[],sourceQuery:true});
+   sourceExtraFilter=buildTrafficFilter({trafficMode,hosts,nonProdHosts:spec.nonProdHosts||[],behavioralClusters:spec.behavioralClusters||[],sourceQuery:true,queryDimensions:['hour','sessionSource','sessionMedium']});
   }
   const clock=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));
   const hourNow=Number(clock.hour),days=[range('today','today','today'),range('yesterday','yesterday','yesterday'),range('7daysAgo','7daysAgo','lastWeek')];

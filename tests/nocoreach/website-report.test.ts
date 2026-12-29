@@ -3,6 +3,7 @@
 import { test, vi, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
 import { WebsiteReport, TABLES, FIRST_TABLES, REST_TABLES } from '../../server/nocoreach/website-report.js';
+import { countFilterDimensions, GA4_MAX_DIMENSIONS } from '../../server/nocoreach/traffic-integrity.js';
 import { DataViews, websiteView, windowFor } from '../../server/nocoreach/data-views.js';
 import { GA4_PARTIAL_CACHE_MS } from '../../shared/ga4-cache.js';
 
@@ -489,4 +490,69 @@ test('eventFunnel: parses v1alpha runFunnelReport steps, breakdowns, and next ac
  assert.deepEqual([res.steps[0].users,res.steps[0].rateFromStart,res.steps[1].users,res.steps[1].rateFromStart],[1000,1,400,0.4]);
  assert.deepEqual(res.steps[0].breakdown.desktop,{users:700,completionRate:0.45});
  assert.deepEqual(res.steps[0].nextActions,[{action:'docs_click',users:210}]);
+});
+
+test('human trafficMode with nonProdHosts and behavioralClusters stays within GA4 9-dimension limit for row drill-downs, aiTraffic, and eventAttribution',async()=>{
+ const w=windowFor('2026-10-10','28');
+ const assertWithinGa4Limit=r=>{
+  const dims=new Set([...(r.dimensions||[]).map(d=>d.name),...countFilterDimensions(r.dimensionFilter)]);
+  if(dims.size>GA4_MAX_DIMENSIONS){
+   throw Object.assign(
+    new Error(`Requests are limited to 9 dimensions in a nested request. Through DimensionExpression and DimensionFilter, this request is for ${dims.size} dimensions.`),
+    {status:400,code:'google_api_error'},
+   );
+  }
+ };
+ const answerOne=r=>{
+  assertWithinGa4Limit(r);
+  const d=dimsOf(r),m=r.metrics.map(x=>x.name),by=o=>m.map(k=>o[k]??1);
+  if(d==='date')return report(['date','dateRange'],m,[[['20261010','current'],by({sessions:12,activeUsers:10})],[['20260912','previous'],by({sessions:8,activeUsers:7})]]);
+  if(!d)return report(['dateRange'],m,[[['current'],by({sessions:12,activeUsers:10})],[['previous'],by({sessions:8,activeUsers:7})]]);
+  if(d==='sessionDefaultChannelGroup,sessionSource,sessionMedium')return report(['sessionDefaultChannelGroup','sessionSource','sessionMedium','dateRange'],m,[[['Referral','chatgpt.com','referral','current'],by({sessions:12,activeUsers:10})]]);
+  if(d==='sessionSource,sessionMedium')return report(['sessionSource','sessionMedium'],m,[[['chatgpt.com','referral'],by({eventCount:12,activeUsers:10,keyEvents:2})]]);
+  return report(r.dimensions.map(x=>x.name),m,[]);
+ };
+ const {g}=fake((method,body)=>{
+  if(method==='batchRunReports')return {reports:body.requests.map(answerOne)};
+  if(method==='runReport')return answerOne(body);
+  return null;
+ });
+ g.integrity=async()=>({
+  filterSpec:{
+   nonProdHosts:['localhost','127.0.0.1'],
+   behavioralClusters:[{
+    screenResolution:'1920x1080',
+    channel:'Direct',
+    country:'China',
+    osVersion:'Windows 11',
+    browser:'Chrome',
+    newVsReturning:'new',
+   }],
+  },
+ });
+ g.metadata=async()=>({data:null,ok:true});
+
+ // All 2-dimension tables that previously hit 10 dimensions (especially sourceMedium used by ?by=ai)
+ for(const [table,dims] of [
+  ['sourceMedium',{sessionSource:'chatgpt.com',sessionMedium:'referral'}],
+  ['city',{city:'Beijing',countryId:'CN'}],
+  ['language',{languageCode:'zh',language:'Chinese'}],
+  ['deviceModel',{mobileDeviceBranding:'Apple',mobileDeviceModel:'iPhone'}],
+  ['page',{pagePath:'/docs'}],
+  ['event',{eventName:'demo_click'}],
+ ]){
+  const detail=await g.row('1','123',w,{table,dims,trafficMode:'human'});
+  assert.equal(detail.totals.current.users,10,`${table} totals loaded under trafficMode=human`);
+  assert.equal(detail.daily.length,1,`${table} daily loaded under trafficMode=human`);
+ }
+
+ // AI traffic with trafficMode=human
+ const ai=await g.aiTraffic('1','123',w,{trafficMode:'human'});
+ assert.equal(ai.complete,true);
+ assert.deepEqual(ai.missing,[]);
+
+ // Event attribution with trafficMode=human (srcRep previously hit 10 dimensions)
+ const attr=await g.eventAttribution('1','123',w,{eventName:'demo_click',trafficMode:'human'});
+ assert.equal(attr.sources.length,1);
+ assert.equal(attr.sources[0].source,'chatgpt.com');
 });
