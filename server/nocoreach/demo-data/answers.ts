@@ -97,7 +97,12 @@ const MARKET_WORDS: Record<string, [RegExp, string][]> = {
 };
 
 /** What each business operation answers, written for people to read in the demo. */
-function business(operation: string, input: Value, en: boolean): Value | null {
+function business(
+  operation: string,
+  input: Value,
+  en: boolean,
+  system: string,
+): Value | null {
   const t = (zh: string, enText: string) => (en ? enText : zh);
   const projectName =
     str(input.project, 100) || str(object(input.memory)['项目'], 100);
@@ -497,6 +502,8 @@ function business(operation: string, input: Value, en: boolean): Value | null {
         /\b(airtable|retool|n8n|notion|slack|zapier|飞书|钉钉|企业微信)\b/u.exec(
           k,
         )?.[1];
+      // The project's Selection rules: with one off, the prompt no longer lists its reason (keyword-suggest.ts).
+      const ruleOn = (rule: string) => system.includes(`skipped.${rule}`);
       const leftOut = (k: string) =>
         /\bfree\b|download|\bjobs?\b|salary|course|免费|下载|招聘|课程/.test(k)
           ? 'intent'
@@ -504,7 +511,9 @@ function business(operation: string, input: Value, en: boolean): Value | null {
                 k,
               )
             ? 'unrelated'
-            : rival(k) && !/alternative|\bvs\b|替代|对比/.test(k)
+            : ruleOn('brand') &&
+                rival(k) &&
+                !/alternative|\bvs\b|替代|对比/.test(k)
               ? 'brand'
               : '';
       const brand = (k: string) => {
@@ -721,7 +730,7 @@ function business(operation: string, input: Value, en: boolean): Value | null {
           skipped[reason].push(n);
           continue;
         }
-        const same = cores.get(core(k));
+        const same = ruleOn('duplicate') ? cores.get(core(k)) : undefined;
         if (same) {
           skipped.duplicate.push([n, same]);
           continue;
@@ -1071,10 +1080,15 @@ export function demoAnswers(): DemoAnswer[] {
     {
       id: 'nocoreach-business',
       match: (request) =>
-        Boolean(request.tag) && business(request.tag!, {}, false) !== null,
+        Boolean(request.tag) && business(request.tag!, {}, false, '') !== null,
       reply: (request) =>
         JSON.stringify(
-          business(request.tag!, inputOf(request.prompt), english(request)),
+          business(
+            request.tag!,
+            inputOf(request.prompt),
+            english(request),
+            request.system,
+          ),
         ),
     },
     {

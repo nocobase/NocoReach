@@ -317,6 +317,7 @@ export const CAPABILITY_ACTIONS: Readonly<Record<string, readonly string[]>> = {
       'estimate',
       'editGroups',
       'saveSeeds',
+      'saveRules',
       'removeItems',
       'addItems',
     ]),

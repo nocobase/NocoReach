@@ -28,6 +28,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '#components/ui/dropdown-menu';
+import { Switch } from '#components/ui/switch';
 import { ScoreBadge } from '#components/seo/score-badge';
 import { marketLabel, metric } from './keyword-api';
 
@@ -46,6 +47,10 @@ export type Selection = {
   /** How many candidates at most go to the AI. */
   shortlist: number;
 };
+/** Selection rules' switches: on leaves that kind of keyword out. */
+const PICK_RULES = ['removed', 'brand', 'duplicate'] as const;
+export type PickRules = Record<(typeof PICK_RULES)[number], boolean>;
+type OnRule = (rule: keyof PickRules, on: boolean) => Promise<unknown>;
 type NotPicked = {
   keyword: string;
   volume: number | null;
@@ -98,6 +103,8 @@ const strong = (v: ReactNode) => (
 export function SelectionSummary({
   rows,
   selection,
+  rules,
+  onRule,
   market,
   minVolume,
   product,
@@ -108,6 +115,9 @@ export function SelectionSummary({
 }: {
   rows: { metrics?: { volume: number | null; difficulty: number | null } }[];
   selection?: Selection;
+  rules?: PickRules;
+  /** Turns a rule on or off for the project; without it the switches only show how they are set. */
+  onRule?: OnRule;
   market: Market;
   minVolume: number;
   product: string;
@@ -173,6 +183,8 @@ export function SelectionSummary({
             {dot}
             <SelectionRules
               selection={selection}
+              rules={rules}
+              onRule={onRule}
               market={market}
               minVolume={minVolume}
               product={product}
@@ -186,21 +198,31 @@ export function SelectionSummary({
   );
 }
 
-/** Selection rules: the three rules, the run's numbers, and why the others were not picked, with two examples each. */
+/** Selection rules: the three rules, the project's switches for what is left out, the run's numbers, and why the others were not picked, with two examples each. */
 function SelectionRules({
   selection: s,
+  rules,
+  onRule,
   market,
   minVolume,
   product,
   onViewNotPicked,
 }: {
   selection: Selection;
+  rules?: PickRules;
+  onRule?: OnRule;
   market: Market;
   minVolume: number;
   product: string;
   onViewNotPicked: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const setRule = async (rule: keyof PickRules, on: boolean) => {
+    setSaving(true);
+    await onRule?.(rule, on);
+    setSaving(false);
+  };
   const b = (key: string) => (
     <span className='font-medium text-foreground'>{$t(key)}</span>
   );
@@ -220,7 +242,7 @@ function SelectionRules({
       </PopoverTrigger>
       <PopoverContent
         align='start'
-        className='w-[28rem] max-w-[calc(100vw-2rem)] gap-3 p-4 leading-relaxed'
+        className='max-h-(--available-height) w-[28rem] max-w-[calc(100vw-2rem)] gap-3 overflow-y-auto p-4 leading-relaxed'
       >
         <p className='font-medium'>{$t('keywordSuggestions.selectionRules')}</p>
         <ol className='list-decimal space-y-1 pl-5'>
@@ -245,6 +267,36 @@ function SelectionRules({
             })}
           </li>
         </ol>
+        {rules ? (
+          <div className='flex flex-col gap-2.5 border-t pt-3'>
+            {PICK_RULES.map((rule) => (
+              <div key={rule} className='flex items-start gap-3'>
+                <div className='min-w-0 flex-1'>
+                  <label htmlFor={`pick-rule-${rule}`} className='block'>
+                    {$t(`keywordSuggestions.pickRule.${rule}`)}
+                  </label>
+                  <p
+                    id={`pick-rule-${rule}-hint`}
+                    className='text-xs text-muted-foreground'
+                  >
+                    {$t(`keywordSuggestions.pickRuleHint.${rule}`)}
+                  </p>
+                </div>
+                <Switch
+                  id={`pick-rule-${rule}`}
+                  aria-describedby={`pick-rule-${rule}-hint`}
+                  className='mt-0.5'
+                  checked={rules[rule]}
+                  disabled={!onRule || saving}
+                  onCheckedChange={(on) => void setRule(rule, on)}
+                />
+              </div>
+            ))}
+            <p className='text-xs text-muted-foreground'>
+              {$t('keywordSuggestions.rulesApply')}
+            </p>
+          </div>
+        ) : null}
         <div className='flex flex-col gap-2 border-t pt-3'>
           <p>
             {s.directions

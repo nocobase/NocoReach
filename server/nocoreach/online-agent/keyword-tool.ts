@@ -57,7 +57,7 @@ export function keywordRunTool(
 ): OnlineTool {
   return {
     name: 'propose_keyword_run',
-    description: `Propose a keyword lookup for Keywords › AI suggestions; it looks nothing up and saves nothing. mode list (default) finds the whole list again: give seeds as the complete new list of seed words (for an edit: the current seeds with some added or removed), or leave seeds out to have the AI choose new ones (with direction to lean them, e.g. toward use cases), and give market only to switch markets (locationCode and language, one of a country's languages, the first unless the user asks for another: ${MARKET_CODES}). mode group expands the keywords in a direction and adds a group (seeds optional); give name, a short name for the group in the user's language of at most 16 characters (such as 自托管与开源 or Self-hosting), and a direction already expanded adds to that group. Keywords the user removed stay out of every lookup; pass restore with the ones the user asks to have back. Returns the seed words before and after with why the AI chose each new one, whether they are the same as now, and the most the lookup may cost: seeds looked up in the last 30 days are free, and the month's spending against the budget. The user sees this in the conversation and confirms it there.`,
+    description: `Propose a keyword lookup for Keywords › AI suggestions; it looks nothing up and saves nothing. mode list (default) finds the whole list again: give seeds as the complete new list of seed words (for an edit: the current seeds with some added or removed), or leave seeds out to have the AI choose new ones (with direction to lean them, e.g. toward use cases), and give market only to switch markets (locationCode and language, one of a country's languages, the first unless the user asks for another: ${MARKET_CODES}). mode group expands the keywords in a direction and adds a group (seeds optional); give name, a short name for the group in the user's language of at most 16 characters (such as 自托管与开源 or Self-hosting), and a direction already expanded adds to that group. Keywords the user removed stay out of every lookup (unless selectionRules.removed is false); pass restore with the ones the user asks to have back. Returns the seed words before and after with why the AI chose each new one, whether they are the same as now, and the most the lookup may cost: seeds looked up in the last 30 days are free, and the month's spending against the budget. The user sees this in the conversation and confirms it there.`,
     inputSchema: z.toJSONSchema(input),
     async execute(args) {
       await authorize();
@@ -113,6 +113,7 @@ interface SuggestionView {
     items: Item[];
   }[];
   removed?: string[];
+  rules?: Record<string, boolean>;
   pendingSeeds?: string[] | null;
   groupNames?: Record<string, string>;
   deletedGroups?: string[];
@@ -206,6 +207,8 @@ export async function keywordsPageContext(
         keywords: d.items.map((i) => i.keyword),
       })),
       list: v.items.slice(0, 50).map(row),
+      // Selection rules' switches, used from the next lookup on: false means that kind of keyword can be picked.
+      selectionRules: v.rules ?? null,
       removedByUser: (v.removed ?? []).slice(-100),
       selection: v.selection
         ? {

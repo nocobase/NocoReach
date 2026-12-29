@@ -95,6 +95,11 @@ function: Keywords
     "expected": "The workspace lists suggestions for the supplied topics."
   },
   {
+    "key": "keywords.selectionRules",
+    "title": "Let competitor brand keywords be picked",
+    "expected": "After the brand rule in Selection rules is turned off and keywords are found again, the list includes competitor brand keywords and Another company's brand is no longer counted among the reasons for those not picked."
+  },
+  {
     "key": "keywords.dig",
     "title": "Expand a suggestion",
     "expected": "The workspace shows related terms for the selected suggestion."

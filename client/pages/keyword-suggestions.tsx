@@ -33,7 +33,7 @@ import { RowAiEntry } from "../online-agent/page-entry";
 import { EditGroupsDialog, GroupTabs, type GroupTab, type NewGroup } from "./keyword-groups";
 import { EditSeedsDialog } from "./keyword-seed-editor";
 import { KeywordQueryBar, type SeedNote, type SeedStat } from "./keyword-query-bar";
-import { NotPickedDialog, SelectionSummary, summaryWhen, type Selection } from "./keyword-selection";
+import { NotPickedDialog, SelectionSummary, summaryWhen, type PickRules, type Selection } from "./keyword-selection";
 import { useBusinessAccess } from "#hooks/use-business-access";
 import { usePageChange } from "../online-agent/page-changes";
 import { refreshNavSources } from '#components/app-shell/nav-badges';
@@ -44,7 +44,7 @@ type Suggestion = { id: string; keyword: string; group: string; intent: string |
 type Dig = { id: string; direction: string; name?: string | null; seeds: string[]; at: string; found: number; items: Suggestion[] };
 type SuggestionView = {
   at?: string; market: Market; seeds: string[]; seedsBy?: "ai" | "person"; stats?: { found: number; picked: number; minVolume: number }; costUsd?: number;
-  seedNotes?: SeedNote[]; seedStats?: SeedStat[]; selection?: Selection;
+  seedNotes?: SeedNote[]; seedStats?: SeedStat[]; selection?: Selection; rules?: PickRules;
   items: Suggestion[]; digs: Dig[]; missedSeeds?: string[]; lastError?: { message: string; at?: string; mode?: "list" | "dig" } | null;
   pendingSeeds?: string[] | null; groupNames?: Record<string, string>; deletedGroups?: string[];
   running: { stage: "seeds" | "lookup" | "curate"; mode: "list" | "dig"; direction: string | null } | null; naming?: boolean; dataforseo: boolean; maxUsd: number; minVolume: number;
@@ -83,6 +83,7 @@ export function KeywordSuggestions({ onSaved }: { onSaved: () => void }) {
   const anchorRef = useSelectionAnchor();
   const projectId = project?.id;
   const { can: canEdit } = useBusinessAccess("nrKeywordSuggest.removeItems", projectId);
+  const { can: canSetRules } = useBusinessAccess("nrKeywordSuggest.saveRules", projectId);
   const { can: canDig } = useBusinessAccess("nrKeywordSuggest.dig", projectId);
   const { can: canAdd } = useBusinessAccess("nrKeywordSuggest.addItems", projectId);
   const load = async () => {
@@ -212,7 +213,8 @@ export function KeywordSuggestions({ onSaved }: { onSaved: () => void }) {
         onOnly={(seed) => { setGroup("all"); setSeedFilter(seed); setRowSelection({}); }}
         onRemove={(seed) => edit("saveSeeds", { seeds: shownSeeds.filter((x) => x !== seed) }, () => $t('keywordSuggestions.seedRemoved', { 0: seed }))} />
       {status}{problem}
-      <SelectionSummary rows={rows} selection={view.selection} market={view.market} minVolume={view.minVolume} product={project?.name ?? ""}
+      <SelectionSummary rows={rows} selection={view.selection} rules={view.rules}
+        onRule={canSetRules && !running ? (rule, on) => edit("saveRules", { rules: { [rule]: on } }, () => $t('keywordSuggestions.rulesSaved')) : undefined} market={view.market} minVolume={view.minVolume} product={project?.name ?? ""}
         right={shownDig ? summaryWhen(shownDig.at, digName(shownDig, view.naming)) : summaryWhen(view.at!)}
         seedFilter={seedFilter} onClearSeed={() => setSeedFilter("")} onViewNotPicked={() => setEditing("notPicked")} />
       <Card className="gap-0 py-0">
