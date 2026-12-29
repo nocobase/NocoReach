@@ -73,13 +73,29 @@ export function ReportCard({ view, projectId }: { view: View; projectId?: number
   const label = tabs.find((x) => x.id === tab)!.label;
   return (
     <Card className="gap-0 py-0" data-report="">
-      <DataTableTabs value={tab} onValueChange={choose} description={notes[tab]} tools={<>
-        {tab === "versions" || tab === "tags" ? <Segmented label={$t('dataDownloads.channel')} options={lines(tab === "versions" ? t.versions : t.tags)} value={line} onChange={setLine} /> : null}
-        <label className="relative flex items-center">
-          <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
-          <Input aria-label={$t('dataDownloads.searchIn', { 0: label })} className="h-8 w-64 pl-8" placeholder={$t('dataDownloads.searchIn', { 0: label })} value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-      </>}>
+      <DataTableTabs
+        value={tab}
+        onValueChange={choose}
+        description={notes[tab]}
+        subBar={
+          tab === "versions" || tab === "tags" ? (
+            <Segmented
+              variant="track"
+              size="sm"
+              label={$t('dataDownloads.channel')}
+              options={lines(tab === "versions" ? t.versions : t.tags)}
+              value={line}
+              onChange={setLine}
+            />
+          ) : undefined
+        }
+        tools={
+          <label className="relative flex items-center">
+            <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
+            <Input aria-label={$t('dataDownloads.searchIn', { 0: label })} className="h-8 w-64 pl-8" placeholder={$t('dataDownloads.searchIn', { 0: label })} value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+        }
+      >
         {tabs.map((x) => <TabsTrigger key={x.id} value={x.id}>{x.label}</TabsTrigger>)}
       </DataTableTabs>
       {tab === "packages" ? (

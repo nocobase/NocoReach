@@ -40,6 +40,8 @@ type Props = {
   options?: string[];
   /** A dropdown instead of the segmented buttons, without the block's margins, to share a row on a phone. */
   compact?: boolean;
+  /** Render inside `DataScopeBar` without its own outer tinted container or margin. */
+  embedded?: boolean;
   className?: string;
 };
 type Draft = { from?: string; to?: string };
@@ -64,6 +66,7 @@ export function RangePicker({
   summary,
   options,
   compact,
+  embedded,
   className,
 }: Props) {
   const location = useLocation();
@@ -149,7 +152,11 @@ export function RangePicker({
   return (
     <div
       className={cn(
-        compact ? 'flex min-w-0 flex-wrap items-center gap-2' : 'nr-range',
+        compact
+          ? 'flex min-w-0 flex-wrap items-center gap-2'
+          : embedded
+            ? 'flex w-full min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2'
+            : 'nr-range',
         className,
       )}
     >
@@ -174,12 +181,19 @@ export function RangePicker({
           </SelectContent>
         </Select>
       ) : (
-        <Segmented
-          label={$t('rangePicker.dateRange')}
-          options={ranges.map(([k, label]) => ({ id: k, label }))}
-          value={current}
-          onChange={pick}
-        />
+        <div className='inline-flex flex-wrap items-center gap-2'>
+          <span className='inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap text-muted-foreground'>
+            <CalendarIcon aria-hidden='true' className='size-3.5 shrink-0' />
+            <span>{$t('rangePicker.dateRange')}</span>
+          </span>
+          <Segmented
+            variant='track'
+            label={$t('rangePicker.dateRange')}
+            options={ranges.map(([k, label]) => ({ id: k, label }))}
+            value={current}
+            onChange={pick}
+          />
+        </div>
       )}
       {custom && (
         <Popover open={open} onOpenChange={changeOpen}>

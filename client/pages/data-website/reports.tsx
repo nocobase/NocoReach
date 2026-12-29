@@ -5,13 +5,6 @@ import {
   ChartLine as Line,
 } from '#components/reach/chart-legend';
 import type { Range } from '../range-state';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '#components/ui/select';
 import { $t, $tj } from '#i18n';
 import {
   GA4_HISTORY_CACHE_MS,
@@ -22,7 +15,7 @@ import {
 // 着陆页, 页面, 事件, 地区 (country, city, language) and 技术 (device, browser, OS), each with GA4's columns for it. A row
 // opens its detail: its days against the period before, every figure with its change, and for pages the search queries.
 // Ticked sources go to the Agent as before (看懂这些访问), ticked pages and landing pages as 优化现有页面.
-import { useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { createColumnHelper, type ColumnDef } from '@tanstack/react-table';
 import { ArrowUpRight, Search } from 'lucide-react';
@@ -461,6 +454,7 @@ const TABS: {
   id: string;
   label: string;
   views: ViewId[];
+  viewGroups?: ViewId[][];
   columns: MetricKey[];
   queries?: boolean;
   customPanel?: 'ads' | 'retention';
@@ -477,6 +471,10 @@ const TABS: {
       'utmContent',
       'utmTerm',
     ],
+    viewGroups: [
+      ['channel', 'sourceMedium', 'campaign', 'ai'],
+      ['referrerUrl', 'utmContent', 'utmTerm'],
+    ],
     columns: [
       'sessions',
       'users',
@@ -488,16 +486,10 @@ const TABS: {
     ],
   },
   {
-    id: 'ads',
-    label: 'dataWebsite.adsAndRevenue',
-    views: [],
-    columns: [],
-    customPanel: 'ads',
-  },
-  {
     id: 'pages',
     label: 'dataWebsite.pagesReport',
     views: ['page', 'landing', 'flow'],
+    viewGroups: [['page', 'landing', 'flow']],
     columns: [
       'views',
       'users',
@@ -507,6 +499,13 @@ const TABS: {
       'keyEvents',
     ],
     queries: true,
+  },
+  {
+    id: 'ads',
+    label: 'dataWebsite.adsAndRevenue',
+    views: [],
+    columns: [],
+    customPanel: 'ads',
   },
   {
     id: 'retention',
@@ -525,6 +524,10 @@ const TABS: {
     id: 'geo',
     label: 'dataWebsite.audience',
     views: ['country', 'city', 'language', 'age', 'gender', 'interest'],
+    viewGroups: [
+      ['country', 'city', 'language'],
+      ['age', 'gender', 'interest'],
+    ],
     columns: AUDIENCE,
   },
   {
@@ -538,6 +541,11 @@ const TABS: {
       'browserVersion',
       'os',
       'osVersion',
+    ],
+    viewGroups: [
+      ['device', 'resolution', 'deviceModel'],
+      ['browser', 'browserVersion'],
+      ['os', 'osVersion'],
     ],
     columns: AUDIENCE,
   },
@@ -854,181 +862,207 @@ export function ReportCard({
     0: formatDate(w.start),
     1: formatDate(w.end),
   });
+  const showSearch =
+    !tab.customPanel && view.id !== 'flow' && (isSitesTab || Boolean(holder));
+  const viewGroups = tab.viewGroups ?? (tab.views.length > 1 ? [tab.views] : []);
+  const subBarNode: ReactNode =
+    !isSitesTab && viewGroups.length > 0 ? (
+      <div
+        className='flex flex-wrap items-center gap-1'
+        role='group'
+        aria-label={$t('dataWebsite.breakDownBy')}
+      >
+        {viewGroups.map((group, gi) => (
+          <Fragment key={gi}>
+            {gi > 0 ? (
+              <span
+                aria-hidden='true'
+                className='mx-1 hidden h-3.5 w-px bg-border sm:inline-block'
+              />
+            ) : null}
+            {group.map((v) => {
+              const active = view.id === v;
+              return (
+                <button
+                  key={v}
+                  type='button'
+                  aria-pressed={active}
+                  onClick={() => set({ by: v })}
+                  className={`h-7 rounded-md border px-2.5 text-xs whitespace-nowrap transition-all ${
+                    active
+                      ? 'border-primary/50 bg-background font-medium text-foreground shadow-2xs'
+                      : 'border-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground'
+                  }`}
+                >
+                  {$t(VIEWS[v].label)}
+                </button>
+              );
+            })}
+          </Fragment>
+        ))}
+      </div>
+    ) : !isSitesTab && tab.id === 'events' ? (
+      <div
+        className='flex flex-wrap items-center gap-1'
+        role='group'
+        aria-label={$t('dataWebsite.eventFilter')}
+      >
+        {(
+          [
+            ['all', 'dataWebsite.eventFilterAll'],
+            ['custom', 'dataWebsite.eventFilterCustom'],
+            ['key', 'dataWebsite.eventFilterKey'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type='button'
+            aria-pressed={eventFilter === id}
+            onClick={() => setEventFilter(id)}
+            className={`h-7 rounded-md border px-2.5 text-xs whitespace-nowrap transition-all ${
+              eventFilter === id
+                ? 'border-primary/50 bg-background font-medium text-foreground shadow-2xs'
+                : 'border-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground'
+            }`}
+          >
+            {$t(label)}
+          </button>
+        ))}
+      </div>
+    ) : undefined;
+  const hasTools =
+    (!isSitesTab && supportsFirstUser) ||
+    (!isSitesTab && tab.id === 'tech' && view.id === 'resolution') ||
+    (!isSitesTab &&
+      tab.id === 'tech' &&
+      view.id === 'deviceModel' &&
+      hasSpecificModels) ||
+    showSearch;
+  const toolsNode: ReactNode = hasTools ? (
+    <>
+      {/* Session vs First-User attribution toggle on Acquisition channel/source/campaign */}
+      {!isSitesTab && supportsFirstUser ? (
+        <div className='inline-flex items-center gap-1.5'>
+          <span className='text-xs whitespace-nowrap text-muted-foreground'>
+            {$t('dataWebsite.attributionScope')}
+          </span>
+          <Segmented
+            variant='track'
+            size='sm'
+            label={$t('dataWebsite.attributionScope')}
+            value={acqScope}
+            onChange={(v) => setAcqScope(v as 'session' | 'firstUser')}
+            options={[
+              { id: 'session', label: $t('dataWebsite.scopeSession') },
+              { id: 'firstUser', label: $t('dataWebsite.scopeFirstUser') },
+            ]}
+          />
+        </div>
+      ) : null}
+      {/* Screen resolution device filter pills */}
+      {!isSitesTab && tab.id === 'tech' && view.id === 'resolution' ? (
+        <div
+          className='flex items-center gap-1'
+          role='group'
+          aria-label={$t('dataWebsite.device')}
+        >
+          {(
+            [
+              ['all', 'dataWebsite.eventFilterAll'],
+              ['desktop', 'dataWebsite.deviceDesktop'],
+              ['mobile', 'dataWebsite.deviceMobile'],
+              ['tablet', 'dataWebsite.deviceTablet'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type='button'
+              aria-pressed={resDeviceFilter === id}
+              onClick={() => setResDeviceFilter(id)}
+              className={`h-7 rounded-md border px-2 text-xs transition-all ${
+                resDeviceFilter === id
+                  ? 'border-primary/50 bg-background font-medium text-foreground shadow-2xs'
+                  : 'border-border/70 text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {$t(label)}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {/* Device model filter pills (mobile models vs all including desktop) */}
+      {!isSitesTab &&
+      tab.id === 'tech' &&
+      view.id === 'deviceModel' &&
+      hasSpecificModels ? (
+        <div
+          className='flex items-center gap-1'
+          role='group'
+          aria-label={$t('dataWebsite.deviceModel')}
+        >
+          {(
+            [
+              ['models', 'dataWebsite.deviceModelsOnly'],
+              ['all', 'dataWebsite.eventFilterAll'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type='button'
+              aria-pressed={modelFilter === id}
+              onClick={() => setModelFilter(id)}
+              className={`h-7 rounded-md border px-2 text-xs transition-all ${
+                modelFilter === id
+                  ? 'border-primary/50 bg-background font-medium text-foreground shadow-2xs'
+                  : 'border-border/70 text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {$t(label)}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {showSearch ? (
+        <label className='relative flex items-center'>
+          <Search className='pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground' />
+          <Input
+            aria-label={$t('dataWebsite.searchDimension', {
+              0: $t(isSitesTab ? 'dataWebsite.sitesTab' : view.label),
+            })}
+            className='h-7 w-56 bg-background pl-8 text-xs'
+            placeholder={$t('dataWebsite.searchDimension', {
+              0: $t(isSitesTab ? 'dataWebsite.sitesTab' : view.label),
+            })}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+      ) : null}
+    </>
+  ) : undefined;
   return (
     <Card className='gap-0 py-0'>
       <DataTableTabs
         value={isSitesTab ? 'sites' : tab.id}
         onValueChange={(v) => set({ tab: v })}
-        tools={
-          <>
-            {/* Session vs First-User attribution toggle on Acquisition channel/source/campaign */}
-            {!isSitesTab && supportsFirstUser ? (
-              <Segmented
-                label={$t('dataWebsite.attributionScope')}
-                value={acqScope}
-                onChange={(v) => setAcqScope(v as 'session' | 'firstUser')}
-                options={[
-                  { id: 'session', label: $t('dataWebsite.scopeSession') },
-                  { id: 'firstUser', label: $t('dataWebsite.scopeFirstUser') },
-                ]}
-              />
-            ) : null}
-            {/* Event filter pills for separating custom & key events from GA4 automatic events. */}
-            {!isSitesTab && tab.id === 'events' ? (
-              <div
-                className='flex items-center gap-1'
-                role='group'
-                aria-label={$t('dataWebsite.eventFilter')}
-              >
-                {(
-                  [
-                    ['all', 'dataWebsite.eventFilterAll'],
-                    ['custom', 'dataWebsite.eventFilterCustom'],
-                    ['key', 'dataWebsite.eventFilterKey'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type='button'
-                    aria-pressed={eventFilter === id}
-                    onClick={() => setEventFilter(id)}
-                    className={`h-8 rounded-md border px-2 text-xs transition-colors ${
-                      eventFilter === id
-                        ? 'border-primary bg-muted font-medium text-foreground'
-                        : 'border-border text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {$t(label)}
-                  </button>
-                ))}
-                <Button
-                  type='button'
-                  variant='outline'
-                  size='sm'
-                  className='ml-1 h-8 gap-1 text-xs'
-                  onClick={() => void navigate('/events')}
-                >
-                  <span>{$t('dataEvents.openEventsAnalysis')}</span>
-                  <ArrowUpRight className='size-3.5' />
-                </Button>
-              </div>
-            ) : null}
-            {/* Screen resolution device filter pills */}
-            {!isSitesTab && tab.id === 'tech' && view.id === 'resolution' ? (
-              <div
-                className='flex items-center gap-1'
-                role='group'
-                aria-label={$t('dataWebsite.device')}
-              >
-                {(
-                  [
-                    ['all', 'dataWebsite.eventFilterAll'],
-                    ['desktop', 'dataWebsite.deviceDesktop'],
-                    ['mobile', 'dataWebsite.deviceMobile'],
-                    ['tablet', 'dataWebsite.deviceTablet'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type='button'
-                    aria-pressed={resDeviceFilter === id}
-                    onClick={() => setResDeviceFilter(id)}
-                    className={`h-8 rounded-md border px-2 text-xs transition-colors ${
-                      resDeviceFilter === id
-                        ? 'border-primary bg-muted font-medium text-foreground'
-                        : 'border-border text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {$t(label)}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            {/* Device model filter pills (mobile models vs all including desktop) */}
-            {!isSitesTab &&
-            tab.id === 'tech' &&
-            view.id === 'deviceModel' &&
-            hasSpecificModels ? (
-              <div
-                className='flex items-center gap-1'
-                role='group'
-                aria-label={$t('dataWebsite.deviceModel')}
-              >
-                {(
-                  [
-                    ['models', 'dataWebsite.deviceModelsOnly'],
-                    ['all', 'dataWebsite.eventFilterAll'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type='button'
-                    aria-pressed={modelFilter === id}
-                    onClick={() => setModelFilter(id)}
-                    className={`h-8 rounded-md border px-2 text-xs transition-colors ${
-                      modelFilter === id
-                        ? 'border-primary bg-muted font-medium text-foreground'
-                        : 'border-border text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {$t(label)}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            {/* One row of tabs; how a tab's table is broken down is a dropdown in its toolbar, not a second row of
-            buttons (UI review 2026-10-22). */}
-            {!isSitesTab && tab.views.length > 1 ? (
-              <Select
-                value={view.id}
-                onValueChange={(v) => {
-                  const next = tab.views.find((x) => x === v);
-                  if (next) set({ by: next });
-                }}
-              >
-                <SelectTrigger
-                  size='sm'
-                  className='w-40'
-                  aria-label={$t('dataWebsite.breakDownBy')}
-                >
-                  <SelectValue>
-                    {(v: string) =>
-                      $t(VIEWS[v as keyof typeof VIEWS]?.label ?? view.label)
-                    }
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent className='w-auto max-w-[min(var(--container-sm),var(--available-width))] min-w-(--anchor-width) [&_[data-slot=select-item]>:first-child]:whitespace-normal'>
-                  {tab.views.map((v) => (
-                    <SelectItem key={v} value={v}>
-                      {$t(VIEWS[v].label)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-            {/* Nothing to search while the table is still being read, on custom panels, or failed to arrive. */}
-            {!tab.customPanel &&
-            view.id !== 'flow' &&
-            (isSitesTab || holder) ? (
-              <label className='relative flex items-center'>
-                <Search className='pointer-events-none absolute left-2.5 size-4 text-muted-foreground' />
-                <Input
-                  aria-label={$t('dataWebsite.searchDimension', {
-                    0: $t(isSitesTab ? 'dataWebsite.sitesTab' : view.label),
-                  })}
-                  className='h-8 w-64 pl-8'
-                  placeholder={$t('dataWebsite.searchDimension', {
-                    0: $t(isSitesTab ? 'dataWebsite.sitesTab' : view.label),
-                  })}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
-            ) : null}
-          </>
+        actions={
+          !isSitesTab && tab.id === 'events' ? (
+            <Button
+              type='button'
+              variant='outline'
+              size='sm'
+              className='h-7 gap-1 text-xs'
+              onClick={() => void navigate('/events')}
+            >
+              <span>{$t('dataEvents.openEventsAnalysis')}</span>
+              <ArrowUpRight className='size-3.5' />
+            </Button>
+          ) : undefined
         }
+        subBar={subBarNode}
+        tools={toolsNode}
       >
-        {TABS.slice(0, 1).map((t) => (
+        {TABS.map((t) => (
           <TabsTrigger key={t.id} value={t.id}>
             {$t(t.label)}
           </TabsTrigger>
@@ -1036,11 +1070,6 @@ export function ReportCard({
         {showSitesTab ? (
           <TabsTrigger value='sites'>{$t('dataWebsite.sitesTab')}</TabsTrigger>
         ) : null}
-        {TABS.slice(1).map((t) => (
-          <TabsTrigger key={t.id} value={t.id}>
-            {$t(t.label)}
-          </TabsTrigger>
-        ))}
       </DataTableTabs>
       {/* Multi-site aggregation notice on Landing pages and Pages views when all production sites are merged. */}
       {!isSitesTab &&

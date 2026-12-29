@@ -239,15 +239,14 @@ export default function SearchPerformancePage() {
             <DataTableTabs
               value={tab}
               onValueChange={(v) => update({ tab: v === "striking" ? undefined : v })}
-              info={tab === "striking" ? <InfoTip label={$t('searchPerformance.whatClosePageOneMeans')}><p>{help($t('searchPerformance.closePageOne'))}</p><p>{$t('searchPerformance.queriesRanking520Best')}</p></InfoTip> : (MOVER_TABS as readonly string[]).includes(tab) ? <InfoTip label={$t('searchPerformance.howMoversCounted')}>{$t('searchPerformance.moversInfo')}</InfoTip> : undefined} actions={<>{countries.length || country ? <CountrySelect value={country} countries={countries} onChange={(c) => update({ country: c })} /> : undefined}{
+              info={tab === "striking" ? <InfoTip label={$t('searchPerformance.whatClosePageOneMeans')}><p>{help($t('searchPerformance.closePageOne'))}</p><p>{$t('searchPerformance.queriesRanking520Best')}</p></InfoTip> : (MOVER_TABS as readonly string[]).includes(tab) ? <InfoTip label={$t('searchPerformance.howMoversCounted')}>{$t('searchPerformance.moversInfo')}</InfoTip> : undefined}
+              actions={<>{countries.length || country ? <CountrySelect value={country} countries={countries} onChange={(c) => update({ country: c })} /> : undefined}{
                 <Button variant="outline" size="sm" onClick={exportTab}>
                   <Download data-icon="inline-start" />
                   {$t('common.exportCsv')}</Button>
-              }</>} tools={<>
-              <DataTableFilterToggle open={showFilters} activeCount={activeFilters} onToggle={() => setShowFilters((v) => !v)} />
-              {(MOVER_TABS as readonly string[]).includes(tab) ? <Segmented label={$t('searchPerformance.moversBy')} options={[{ id: "query", label: $t('common.query') }, { id: "page", label: $t('common.page') }]} value={by} onChange={(v) => update({ by: v === "page" ? "page" : undefined })} /> : null}
-              {tab === "slices" ? <Segmented label={$t('searchPerformance.slices')} options={SLICES.map((x) => ({ id: x, label: { country: $t('searchPerformance.countryRegion'), device: $t('searchPerformance.device'), appearance: $t('searchPerformance.appearance'), date: $t('searchPerformance.date') }[x] }))} value={slice} onChange={(v) => update({ slice: v === "country" ? undefined : v })} /> : null}
-            </>}>
+              }</>}
+              subBar={(MOVER_TABS as readonly string[]).includes(tab) ? <Segmented variant="track" size="sm" label={$t('searchPerformance.moversBy')} options={[{ id: "query", label: $t('common.query') }, { id: "page", label: $t('common.page') }]} value={by} onChange={(v) => update({ by: v === "page" ? "page" : undefined })} /> : tab === "slices" ? <Segmented variant="track" size="sm" label={$t('searchPerformance.slices')} options={SLICES.map((x) => ({ id: x, label: { country: $t('searchPerformance.countryRegion'), device: $t('searchPerformance.device'), appearance: $t('searchPerformance.appearance'), date: $t('searchPerformance.date') }[x] }))} value={slice} onChange={(v) => update({ slice: v === "country" ? undefined : v })} /> : undefined}
+              tools={<DataTableFilterToggle open={showFilters} activeCount={activeFilters} onToggle={() => setShowFilters((v) => !v)} />}>
               <TabsTrigger value="striking">{$tj('searchPerformance.closePageOneValue',{0:tableReport.striking?.length ?? 0})}</TabsTrigger>
               <TabsTrigger value="queries">{$t('common.query')}</TabsTrigger>
               <TabsTrigger value="pages">{$t('common.page')}</TabsTrigger>
