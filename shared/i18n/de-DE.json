@@ -3354,6 +3354,7 @@
   "dataHealth.runNocobaseWorkflow": "Ausführung durch einen NocoBase-Workflow nach diesem Zeitplan: {0}",
   "strategy.checks": "{0} prüft es",
   "taskDetail.reviewsLeaveCommentBelow": "{0} prüft dies. Sie können unter \"Aktivität\" einen Kommentar hinterlassen.",
+  "taskDetail.reviewsThis": "{0} prüft dies.",
   "playbook.handedOverTaskDocumentDelivered": "Aus der Aufgabe \"{0}\" übergeben; das dort erstellte Dokument dient als Beschreibung dieser Aufgabe",
   "taskExecutionPanels.iLlOwn": "Ich übernehme die Verantwortung",
   "taskDetail.runAgent": "Vom Agenten ausgeführt, {0}.",

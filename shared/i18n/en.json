@@ -3358,6 +3358,7 @@
   "dataHealth.runNocobaseWorkflow": "Run by a NocoBase workflow on this schedule: {0}",
   "strategy.checks": "{0} checks it",
   "taskDetail.reviewsLeaveCommentBelow": "{0} reviews this. You can leave a comment in Activity.",
+  "taskDetail.reviewsThis": "{0} reviews this.",
   "playbook.handedOverTaskDocumentDelivered": "Handed over from the task \"{0}\"; the document it delivered is this task's brief",
   "taskExecutionPanels.iLlOwn": "I'll own it",
   "taskDetail.runAgent": "Run by the agent, {0}.",

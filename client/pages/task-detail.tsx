@@ -92,7 +92,8 @@ import {parseReplies,ReplyDrafts,REPLY_PLAYBOOK} from './reply-drafts';
 // Community reply drafts: the drafts as cards with Copy reply (reply-drafts.tsx); other documents as text.
 const repliesOf=(w:Work,content?:string)=>(w.playbook?.id===REPLY_PLAYBOOK||w.flow?.id===REPLY_PLAYBOOK)&&content?parseReplies(content):[];
 // Whether you can do this task's steps (2026-10-08): its owner and administrators can; other members read it and leave a message.
-const TaskAccess=createContext<{allowed:boolean;self:boolean;owner:string}>({allowed:true,self:true,owner:''});
+// `comment`: whether the member may write in Activity at all (the project's task permission), whoever owns the task.
+const TaskAccess=createContext<{allowed:boolean;self:boolean;owner:string;comment:boolean}>({allowed:true,self:true,owner:'',comment:true});
 type Update=(command:string,body?:object)=>Promise<Data|undefined>;
 // What the cards can ask of the rest of the page (2026-10-23 user request: actions instead of directions such as "change
 // the Agent above"): open the Agent picker in Properties, focus the message to the Agent, choose the related page, and
@@ -124,11 +125,12 @@ const Reading=({children}:{children:ReactNode})=><div className="max-w-[45em] mi
 // why the task exists (header), what it needs from you now (the stage card, which changes with the step and becomes
 // the result after going live), and what has happened (activity). Developer material — pull requests, code, checks,
 // Runner and model details, the execution transcript — is behind Technical details.
-export function TaskDetail({projectId,taskId,initial}:{projectId:number;taskId:string;initial:Data}){
+// `comment` comes from the task page's permission check (task-work.tsx); the server refuses a comment without it either way.
+export function TaskDetail({projectId,taskId,initial,comment=true}:{projectId:number;taskId:string;initial:Data;comment?:boolean}){
  const images=useMemo(()=>({projectId,taskId}),[projectId,taskId]);
- return <TaskImageContext.Provider value={images}><TaskDraftScope scope={`${projectId}:${taskId}`}><TaskDetailContent key={`${projectId}:${taskId}`} projectId={projectId} taskId={taskId} initial={initial}/></TaskDraftScope></TaskImageContext.Provider>;
+ return <TaskImageContext.Provider value={images}><TaskDraftScope scope={`${projectId}:${taskId}`}><TaskDetailContent key={`${projectId}:${taskId}`} projectId={projectId} taskId={taskId} initial={initial} comment={comment}/></TaskDraftScope></TaskImageContext.Provider>;
 }
-function TaskDetailContent({projectId,taskId,initial}:{projectId:number;taskId:string;initial:Data}){
+function TaskDetailContent({projectId,taskId,initial,comment}:{projectId:number;taskId:string;initial:Data;comment:boolean}){
  const {dirty,clear}=useTaskDraftStatus();
  const [storedData,setStoredData]=useState<Data>(initial),[busy,setBusy]=useState(false),[error,setError]=useMessageState(''),[rawPlaybooks,setRawPlaybooks]=useState<PlaybookList>(),[members,setMembers]=useState<Member[]>([]),[membersLoaded,setMembersLoaded]=useState(false);
  const [resultParams]=useSearchParams();
@@ -163,7 +165,7 @@ function TaskDetailContent({projectId,taskId,initial}:{projectId:number;taskId:s
  const draftScope=!started?'start':JSON.stringify([w.flow?.id,w.flow?.version,index,stage?.key,w.results[index-1]?.id]);
  const runs=[...data.runs].sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
  const {me,can}=useMe(),creator=(data.task.evidence as {createdBy?:{id?:string;name?:string}}|undefined)?.createdBy,ownerId=w.humanOwnerId||creator?.id;
- const access={allowed:can(ownerId),self:!ownerId||!me?.id||String(ownerId)===me.id,owner:w.humanOwnerName||creator?.name||$t('common.owner')};
+ const access={allowed:can(ownerId),self:!ownerId||!me?.id||String(ownerId)===me.id,owner:w.humanOwnerName||creator?.name||$t('common.owner'),comment};
  // Offered to whoever may start the task while no Agent run is queued or running and nothing is published; the start
  // card comes back with the playbook started with preselected, and Cancel changes nothing.
  const original=w.playbook?.id||w.flow?.id||'',changeable=access.allowed&&!playbookChangeBlock(w,data.runs),restarting=changing&&changeable;
@@ -339,7 +341,7 @@ function StageCard({id,title,sub,at,children,actions,label=$t('common.needsActio
  return <Card id={id} sticky className={cn('nr-td-now scroll-mt-4',error&&'border-destructive/40')} aria-label={label} data-error={error||undefined}
   title={<>{spinning&&<Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"/>}{error&&<CircleAlert aria-hidden="true" className="size-4 shrink-0 text-destructive"/>}{title}</>}
   sub={sub||time?<>{sub}{sub&&time?' · ':''}{time&&<time dateTime={at}>{time}</time>}</>:undefined}
-  actions={actions&&(access.allowed||open?actions:<p className={cn(text.muted,'flex items-center gap-1.5')} data-locked=""><Lock aria-hidden="true" className="size-3.5 shrink-0"/>{$t('taskDetail.reviewsLeaveCommentBelow',{0:access.owner})}</p>)}>
+  actions={actions&&(access.allowed||open?actions:<p className={cn(text.muted,'flex items-center gap-1.5')} data-locked=""><Lock aria-hidden="true" className="size-3.5 shrink-0"/>{$t(access.comment?'taskDetail.reviewsLeaveCommentBelow':'taskDetail.reviewsThis',{0:access.owner})}</p>)}>
   {children}
  </Card>;
 }
@@ -929,7 +931,7 @@ function ActivityCard({data,update,busy,members,membersLoaded,error,onFailed}:{d
  const stepOf=(a:Artifact)=>nameIn(changes.find(c=>c.attempt===attemptOf(a))?.stages||stages,a.stepId);
  const people=useMemo(()=>new Map(members.map(m=>[m.id,m.name])),[members]);
  const artifacts=new Map([...(data.artifacts||[]),...w.results.filter(Boolean) as Artifact[]].map(a=>[a.id,a]));
- const plain=getPlainEvents(),{allowed}=useContext(TaskAccess),index=w.stageIndex||0,stage=stages[index],out=w.results[index-1];
+ const plain=getPlainEvents(),{allowed,comment}=useContext(TaskAccess),index=w.stageIndex||0,stage=stages[index],out=w.results[index-1];
  // While a version waits for review, the message is the change request (2026-10-28 user decision): the step goes back
  // to the Agent with it at once and it is recorded as that request, not as a note. Whoever cannot review leaves a note
  // (the server checks as well). The step's own drafts, such as an edit not saved yet, stay with the version they were
@@ -949,7 +951,8 @@ function ActivityCard({data,update,busy,members,membersLoaded,error,onFailed}:{d
  // An article's edits not made a version yet become one first, which the Agent then works from (2026-11-04).
  async function send(){const extra=images.payload();let target=review;if(review&&articleEdit?.artifactId===review.artifactId){const v=await articleEdit.version();if(!v){onFailed();return;}target={...review,artifactId:v.artifactId,revision:v.revision};}
   const d=target?await update('requestStageChanges',{...target,comment:message,...extra}):await update('comment',{comment:message,...extra});if(d){clearMessage();images.sent();}else onFailed();}
- const composer=(!done&&!closed)||Boolean(message),writing=!done&&!closed;
+ // A member who may not comment (a view-only role) reads Activity without a message box.
+ const composer=comment&&((!done&&!closed)||Boolean(message)),writing=!done&&!closed;
  return <Card ref={cardRef} className="order-5 scroll-mt-4" aria-label={$t('common.activity')} title={$t('common.activity')}>
   {hidden>0&&<Button variant="link" size="sm" className="h-auto font-normal self-start p-0" onClick={()=>setAll(true)}>{$t('taskDetail.showEarlier',{0:hidden})}</Button>}
   <ol className="flex flex-col gap-3">{shown.map(({e,t,i})=>{const who=t!.who===$t('common.you')?(e.actor&&people.get(e.actor))||$t('common.member'):t!.who;

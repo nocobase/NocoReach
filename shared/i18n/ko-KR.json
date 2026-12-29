@@ -3358,6 +3358,7 @@
   "dataHealth.runNocobaseWorkflow": "다음 일정에 따라 NocoBase 워크플로로 실행: {0}",
   "strategy.checks": "검토 담당: {0}",
   "taskDetail.reviewsLeaveCommentBelow": "검토 담당자는 {0}입니다. 활동에서 댓글을 남길 수 있습니다.",
+  "taskDetail.reviewsThis": "검토 담당자는 {0}입니다.",
   "playbook.handedOverTaskDocumentDelivered": "\"{0}\" 작업에서 인계되었습니다. 전달한 문서는 이 작업의 개요입니다.",
   "taskExecutionPanels.iLlOwn": "내가 담당",
   "taskDetail.runAgent": "에이전트 {0}에 의해 실행됩니다.",
