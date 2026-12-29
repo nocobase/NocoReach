@@ -23,7 +23,7 @@ test('selects a scheduling timezone, recalculates the next run, and retains it o
 }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(`${base}/login`);
+  await page.goto(`${base}/login?redirect=/schedules`);
   await page
     .getByLabel('Username or email', { exact: true })
     .fill(process.env.E2E_USERNAME!);
@@ -31,9 +31,13 @@ test('selects a scheduling timezone, recalculates the next run, and retains it o
     .getByLabel('Password', { exact: true })
     .fill(process.env.E2E_PASSWORD!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.waitForURL((url) => !url.pathname.endsWith('/login'));
+  await page.waitForURL(`${base}/schedules`);
   await setEnglishPreference(page, base);
-  await page.goto(`${base}/schedules`);
+  // The redirect can render with a previous test's saved language.
+  await page.getByRole('cell').first().waitFor();
+  if (!(await page.getByText('Daily analysis', { exact: true }).isVisible())) {
+    await page.reload();
+  }
   const schedule = page
     .getByRole('row')
     .or(page.getByRole('listitem'))
