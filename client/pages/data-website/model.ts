@@ -104,11 +104,15 @@ export type TableName =
   | 'event'
   | 'newVsReturning'
   | 'device'
+  | 'resolution'
+  | 'deviceModel'
   | 'country'
   | 'city'
   | 'language'
   | 'browser'
-  | 'os';
+  | 'browserVersion'
+  | 'os'
+  | 'osVersion';
 export type Window = {
   start: string;
   end: string;
@@ -219,6 +223,124 @@ export type Realtime = {
   missing?: { part: string; reason: string }[];
   /** Read for the card only: the figures and the minutes, with empty lists (server/nocoreach/website-report.ts). */
   summary?: boolean;
+};
+
+export type AcquisitionExtraReport = Partial<SavedCopy> & {
+  connected: boolean;
+  cacheExpiresAt?: number;
+  cutoff?: string | null;
+  settledThrough?: string | null;
+  window?: Window;
+  tables?: {
+    firstChannel?: Row[];
+    firstSourceMedium?: Row[];
+    firstCampaign?: Row[];
+    referrerUrl?: Row[];
+    utmContent?: Row[];
+    utmTerm?: Row[];
+  };
+};
+
+export type PageFlowEdge = {
+  referrer: string;
+  path: string;
+  views: number;
+  users: number;
+  sessions: number;
+};
+
+export type PageFlowReport = Partial<SavedCopy> & {
+  connected: boolean;
+  cacheExpiresAt?: number;
+  cutoff?: string | null;
+  window?: Window;
+  edges?: PageFlowEdge[];
+  internalHosts?: string[];
+};
+
+export type RetentionReport = Partial<SavedCopy> & {
+  connected: boolean;
+  cacheExpiresAt?: number;
+  cutoff?: string | null;
+  window?: Window;
+  stickiness?: {
+    date: string;
+    dau: number;
+    wau: number;
+    mau: number;
+    dauPerMau: number;
+    wauPerMau: number;
+    dauPerWau: number;
+  }[];
+  heatmap?: {
+    dayOfWeek: number;
+    hour: number;
+    sessions: number;
+    users: number;
+    views: number;
+    engaged: number;
+  }[];
+  weeklyCohort?: { cohort: string; total: number; offsets: (number | null)[] }[];
+  dailyCohort?: { cohort: string; total: number; offsets: (number | null)[] }[];
+};
+
+export type DemographicsReport = Partial<SavedCopy> & {
+  connected: boolean;
+  cacheExpiresAt?: number;
+  cutoff?: string | null;
+  window?: Window;
+  thresholded?: boolean;
+  tables?: {
+    age?: Row[];
+    gender?: Row[];
+    interest?: Row[];
+  };
+};
+
+export type AdsRow = {
+  key: string;
+  cost: number;
+  clicks: number;
+  impressions: number;
+  cpc: number | null;
+  ctr: number | null;
+  sessions: number;
+  engaged: number;
+  keyEvents: number;
+  revenue: number;
+  roas: number | null;
+};
+
+export type AdsRevenueReport = Partial<SavedCopy> & {
+  connected: boolean;
+  cacheExpiresAt?: number;
+  cutoff?: string | null;
+  window?: Window;
+  currencyCode?: string;
+  summary?: {
+    cost: number;
+    clicks: number;
+    impressions: number;
+    cpc: number | null;
+    ctr: number | null;
+    revenue: number;
+    purchaseRevenue: number;
+    transactions: number;
+    roas: number | null;
+    keyEvents: number;
+  };
+  campaigns?: AdsRow[];
+  adGroups?: AdsRow[];
+  keywords?: AdsRow[];
+  revenueByChannel?: {
+    channel: string;
+    sessions: number;
+    users: number;
+    transactions: number;
+    revenue: number;
+    purchaseRevenue: number;
+    keyEvents: number;
+  }[];
 };
 
 const ratio = (a?: number | null, b?: number | null) =>
@@ -480,9 +602,13 @@ export const TABLE_LABELS: Record<TableName, string> = {
   event: 'dataWebsite.eventName',
   newVsReturning: 'dataWebsite.newVsReturning',
   device: 'dataWebsite.device',
+  resolution: 'dataWebsite.screenResolution',
+  deviceModel: 'dataWebsite.deviceModel',
   country: 'dataWebsite.countryRegion',
   city: 'dataWebsite.city',
   language: 'dataWebsite.language',
   browser: 'dataWebsite.browser',
+  browserVersion: 'dataWebsite.browserVersion',
   os: 'dataWebsite.operatingSystem',
+  osVersion: 'dataWebsite.osVersion',
 };

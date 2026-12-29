@@ -3,6 +3,7 @@
 // 2. EventReadinessDialog: inspect GA4 custom dimensions, missing recommended parameters, and key-event health.
 import { useState } from 'react';
 import {
+  ArrowUpRight,
   CheckCircle2,
   Plus,
   RotateCcw,
@@ -451,10 +452,12 @@ export function EventReadinessDialog({
   open,
   onOpenChange,
   readiness,
+  propertyId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   readiness: EventReadiness;
+  propertyId?: string | null;
 }) {
   const eventDims = readiness.registeredDimensions.filter(
     (d) => d.scope === 'event',
@@ -462,6 +465,10 @@ export function EventReadinessDialog({
   const userDims = readiness.registeredDimensions.filter(
     (d) => d.scope === 'user',
   );
+  const cleanPropId = String(propertyId || '').replace(/^properties\//, '');
+  const debugViewUrl = cleanPropId
+    ? `https://analytics.google.com/analytics/web/#/p${encodeURIComponent(cleanPropId)}/admin/debugview/overview`
+    : 'https://analytics.google.com/';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -546,6 +553,25 @@ export function EventReadinessDialog({
               </div>
             </div>
           ) : null}
+          <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 p-3 text-xs'>
+            <div className='min-w-0 flex-1'>
+              <p className='font-medium text-foreground'>
+                {$t('dataEvents.debugViewTitle')}
+              </p>
+              <p className='mt-0.5 text-muted-foreground'>
+                {$t('dataEvents.debugViewHint')}
+              </p>
+            </div>
+            <a
+              href={debugViewUrl}
+              target='_blank'
+              rel='noopener noreferrer'
+              className='inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted'
+            >
+              <span>{$t('dataEvents.openDebugView')}</span>
+              <ArrowUpRight className='size-3.5' />
+            </a>
+          </div>
         </div>
 
         <DialogFooter>

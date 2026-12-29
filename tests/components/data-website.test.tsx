@@ -985,7 +985,7 @@ describe('访问', () => {
     const table = screen.getByRole('table');
     expect(within(table).queryByText('google')).toBeNull();
     expect(within(table).getByText('chatgpt.com')).toBeTruthy();
-    await userEvent.click(screen.getByRole('tab', { name: '地区' }));
+    await userEvent.click(screen.getByRole('tab', { name: '受众' }));
     expect(router.state.location.search).toBe('?tab=geo');
     await userEvent.click(screen.getByRole('button', { name: '美国' }));
     const drawer = await screen.findByRole('dialog');
@@ -1083,7 +1083,7 @@ describe('访问', () => {
         }),
       }),
     );
-    await userEvent.click(screen.getByRole('tab', { name: '地区' }));
+    await userEvent.click(screen.getByRole('tab', { name: '受众' }));
     await userEvent.click(screen.getByRole('button', { name: '美国' }));
     await screen.findByRole('dialog');
     await waitFor(() =>

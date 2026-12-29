@@ -9,6 +9,8 @@ import { useNavigate } from 'react-router';
 import {
   Activity,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Search,
   Settings2,
   TriangleAlert,
@@ -52,6 +54,14 @@ import {
 import { Button } from '#components/ui/button';
 import { Card } from '#components/ui/card';
 import { Input } from '#components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '#components/ui/select';
+import { DetailDrawer } from '../detail-drawer';
 import { useBusinessAccess } from '#hooks/use-business-access';
 import { useProject } from '../reach-data';
 import { useFreshData } from '../workspace-cache';
@@ -71,6 +81,7 @@ import {
 import '../data-views.css';
 import { EventAttributionPanel } from './attribution-panel';
 import { EventConfigDialog, EventReadinessDialog } from './config-dialog';
+import { SequentialFunnelPanel } from './sequential-funnel';
 import {
   eventDisplay,
   funnelStepLabel,
@@ -171,7 +182,9 @@ export default function DataEvents() {
   const [filter, setFilter] = useState<EventFilterId>('business');
   const [search, setSearch] = useState('');
   const [trendKey, setTrendKey] = useState<TrendSeriesId>('businessTotal');
-  const [pickedEvent, setPickedEvent] = useState<string | null>(null);
+  const [midTab, setMidTab] = useState<'overview' | 'versions'>('overview');
+  const [funnelMode, setFunnelMode] = useState<'coverage' | 'sequential'>('coverage');
+  const [drawerEvent, setDrawerEvent] = useState<string | null>(null);
   const [configOpen, setConfigOpen] = useState(false);
   const [readinessOpen, setReadinessOpen] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
@@ -224,26 +237,6 @@ export default function DataEvents() {
   const siteVersions = report?.siteVersions ?? [];
   const readiness = report?.readiness;
 
-  // Choose a sensible default event for the attribution explorer:
-  // pinned / top conversion -> top intent -> top business event -> top event overall.
-  const defaultEventName = useMemo(() => {
-    const active = events.filter((e) => e.events > 0);
-    if (!active.length) return '';
-    return (
-      active.find((e) => e.tier === 'conversion')?.eventName ||
-      active.find((e) => e.tier === 'adoption')?.eventName ||
-      active.find((e) => e.tier === 'evaluation')?.eventName ||
-      active.find((e) => e.tier === 'attention')?.eventName ||
-      active.find((e) => !e.isAutomatic)?.eventName ||
-      active[0].eventName
-    );
-  }, [events]);
-
-  const activeEventName =
-    pickedEvent && events.some((e) => e.eventName === pickedEvent)
-      ? pickedEvent
-      : defaultEventName;
-
   const filteredEvents = useMemo(() => {
     const q = search.trim().toLowerCase();
     return events.filter((e) => {
@@ -269,6 +262,30 @@ export default function DataEvents() {
       );
     });
   }, [events, filter, search, config]);
+
+  const activeDrawerEvent =
+    drawerEvent && events.some((e) => e.eventName === drawerEvent)
+      ? drawerEvent
+      : null;
+  const drawerList = useMemo(() => {
+    const base = filteredEvents.length
+      ? filteredEvents
+      : events.filter((e) => e.events > 0);
+    if (
+      activeDrawerEvent &&
+      !base.some((e) => e.eventName === activeDrawerEvent)
+    ) {
+      const found = events.find((e) => e.eventName === activeDrawerEvent);
+      return found ? [found, ...base] : base;
+    }
+    return base;
+  }, [filteredEvents, events, activeDrawerEvent]);
+  const drawerIndex = activeDrawerEvent
+    ? drawerList.findIndex((e) => e.eventName === activeDrawerEvent)
+    : -1;
+  const drawerDisp = activeDrawerEvent
+    ? eventDisplay(activeDrawerEvent, config)
+    : null;
 
   const handleSaveConfig = async (next: ProjectEventConfig) => {
     if (!project?.id) return;
@@ -356,7 +373,7 @@ export default function DataEvents() {
   ];
 
   const handleSelectRow = (row: EventRow) => {
-    setPickedEvent(row.eventName);
+    setDrawerEvent(row.eventName);
   };
 
   return (
@@ -619,142 +636,25 @@ export default function DataEvents() {
             })}
           </div>
 
-          {/* Row 2: Progressive Journey Funnel (OR-deduplicated sessions) + Daily Business Events Trend */}
-          <div className='grid grid-cols-1 gap-4 lg:grid-cols-12'>
-            <Card className='gap-3 px-4 py-4 lg:col-span-5'>
-              <div className='flex flex-wrap items-center justify-between gap-2'>
-                <div className='flex items-center gap-1.5'>
-                  <h2 className='text-sm font-semibold'>
-                    {$t('dataEvents.funnelTitle')}
-                  </h2>
-                  <InfoTip label={$t('dataEvents.funnelTitle')}>
-                    {$t('dataEvents.funnelTip')}
-                  </InfoTip>
-                </div>
-                <span className='text-[11px] text-muted-foreground'>
-                  {$t('dataEvents.funnelOrNote')}
-                </span>
-              </div>
-              <div className='flex flex-col gap-3'>
-                {funnel.map((step, idx) => {
-                  const pctWidth = Math.max(
-                    4,
-                    Math.min(100, Math.round((step.rateFromStart ?? 0) * 100)),
-                  );
-                  return (
-                    <div key={step.id} className='flex flex-col gap-1'>
-                      <div className='flex items-baseline justify-between gap-2 text-xs'>
-                        <span className='font-medium text-foreground'>
-                          {idx + 1}. {funnelStepLabel(step)}
-                        </span>
-                        <span className='flex items-center gap-2 tabular-nums'>
-                          <span className='font-semibold text-foreground'>
-                            {count(step.count)}
-                          </span>
-                          {step.change !== null ? (
-                            <Delta value={step.change} />
-                          ) : null}
-                        </span>
-                      </div>
-                      <div className='h-2 w-full overflow-hidden rounded-full bg-muted'>
-                        <div
-                          className='h-full rounded-full bg-primary/80 transition-all'
-                          style={{ width: `${pctWidth}%` }}
-                        />
-                      </div>
-                      <div className='flex items-center justify-between text-[11px] text-muted-foreground tabular-nums'>
-                        <span>
-                          {idx === 0
-                            ? $t('dataEvents.funnelBase')
-                            : $t('dataEvents.funnelFromPrev', {
-                                0: formatPercent(step.rateFromPrevious),
-                              })}
-                        </span>
-                        {idx > 0 ? (
-                          <span>
-                            {$t('dataEvents.funnelFromStart', {
-                              0: formatPercent(step.rateFromStart),
-                            })}
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </Card>
-
-            <Card className='gap-3 px-4 py-4 lg:col-span-7'>
-              <div className='flex flex-wrap items-center justify-between gap-2'>
-                <h2 className='text-sm font-semibold'>
-                  {$t('dataEvents.dailyTrendTitle')}
-                </h2>
-                <Segmented
-                  label={$t('dataEvents.dailyTrendTitle')}
-                  value={trendKey}
-                  onChange={(id) => setTrendKey(id as TrendSeriesId)}
-                  options={trendOptions.map((o) => ({
-                    id: o.id,
-                    label: o.label,
-                  }))}
-                />
-              </div>
-              {daily.length >= 2 ? (
-                <div className='nr-chart-box'>
-                  <ResponsiveContainer width='100%' height={220}>
-                    <TrendChart as={ComposedChart} data={daily}>
-                      <CartesianGrid
-                        vertical={false}
-                        stroke='var(--border)'
-                        strokeDasharray='3 3'
-                      />
-                      <XAxis
-                        dataKey='date'
-                        tickFormatter={(v) => dayLabel(v)}
-                        tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
-                        axisLine={false}
-                        tickLine={false}
-                        minTickGap={24}
-                      />
-                      <YAxis
-                        tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
-                        axisLine={false}
-                        tickLine={false}
-                        width={44}
-                      />
-                      <Tooltip
-                        labelFormatter={(v) =>
-                          formatDate(typeof v === 'string' ? v : '')
-                        }
-                        formatter={(val: unknown) => [
-                          count(Number(val) || 0),
-                          activeTrend.label,
-                        ]}
-                      />
-                      <ChartLegend order={[activeTrend.id]} />
-                      <Area
-                        type='monotone'
-                        dataKey={activeTrend.id}
-                        name={activeTrend.label}
-                        stroke={activeTrend.color}
-                        fill={activeTrend.color}
-                        fillOpacity={0.16}
-                        strokeWidth={2}
-                        dot={false}
-                      />
-                    </TrendChart>
-                  </ResponsiveContainer>
-                </div>
-              ) : (
-                <p className='py-8 text-center text-xs text-muted-foreground'>
-                  {$t('dataWebsite.noDataSelectedPeriod')}
-                </p>
-              )}
-            </Card>
-          </div>
-
-          {/* Row 2.5: Side-by-side V3 vs V2 site-version comparison when both host families are present */}
+          {/* Row 2: Compact Middle Section (Funnel + Daily Trend, with V3 vs V2 switcher when both exist) */}
           {siteVersions.length >= 2 ? (
+            <div className='flex items-center justify-between gap-2'>
+              <Segmented
+                label={$t('dataEvents.funnelTitle')}
+                value={midTab}
+                onChange={(id) => setMidTab(id as 'overview' | 'versions')}
+                options={[
+                  { id: 'overview', label: $t('dataEvents.funnelAndTrendTab') },
+                  {
+                    id: 'versions',
+                    label: $t('dataEvents.versionCompareTitle'),
+                  },
+                ]}
+              />
+            </div>
+          ) : null}
+
+          {midTab === 'versions' && siteVersions.length >= 2 ? (
             <Card className='gap-3 px-4 py-4'>
               <div className='flex flex-wrap items-center justify-between gap-2'>
                 <div className='flex items-center gap-1.5'>
@@ -844,26 +744,173 @@ export default function DataEvents() {
                 </table>
               </div>
             </Card>
-          ) : null}
+          ) : (
+            <div className='grid grid-cols-1 gap-4 lg:grid-cols-12'>
+              <Card className='gap-3 px-4 py-4 lg:col-span-5'>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <div className='flex items-center gap-1.5'>
+                    <h2 className='text-sm font-semibold'>
+                      {$t('dataEvents.funnelTitle')}
+                    </h2>
+                    <InfoTip label={$t('dataEvents.funnelTitle')}>
+                      {$t('dataEvents.funnelTip')}
+                    </InfoTip>
+                  </div>
+                  <Segmented
+                    label={$t('dataEvents.funnelTitle')}
+                    value={funnelMode}
+                    onChange={(v) =>
+                      setFunnelMode(v as 'coverage' | 'sequential')
+                    }
+                    options={[
+                      {
+                        id: 'coverage',
+                        label: $t('dataEvents.funnelModeCoverage'),
+                      },
+                      {
+                        id: 'sequential',
+                        label: $t('dataEvents.funnelModeSequential'),
+                      },
+                    ]}
+                  />
+                </div>
+                {funnelMode === 'sequential' ? (
+                  <SequentialFunnelPanel
+                    projectId={project?.id}
+                    propertyId={project?.analyticsPropertyId}
+                    range={r}
+                    hosts={selectedHosts}
+                    tiers={tiers}
+                    events={events}
+                    config={config}
+                    canConfigure={canConfigure}
+                    onOpenConfig={() => setConfigOpen(true)}
+                  />
+                ) : (
+                  <div className='flex flex-col gap-3'>
+                    {funnel.map((step, idx) => {
+                      const pctWidth = Math.max(
+                        4,
+                        Math.min(
+                          100,
+                          Math.round((step.rateFromStart ?? 0) * 100),
+                        ),
+                      );
+                      return (
+                        <div key={step.id} className='flex flex-col gap-1'>
+                          <div className='flex items-baseline justify-between gap-2 text-xs'>
+                            <span className='font-medium text-foreground'>
+                              {idx + 1}. {funnelStepLabel(step)}
+                            </span>
+                            <span className='flex items-center gap-2 tabular-nums'>
+                              <span className='font-semibold text-foreground'>
+                                {count(step.count)}
+                              </span>
+                              {step.change !== null ? (
+                                <Delta value={step.change} />
+                              ) : null}
+                            </span>
+                          </div>
+                          <div className='h-2 w-full overflow-hidden rounded-full bg-muted'>
+                            <div
+                              className='h-full rounded-full bg-primary/80 transition-all'
+                              style={{ width: `${pctWidth}%` }}
+                            />
+                          </div>
+                          <div className='flex items-center justify-between text-[11px] text-muted-foreground tabular-nums'>
+                            <span>
+                              {idx === 0
+                                ? $t('dataEvents.funnelBase')
+                                : $t('dataEvents.funnelFromPrev', {
+                                    0: formatPercent(step.rateFromPrevious),
+                                  })}
+                            </span>
+                            {idx > 0 ? (
+                              <span>
+                                {$t('dataEvents.funnelFromStart', {
+                                  0: formatPercent(step.rateFromStart),
+                                })}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </Card>
 
-          {/* Row 3: Single-Event Attribution Explorer */}
-          {activeEventName ? (
-            <EventAttributionPanel
-              projectId={project?.id}
-              propertyId={project?.analyticsPropertyId}
-              eventName={activeEventName}
-              events={events}
-              config={config}
-              range={r}
-              trafficMode={trafficMode}
-              hosts={selectedHosts}
-              defaultDomain={project?.domains?.[0]}
-              onSelectEvent={setPickedEvent}
-              onOpenReadiness={() => setReadinessOpen(true)}
-            />
-          ) : null}
+              <Card className='gap-3 px-4 py-4 lg:col-span-7'>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <h2 className='text-sm font-semibold'>
+                    {$t('dataEvents.dailyTrendTitle')}
+                  </h2>
+                  <Segmented
+                    label={$t('dataEvents.dailyTrendTitle')}
+                    value={trendKey}
+                    onChange={(id) => setTrendKey(id as TrendSeriesId)}
+                    options={trendOptions.map((o) => ({
+                      id: o.id,
+                      label: o.label,
+                    }))}
+                  />
+                </div>
+                {daily.length >= 2 ? (
+                  <div className='nr-chart-box'>
+                    <ResponsiveContainer width='100%' height={220}>
+                      <TrendChart as={ComposedChart} data={daily}>
+                        <CartesianGrid
+                          vertical={false}
+                          stroke='var(--border)'
+                          strokeDasharray='3 3'
+                        />
+                        <XAxis
+                          dataKey='date'
+                          tickFormatter={(v) => dayLabel(v)}
+                          tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                          axisLine={false}
+                          tickLine={false}
+                          minTickGap={24}
+                        />
+                        <YAxis
+                          tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                          axisLine={false}
+                          tickLine={false}
+                          width={44}
+                        />
+                        <Tooltip
+                          labelFormatter={(v) =>
+                            formatDate(typeof v === 'string' ? v : '')
+                          }
+                          formatter={(val: unknown) => [
+                            count(Number(val) || 0),
+                            activeTrend.label,
+                          ]}
+                        />
+                        <ChartLegend order={[activeTrend.id]} />
+                        <Area
+                          type='monotone'
+                          dataKey={activeTrend.id}
+                          name={activeTrend.label}
+                          stroke={activeTrend.color}
+                          fill={activeTrend.color}
+                          fillOpacity={0.16}
+                          strokeWidth={2}
+                          dot={false}
+                        />
+                      </TrendChart>
+                    </ResponsiveContainer>
+                  </div>
+                ) : (
+                  <p className='py-8 text-center text-xs text-muted-foreground'>
+                    {$t('dataWebsite.noDataSelectedPeriod')}
+                  </p>
+                )}
+              </Card>
+            </div>
+          )}
 
-          {/* Row 4: Full Events Inventory Table with Intuitive Labels */}
+          {/* Row 3: Full Events Inventory Table (click any row to inspect attribution in right-side Drawer) */}
           <Card className='gap-3 px-4 py-4'>
             <div className='flex flex-wrap items-center justify-between gap-2'>
               <div className='flex flex-wrap items-center gap-1.5'>
@@ -923,13 +970,14 @@ export default function DataEvents() {
                     <th className='py-2 text-right font-medium'>
                       {$t('dataEvents.sessionConversionRate')}
                     </th>
+                    <th className='w-6 py-2' />
                   </tr>
                 </thead>
                 <tbody>
                   {filteredEvents.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={8}
                         className='py-8 text-center text-muted-foreground'
                       >
                         {$t('dataEvents.noMatchingEvents')}
@@ -938,7 +986,7 @@ export default function DataEvents() {
                   ) : (
                     filteredEvents.map((row) => {
                       const disp = eventDisplay(row.eventName, config);
-                      const isSelected = row.eventName === activeEventName;
+                      const isSelected = row.eventName === activeDrawerEvent;
                       const share =
                         !row.isAutomatic && totalBusiness > 0
                           ? row.events / totalBusiness
@@ -948,7 +996,7 @@ export default function DataEvents() {
                           key={row.eventName}
                           onClick={() => handleSelectRow(row)}
                           className={cn(
-                            'cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40',
+                            'group cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40',
                             isSelected ? 'bg-primary/5' : '',
                           )}
                         >
@@ -1010,6 +1058,9 @@ export default function DataEvents() {
                           <td className='py-2.5 text-right tabular-nums text-muted-foreground'>
                             {formatPercent(row.sessionRate)}
                           </td>
+                          <td className='py-2.5 pl-2 text-right text-muted-foreground/50 transition-colors group-hover:text-foreground'>
+                            <ChevronRight className='ml-auto size-4' aria-hidden='true' />
+                          </td>
                         </tr>
                       );
                     })
@@ -1018,6 +1069,100 @@ export default function DataEvents() {
               </table>
             </div>
           </Card>
+
+          <DetailDrawer
+            wide
+            open={Boolean(activeDrawerEvent)}
+            onClose={() => setDrawerEvent(null)}
+            title={drawerDisp?.label ?? ''}
+            description={drawerDisp?.description || $t('dataEvents.attributionTitle')}
+            actions={
+              activeDrawerEvent ? (
+                <div className='flex items-center gap-1'>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='icon'
+                    className='size-8'
+                    disabled={drawerIndex <= 0}
+                    aria-label={$t('dataEvents.prevEvent')}
+                    onClick={() => {
+                      if (drawerIndex > 0) {
+                        setDrawerEvent(drawerList[drawerIndex - 1].eventName);
+                      }
+                    }}
+                  >
+                    <ChevronLeft className='size-4' />
+                  </Button>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='icon'
+                    className='size-8'
+                    disabled={
+                      drawerIndex < 0 || drawerIndex >= drawerList.length - 1
+                    }
+                    aria-label={$t('dataEvents.nextEvent')}
+                    onClick={() => {
+                      if (
+                        drawerIndex >= 0 &&
+                        drawerIndex < drawerList.length - 1
+                      ) {
+                        setDrawerEvent(drawerList[drawerIndex + 1].eventName);
+                      }
+                    }}
+                  >
+                    <ChevronRight className='size-4' />
+                  </Button>
+                  <Select
+                    value={activeDrawerEvent}
+                    onValueChange={(val) => {
+                      if (val) setDrawerEvent(val);
+                    }}
+                  >
+                    <SelectTrigger
+                      className='h-8 w-44 text-xs'
+                      aria-label={$t('dataEvents.pickEvent')}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {drawerList.slice(0, 60).map((ev) => {
+                        const d = eventDisplay(ev.eventName, config);
+                        return (
+                          <SelectItem key={ev.eventName} value={ev.eventName}>
+                            <span className='flex items-center gap-1.5'>
+                              <span>{d.label}</span>
+                              <span className='font-mono text-[11px] text-muted-foreground'>
+                                ({ev.eventName})
+                              </span>
+                            </span>
+                          </SelectItem>
+                        );
+                      })}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null
+            }
+          >
+            {activeDrawerEvent ? (
+              <EventAttributionPanel
+                mode='drawer'
+                projectId={project?.id}
+                propertyId={project?.analyticsPropertyId}
+                eventName={activeDrawerEvent}
+                events={events}
+                config={config}
+                range={r}
+                trafficMode={trafficMode}
+                hosts={selectedHosts}
+                defaultDomain={project?.domains?.[0]}
+                onSelectEvent={setDrawerEvent}
+                onOpenReadiness={() => setReadinessOpen(true)}
+              />
+            ) : null}
+          </DetailDrawer>
 
           {config ? (
             <EventConfigDialog
@@ -1035,6 +1180,7 @@ export default function DataEvents() {
               open={readinessOpen}
               onOpenChange={setReadinessOpen}
               readiness={readiness}
+              propertyId={project?.analyticsPropertyId}
             />
           ) : null}
         </div>

@@ -54,6 +54,7 @@ import { HandOffBar } from '../hand-off-bar';
 import { Bars } from './bars';
 import { TrafficIntegrityCard } from './integrity';
 import { ReportCard } from './reports';
+import { TimeHeatmapPanel } from './retention';
 import { TodayCard } from './today';
 import { Segmented } from '#components/reach/segmented';
 import { explainChange, type Driver } from './drivers';
@@ -495,7 +496,16 @@ export default function DataWebsite() {
             />
             <QualityNotes issues={issuesFor(issues, metric)} />
           </div>
-          <TrendCard key={metric} report={report!} metric={metric} />
+          <TrendCard
+            key={metric}
+            report={report!}
+            metric={metric}
+            projectId={project?.id}
+            propertyId={project?.analyticsPropertyId}
+            range={r}
+            trafficMode={trafficMode}
+            hosts={selectedHosts}
+          />
           {trafficMode === 'bot' && integrity?.summary ? (
             <TrafficIntegrityCard
               integrity={integrity}
@@ -616,14 +626,35 @@ function ChangeDrivers({
 }
 
 // The chosen figure per day against the same day of the period before; days GA4 is still processing are dotted.
-function TrendCard({ report, metric }: { report: Report; metric: MetricKey }) {
+// Also offers a 7x24 day-of-week x hour heatmap toggle so all time-distribution charts live in one place.
+function TrendCard({
+  report,
+  metric,
+  projectId,
+  propertyId,
+  range,
+  trafficMode,
+  hosts,
+}: {
+  report: Report;
+  metric: MetricKey;
+  projectId?: number;
+  propertyId?: string;
+  range: Range;
+  trafficMode: TrafficMode;
+  hosts: string[];
+}) {
+  const [chartMode, setChartMode] = useState<'daily' | 'heatmap'>('daily');
   const m = METRICS[metric];
   const { points, fresh } = trendPoints(
     ownDays(report.window, report.daily, report.previousDaily),
     m.of,
     report.settledThrough ?? report.cutoff,
   );
-  if (points.filter((p) => p.value !== null || p.fresh !== null).length < 2)
+  if (
+    chartMode === 'daily' &&
+    points.filter((p) => p.value !== null || p.fresh !== null).length < 2
+  )
     return null;
   const axis = (v: number) =>
     m.format === 'percent'
@@ -635,68 +666,93 @@ function TrendCard({ report, metric }: { report: Report; metric: MetricKey }) {
           : show(v, 'count');
   return (
     <Card className='gap-3 px-4'>
-      <div className='flex items-center gap-1'>
-        <h2 className='text-sm font-semibold'>
-          {$tj('dataWebsite.metricPerDay', { 0: $t(m.label) })}
-        </h2>
-        <InfoTip label={$t('common.howReadChart')}>
-          {$t('dataWebsite.trendHowToRead', {
-            0: fresh ? $t('dataWebsite.dottedLatestDaysPreliminary') : '',
-          })}
-        </InfoTip>
+      <div className='flex flex-wrap items-center justify-between gap-2'>
+        <div className='flex items-center gap-1'>
+          <h2 className='text-sm font-semibold'>
+            {chartMode === 'heatmap'
+              ? $t('dataWebsite.heatmapTitle')
+              : $tj('dataWebsite.metricPerDay', { 0: $t(m.label) })}
+          </h2>
+          {chartMode === 'daily' ? (
+            <InfoTip label={$t('common.howReadChart')}>
+              {$t('dataWebsite.trendHowToRead', {
+                0: fresh ? $t('dataWebsite.dottedLatestDaysPreliminary') : '',
+              })}
+            </InfoTip>
+          ) : null}
+        </div>
+        <Segmented
+          label={$t('dataWebsite.heatmapTitle')}
+          value={chartMode}
+          onChange={(v) => setChartMode(v as 'daily' | 'heatmap')}
+          options={[
+            { id: 'daily', label: $t('dataWebsite.dailyTrendMode') },
+            { id: 'heatmap', label: $t('dataWebsite.heatmapMode') },
+          ]}
+        />
       </div>
-      <div className='nr-chart-box' data-website-chart={metric}>
-        <ResponsiveContainer width='100%' height={240}>
-          <TrendChart
-            as={ComposedChart}
-            data={points}
-            margin={{ left: 0, right: 12, top: 8, bottom: 0 }}
-          >
-            <CartesianGrid strokeDasharray='3 3' vertical={false} />
-            <XAxis
-              dataKey='date'
-              tickFormatter={(d: string) => d.slice(5)}
-              minTickGap={32}
-              fontSize={11}
-            />
-            <YAxis fontSize={11} width={56} tickFormatter={axis} />
-            <Tooltip
-              formatter={(v) => show(Number(v), m.format)}
-              labelFormatter={dayLabel}
-            />
-            <ChartLegend order={['value', 'previous', 'fresh']} />
-            <Area
-              isAnimationActive={false}
-              type='linear'
-              dataKey='value'
-              name={$t(m.label)}
-              stroke='var(--chart-3)'
-              fill='var(--chart-3)'
-              fillOpacity={0.1}
-            />
-            <Line
-              isAnimationActive={false}
-              type='linear'
-              dataKey='previous'
-              name={$t('dataWebsite.previousPeriod')}
-              stroke='var(--muted-foreground)'
-              strokeDasharray='4 4'
-              dot={false}
-            />
-            {fresh ? (
+      {chartMode === 'heatmap' ? (
+        <TimeHeatmapPanel
+          projectId={projectId}
+          propertyId={propertyId}
+          range={range}
+          trafficMode={trafficMode}
+          hosts={hosts}
+        />
+      ) : (
+        <div className='nr-chart-box' data-website-chart={metric}>
+          <ResponsiveContainer width='100%' height={240}>
+            <TrendChart
+              as={ComposedChart}
+              data={points}
+              margin={{ left: 0, right: 12, top: 8, bottom: 0 }}
+            >
+              <CartesianGrid strokeDasharray='3 3' vertical={false} />
+              <XAxis
+                dataKey='date'
+                tickFormatter={(d: string) => d.slice(5)}
+                minTickGap={32}
+                fontSize={11}
+              />
+              <YAxis fontSize={11} width={56} tickFormatter={axis} />
+              <Tooltip
+                formatter={(v) => show(Number(v), m.format)}
+                labelFormatter={dayLabel}
+              />
+              <ChartLegend order={['value', 'previous', 'fresh']} />
+              <Area
+                isAnimationActive={false}
+                type='linear'
+                dataKey='value'
+                name={$t(m.label)}
+                stroke='var(--chart-3)'
+                fill='var(--chart-3)'
+                fillOpacity={0.1}
+              />
               <Line
                 isAnimationActive={false}
                 type='linear'
-                dataKey='fresh'
-                name={$t('dataWebsite.preliminaryData')}
-                stroke='var(--chart-3)'
-                strokeDasharray='2 3'
+                dataKey='previous'
+                name={$t('dataWebsite.previousPeriod')}
+                stroke='var(--muted-foreground)'
+                strokeDasharray='4 4'
                 dot={false}
               />
-            ) : null}
-          </TrendChart>
-        </ResponsiveContainer>
-      </div>
+              {fresh ? (
+                <Line
+                  isAnimationActive={false}
+                  type='linear'
+                  dataKey='fresh'
+                  name={$t('dataWebsite.preliminaryData')}
+                  stroke='var(--chart-3)'
+                  strokeDasharray='2 3'
+                  dot={false}
+                />
+              ) : null}
+            </TrendChart>
+          </ResponsiveContainer>
+        </div>
+      )}
     </Card>
   );
 }

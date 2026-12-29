@@ -194,6 +194,29 @@ export type EventAttributionReport = Partial<SavedCopy> & {
   paramBreakdown?: EventParamRow[];
 };
 
+export type EventFunnelStepResult = {
+  name: string;
+  stepIndex: number;
+  users: number;
+  rateFromStart: number;
+  completionRate: number;
+  abandonments: number;
+  abandonmentRate: number;
+  breakdown: Record<string, { users: number; completionRate: number }>;
+  nextActions: { action: string; users: number }[];
+};
+
+export type EventFunnelReport = Partial<SavedCopy> & {
+  connected: boolean;
+  cacheExpiresAt?: number;
+  cutoff?: string | null;
+  window?: Window;
+  steps?: EventFunnelStepResult[];
+  breakdowns?: string[];
+  breakdownDimension?: string | null;
+  openFunnel?: boolean;
+};
+
 export type EventDisplay = {
   label: string;
   description: string;

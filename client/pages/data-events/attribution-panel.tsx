@@ -74,6 +74,7 @@ export function EventAttributionPanel({
   defaultDomain,
   onSelectEvent,
   onOpenReadiness,
+  mode = 'card',
 }: {
   projectId?: string | number;
   propertyId?: string | null;
@@ -86,6 +87,7 @@ export function EventAttributionPanel({
   defaultDomain?: string;
   onSelectEvent: (name: string) => void;
   onOpenReadiness: () => void;
+  mode?: 'card' | 'drawer';
 }) {
   const [attrTab, setAttrTab] = useState<AttrTab>('channels');
   const [paramChoice, setParamChoice] = useState<{
@@ -153,68 +155,79 @@ export function EventAttributionPanel({
   const availableParams = attr?.availableParams ?? [];
   const activeParam = attr?.activeParam ?? null;
 
-  return (
-    <Card className='gap-4 px-4 py-4' data-event-attribution={eventName}>
-      <div className='flex flex-wrap items-start justify-between gap-3'>
-        <div className='min-w-0 flex-1'>
-          <div className='flex flex-wrap items-center gap-2'>
-            <Layers
-              className='size-4 shrink-0 text-muted-foreground'
-              aria-hidden='true'
-            />
-            <h2 className='text-sm font-semibold text-foreground'>
-              {$t('dataEvents.attributionTitle')}
-            </h2>
-            {attr?.tier ? (
-              <Tag tone={tierTone(attr.tier)}>{tierLabel(attr.tier)}</Tag>
+  const body = (
+    <>
+      {mode === 'card' ? (
+        <div className='flex flex-wrap items-start justify-between gap-3'>
+          <div className='min-w-0 flex-1'>
+            <div className='flex flex-wrap items-center gap-2'>
+              <Layers
+                className='size-4 shrink-0 text-muted-foreground'
+                aria-hidden='true'
+              />
+              <h2 className='text-sm font-semibold text-foreground'>
+                {$t('dataEvents.attributionTitle')}
+              </h2>
+              {attr?.tier ? (
+                <Tag tone={tierTone(attr.tier)}>{tierLabel(attr.tier)}</Tag>
+              ) : null}
+            </div>
+            <div className='mt-1 flex flex-wrap items-baseline gap-2'>
+              <span className='text-base font-semibold text-foreground'>
+                {disp.label}
+              </span>
+              <code className='rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground'>
+                {disp.raw}
+              </code>
+            </div>
+            {disp.description ? (
+              <p className='mt-1 text-xs text-muted-foreground'>
+                {disp.description}
+              </p>
             ) : null}
           </div>
-          <div className='mt-1 flex flex-wrap items-baseline gap-2'>
-            <span className='text-base font-semibold text-foreground'>
-              {disp.label}
-            </span>
-            <code className='rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground'>
-              {disp.raw}
-            </code>
-          </div>
-          {disp.description ? (
-            <p className='mt-1 text-xs text-muted-foreground'>
-              {disp.description}
-            </p>
-          ) : null}
-        </div>
 
-        <div className='flex items-center gap-2'>
-          <Select
-            value={eventName}
-            onValueChange={(val) => {
-              if (val) onSelectEvent(val);
-            }}
-          >
-            <SelectTrigger
-              className='h-8 w-64 text-xs'
-              aria-label={$t('dataEvents.pickEvent')}
+          <div className='flex items-center gap-2'>
+            <Select
+              value={eventName}
+              onValueChange={(val) => {
+                if (val) onSelectEvent(val);
+              }}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {selectableEvents.map((ev) => {
-                const d = eventDisplay(ev.eventName, config);
-                return (
-                  <SelectItem key={ev.eventName} value={ev.eventName}>
-                    <span className='flex items-center gap-1.5'>
-                      <span>{d.label}</span>
-                      <span className='font-mono text-[11px] text-muted-foreground'>
-                        ({ev.eventName})
+              <SelectTrigger
+                className='h-8 w-64 text-xs'
+                aria-label={$t('dataEvents.pickEvent')}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {selectableEvents.map((ev) => {
+                  const d = eventDisplay(ev.eventName, config);
+                  return (
+                    <SelectItem key={ev.eventName} value={ev.eventName}>
+                      <span className='flex items-center gap-1.5'>
+                        <span>{d.label}</span>
+                        <span className='font-mono text-[11px] text-muted-foreground'>
+                          ({ev.eventName})
+                        </span>
                       </span>
-                    </span>
-                  </SelectItem>
-                );
-              })}
-            </SelectContent>
-          </Select>
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className='flex flex-wrap items-center gap-2'>
+          {attr?.tier ? (
+            <Tag tone={tierTone(attr.tier)}>{tierLabel(attr.tier)}</Tag>
+          ) : null}
+          <code className='rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground'>
+            {disp.raw}
+          </code>
+        </div>
+      )}
 
       {error ? (
         <InlineError
@@ -727,6 +740,19 @@ export function EventAttributionPanel({
           </div>
         </>
       )}
+    </>
+  );
+
+  if (mode === 'drawer') {
+    return (
+      <div className='flex flex-col gap-4' data-event-attribution={eventName}>
+        {body}
+      </div>
+    );
+  }
+  return (
+    <Card className='gap-4 px-4 py-4' data-event-attribution={eventName}>
+      {body}
     </Card>
   );
 }
