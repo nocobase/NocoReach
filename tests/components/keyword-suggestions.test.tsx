@@ -410,6 +410,57 @@ test('Selection rules: the rules, the numbers and why the others were not picked
   );
 });
 
+test('Selection rules switches show how the project is set, save one rule at a time and are fixed while a run is going', async () => {
+  view = { ...LIST, rules: { removed: true, brand: true, duplicate: true } };
+  action.mockImplementation(
+    async (_resource: string, name: string, options: { body: object }) => {
+      if (name === 'saveRules')
+        view = {
+          ...view,
+          rules: {
+            ...(view.rules as object),
+            ...(options.body as { rules: object }).rules,
+          },
+        };
+      return view;
+    },
+  );
+  const open = async () => {
+    await screen.findByText('open source low code platform');
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: $t('keywordSuggestions.selectionRules'),
+      }),
+    );
+    return screen.findByRole('switch', {
+      name: $t('keywordSuggestions.pickRule.brand'),
+    });
+  };
+  const page = mount();
+  const brand = await open();
+  expect(screen.getAllByRole('switch')).toHaveLength(3);
+  for (const one of screen.getAllByRole('switch')) expect(one).toBeChecked();
+  fireEvent.click(brand);
+  await waitFor(() => expect(brand).not.toBeChecked());
+  expect(action).toHaveBeenCalledWith(
+    'nrKeywordSuggest',
+    'saveRules',
+    expect.objectContaining({
+      body: { projectId: 2, rules: { brand: false } },
+    }),
+  );
+  expect(action.mock.calls.some(([, name]) => name === 'suggest')).toBe(false);
+  page.unmount();
+  view = {
+    ...view,
+    running: { stage: 'lookup', mode: 'list', direction: null },
+  };
+  mount();
+  const running = await open();
+  expect(running).not.toBeChecked();
+  expect(running).toHaveAttribute('aria-disabled', 'true');
+});
+
 test('Selection rules for a list found before reasons were kept: the totals only, no reasons and no list', async () => {
   view = {
     ...LIST,

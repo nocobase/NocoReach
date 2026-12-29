@@ -317,6 +317,57 @@ test('Selection rules: every keyword found but not picked is kept with why; the 
  assert.equal((await s.notPicked('1')).items.find(c=>c.keyword==='retool alternative').reason,'removed');
 });
 
+// An AI that follows the prompt: it leaves out pure competitor searches and repeats only while the prompt lists those reasons.
+const obedient=(asks)=>(input)=>{const system=asks.at(-1).system,n=k=>input.candidates.find(c=>c.keyword===k)?.i,skipped={brand:[],duplicate:[]},keywords=[];
+ for(const c of input.candidates){if(c.keyword==='retool login'&&system.includes('skipped.brand')){skipped.brand.push(c.i);continue;}
+  if(c.keyword==='retool alternative open source'&&system.includes('skipped.duplicate')){skipped.duplicate.push([c.i,n('retool alternative')]);continue;}
+  keywords.push({keyword:c.keyword,group:3,relevance:2,reason:'r'});}
+ return '```json\n'+JSON.stringify({keywords,skipped})+'\n```';};
+const counts=v=>Object.fromEntries(v.selection.reasons.map(r=>[r.reason,r.count]));
+const names=v=>v.items.map(i=>i.keyword);
+test('Selection rules switches: on by default, kept per project; each one off lets its keywords be picked on the next re-find, at the same lookups',async()=>{
+ SUGGEST['retool alternative'].push(kw('retool login',5400,60,'navigational'));
+ try{
+  const calls=fetchFor(),asks=[],{s,prompts,snaps}=setup({curate:input=>obedient(asks)(input)});const push=prompts.push.bind(prompts);prompts.push=x=>{asks.push(x);return push(x);};
+  await finish(s,{seeds:SEEDS});let v=await s.view('1');
+  assert.deepEqual(v.rules,{removed:true,brand:true,duplicate:true});
+  await s.removeItems('1',{ids:[v.items.find(i=>i.keyword==='no code database').id]});
+  // A project from before the switches has no rules saved: same prompt, same result.
+  const row=snaps.rows[0],before=asks.at(-1).system;row.payload={...row.payload};delete row.payload.rules;
+  await finish(s,{seeds:SEEDS});v=await s.view('1');
+  assert.equal(asks.at(-1).system,before);assert.match(before,/别家品牌的导航词也不选（对比与替代词可以带竞品名）/);
+  assert.deepEqual(counts(v),{removed:1,brand:1,duplicate:1});assert.ok(names(v).includes('retool alternative'),'a comparison keyword naming a competitor is picked either way');
+  const requests=calls.length;
+  // Saving changes nothing in the list until the next re-find, and only the rule named.
+  await s.saveRules('1',{rules:{brand:false,other:false,removed:'no'}});v=await s.view('1');
+  assert.deepEqual(v.rules,{removed:true,brand:false,duplicate:true});assert.deepEqual(counts(v),{removed:1,brand:1,duplicate:1});
+  await finish(s,{seeds:SEEDS});v=await s.view('1');
+  assert.ok(names(v).includes('retool login'));assert.deepEqual(counts(v),{removed:1,duplicate:1});assert.deepEqual(v.rules,{removed:true,brand:false,duplicate:true});
+  await s.saveRules('1',{rules:{brand:true,duplicate:false}});await finish(s,{seeds:SEEDS});v=await s.view('1');
+  assert.ok(names(v).includes('retool alternative open source')&&!names(v).includes('retool login'));assert.deepEqual(counts(v),{removed:1,brand:1});
+  await s.saveRules('1',{rules:{duplicate:true,removed:false}});await finish(s,{seeds:SEEDS});v=await s.view('1');
+  assert.ok(names(v).includes('no code database'));assert.deepEqual(counts(v),{brand:1,duplicate:1});
+  // On again, what the person removed stays out again.
+  await s.saveRules('1',{rules:{removed:true}});await finish(s,{seeds:SEEDS});v=await s.view('1');
+  assert.ok(!names(v).includes('no code database'));assert.equal(counts(v).removed,1);
+  assert.equal(calls.length,requests,'the rules never change a lookup, so the same seeds are read back for free');
+ }finally{SUGGEST['retool alternative'].pop();}
+});
+
+test('Selection rules switches: a reason whose rule is off is not counted even if the AI gives it, and a re-find reconsiders what the rule left out of a kept group',async()=>{
+ fetchFor();const curate=input=>{const n=k=>input.candidates.find(c=>c.keyword===k)?.i;
+  return '```json\n'+JSON.stringify({keywords:input.candidates.filter(c=>c.keyword!=='crm for startups').slice(0,input.direction?1:9).map(c=>({keyword:c.keyword,group:1,relevance:2,reason:'r'})),skipped:{brand:[n('crm for startups')]}})+'\n```';};
+ const {s,snaps,prompts}=setup({curate});await finish(s,{seeds:SEEDS});
+ const row=snaps.rows[0],left={volume:700,difficulty:20,intent:'navigational'};
+ row.payload={...row.payload,digs:[{id:'d1',direction:'support',name:'Support',seeds:['help desk'],at:'2026-10-28',found:3,picked:1,
+  items:[{id:'z',keyword:'help desk',group:null,reason:'r',relevance:2,seeds:[],dig:'d1',metrics:{volume:900}}],notPicked:[{keyword:'zendesk login',...left,reason:'brand'},{keyword:'help desk jobs',...left,reason:'intent'}]}]};
+ assert.equal(counts(await s.view('1')).brand,2);
+ await s.saveRules('1',{rules:{brand:false}});await finish(s,{seeds:SEEDS});const v=await s.view('1');
+ assert.equal(prompts.at(-1).input.candidates.find(c=>c.keyword==='zendesk login').volume,700);
+ assert.ok(names(v).includes('zendesk login'));assert.deepEqual(counts(v),{weaker:1,intent:1});
+ assert.equal(v.selection.found,v.selection.picked+v.selection.notPicked);assert.equal(v.digs[0].found,2);
+});
+
 test('Selection rules for a list found before reasons were kept: the totals it has, no reasons and no list',async()=>{
  const {s,snaps}=setup({ai:false});
  snaps.rows.push({id:99,key:'keyword-suggest:1',payload:{version:2,at:'2026-10-20T00:00:00.000Z',market:{locationCode:2840,language:'en'},seeds:['a','b'],stats:{found:120,picked:30,minVolume:50},
