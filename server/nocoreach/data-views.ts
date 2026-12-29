@@ -13,6 +13,8 @@ import * as pkgs from './packages-source.js';
 import * as hnSource from './hackernews-source.js';
 import * as __google_client from './google-client.js';
 import { WebsiteReport } from './website-report.js';
+import { normalizeEventConfig } from '../../shared/event-taxonomy.js';
+import { normalizeHosts, normalizeTrafficMode } from './traffic-integrity.js';
 import { GoogleReportCache, waitForFresh } from './google-report-cache.js';
 import { GOOGLE_HISTORY_CACHE_MS, GOOGLE_PARTIAL_CACHE_MS, GOOGLE_SAVED_REPORT_MS, reportView } from '../../shared/google-cache.js';
 import { githubView } from './github-view.js';
@@ -323,12 +325,58 @@ class DataViews{
  // the sync tick reads the other tables ahead only then. It passes the property of the link it holds, null for none.
  async websiteDayRead(id,property?){return this.ga4.dayRead(id,property===undefined?(await this.p.sync.link(id)).get('ga4PropertyId'):property);}
  async websitePart(id,v,part:'period'|'periodTables'){let link,snaps;try{[link,snaps]=await Promise.all([this.p.sync.link(id),this.p.sync.snapshots(id)]);}catch(e){if(googleDisconnected(e))return {connected:false};throw e;}
-  const range=WEB_RANGES.includes(String(v.range))?String(v.range):'28';const property=link.get('ga4PropertyId');return websiteView(snaps,range,(w,cutoff,settledThrough)=>this.ga4[part](id,property,w,{cutoff,settledThrough,view:[range,String(v.from||''),String(v.to||'')]}),v.from,v.to,()=>this.ga4.yesterday(id,property));}
+  const range=WEB_RANGES.includes(String(v.range))?String(v.range):'28';const property=link.get('ga4PropertyId');
+  const trafficMode=normalizeTrafficMode(v.trafficMode),hosts=normalizeHosts(v.hosts);
+  return websiteView(snaps,range,(w,cutoff,settledThrough)=>this.ga4[part](id,property,w,{cutoff,settledThrough,view:[range,String(v.from||''),String(v.to||'')],trafficMode,hosts}),v.from,v.to,()=>this.ga4.yesterday(id,property));}
+ // Traffic integrity & bot radar over the same window as Traffic (website-report.ts, `integrity`).
+ async websiteIntegrity(id,v){let link,snaps;try{[link,snaps]=await Promise.all([this.p.sync.link(id),this.p.sync.snapshots(id)]);}catch(e){if(googleDisconnected(e))return {connected:false};throw e;}
+  const range=WEB_RANGES.includes(String(v.range))?String(v.range):'28',property=link.get('ga4PropertyId'),t=await trafficWindow(snaps,range,v.from,v.to,()=>this.ga4.yesterday(id,property));if(!t)return {connected:true,cutoff:null};
+  return {connected:true,cutoff:t.end,settledThrough:t.settled,window:t.w,...await this.ga4.integrity(id,property,t.w,{cutoff:t.end,settledThrough:t.settled,view:[range,String(v.from||''),String(v.to||'')]})};}
+ // Per-project event taxonomy overrides and custom funnel configuration stored in nrSnapshots.
+ async websiteEventConfig(id){try{const row=await this.p.db.getRepository('nrSnapshots').findOne({filter:{key:`event-config:${id}`}});return normalizeEventConfig(row?.get('payload'));}catch{return normalizeEventConfig(null);}}
+ async saveWebsiteEventConfig(id,v){const config=normalizeEventConfig(v?.config??v);const repo=this.p.db.getRepository('nrSnapshots'),key=`event-config:${id}`,row=await repo.findOne({filter:{key}});if(row)await repo.update({filterByTk:row.id,values:{payload:config}});else await repo.create({values:{key,payload:config}});return config;}
+ // Events & conversions overview over the same GA4 window and traffic filters as Traffic.
+ async websiteEvents(id,v){let link,snaps;try{[link,snaps]=await Promise.all([this.p.sync.link(id),this.p.sync.snapshots(id)]);}catch(e){if(googleDisconnected(e))return {connected:false};throw e;}
+  const range=WEB_RANGES.includes(String(v.range))?String(v.range):'28',property=link.get('ga4PropertyId'),t=await trafficWindow(snaps,range,v.from,v.to,()=>this.ga4.yesterday(id,property));if(!t)return {connected:true,cutoff:null};
+  const trafficMode=normalizeTrafficMode(v.trafficMode),hosts=normalizeHosts(v.hosts),config=await this.websiteEventConfig(id);
+  return {connected:true,cutoff:t.end,settledThrough:t.settled,window:t.w,...await this.ga4.eventsOverview(id,property,t.w,{cutoff:t.end,settledThrough:t.settled,view:[range,String(v.from||''),String(v.to||'')],trafficMode,hosts,config})};}
+ // Single-event attribution: acquisition channels (with conversion rate), sources/AI, landing pages, triggering pages and custom parameter breakdown.
+ async websiteEventAttribution(id,v){let link,snaps;try{[link,snaps]=await Promise.all([this.p.sync.link(id),this.p.sync.snapshots(id)]);}catch(e){if(googleDisconnected(e))return {connected:false};throw e;}
+  const range=WEB_RANGES.includes(String(v.range))?String(v.range):'28',property=link.get('ga4PropertyId'),t=await trafficWindow(snaps,range,v.from,v.to,()=>this.ga4.yesterday(id,property));if(!t)return {connected:true,cutoff:null};
+  const trafficMode=normalizeTrafficMode(v.trafficMode),hosts=normalizeHosts(v.hosts),config=await this.websiteEventConfig(id);
+  return {connected:true,cutoff:t.end,settledThrough:t.settled,window:t.w,...await this.ga4.eventAttribution(id,property,t.w,{eventName:String(v.eventName||''),paramDimension:typeof v.paramDimension==='string'?v.paramDimension:undefined,cutoff:t.end,settledThrough:t.settled,view:[range,String(v.from||''),String(v.to||'')],trafficMode,hosts,config})};}
+ // Extended GA4 reports: first-user acquisition + referrers + UTM, page flow, retention/cohorts/7x24 heatmap, demographics, Google Ads & revenue, and strict sequential funnel.
+ async websiteAcquisitionExtra(id,v){let link,snaps;try{[link,snaps]=await Promise.all([this.p.sync.link(id),this.p.sync.snapshots(id)]);}catch(e){if(googleDisconnected(e))return {connected:false};throw e;}
+  const range=WEB_RANGES.includes(String(v.range))?String(v.range):'28',property=link.get('ga4PropertyId'),t=await trafficWindow(snaps,range,v.from,v.to,()=>this.ga4.yesterday(id,property));if(!t)return {connected:true,cutoff:null};
+  const trafficMode=normalizeTrafficMode(v.trafficMode),hosts=normalizeHosts(v.hosts);
+  return {connected:true,cutoff:t.end,settledThrough:t.settled,window:t.w,...await this.ga4.acquisitionExtra(id,property,t.w,{cutoff:t.end,settledThrough:t.settled,view:[range,String(v.from||''),String(v.to||'')],trafficMode,hosts})};}
+ async websitePageFlow(id,v){let link,snaps;try{[link,snaps]=await Promise.all([this.p.sync.link(id),this.p.sync.snapshots(id)]);}catch(e){if(googleDisconnected(e))return {connected:false};throw e;}
+  const range=WEB_RANGES.includes(String(v.range))?String(v.range):'28',property=link.get('ga4PropertyId'),t=await trafficWindow(snaps,range,v.from,v.to,()=>this.ga4.yesterday(id,property));if(!t)return {connected:true,cutoff:null};
+  const trafficMode=normalizeTrafficMode(v.trafficMode),hosts=normalizeHosts(v.hosts);
+  return {connected:true,cutoff:t.end,settledThrough:t.settled,window:t.w,...await this.ga4.pageFlow(id,property,t.w,{cutoff:t.end,settledThrough:t.settled,view:[range,String(v.from||''),String(v.to||'')],trafficMode,hosts})};}
+ async websiteRetention(id,v){let link,snaps;try{[link,snaps]=await Promise.all([this.p.sync.link(id),this.p.sync.snapshots(id)]);}catch(e){if(googleDisconnected(e))return {connected:false};throw e;}
+  const range=WEB_RANGES.includes(String(v.range))?String(v.range):'28',property=link.get('ga4PropertyId'),t=await trafficWindow(snaps,range,v.from,v.to,()=>this.ga4.yesterday(id,property));if(!t)return {connected:true,cutoff:null};
+  const trafficMode=normalizeTrafficMode(v.trafficMode),hosts=normalizeHosts(v.hosts);
+  return {connected:true,cutoff:t.end,settledThrough:t.settled,window:t.w,...await this.ga4.retention(id,property,t.w,{cutoff:t.end,settledThrough:t.settled,view:[range,String(v.from||''),String(v.to||'')],trafficMode,hosts})};}
+ async websiteDemographics(id,v){let link,snaps;try{[link,snaps]=await Promise.all([this.p.sync.link(id),this.p.sync.snapshots(id)]);}catch(e){if(googleDisconnected(e))return {connected:false};throw e;}
+  const range=WEB_RANGES.includes(String(v.range))?String(v.range):'28',property=link.get('ga4PropertyId'),t=await trafficWindow(snaps,range,v.from,v.to,()=>this.ga4.yesterday(id,property));if(!t)return {connected:true,cutoff:null};
+  const trafficMode=normalizeTrafficMode(v.trafficMode),hosts=normalizeHosts(v.hosts);
+  return {connected:true,cutoff:t.end,settledThrough:t.settled,window:t.w,...await this.ga4.demographics(id,property,t.w,{cutoff:t.end,settledThrough:t.settled,view:[range,String(v.from||''),String(v.to||'')],trafficMode,hosts})};}
+ async websiteAdsRevenue(id,v){let link,snaps;try{[link,snaps]=await Promise.all([this.p.sync.link(id),this.p.sync.snapshots(id)]);}catch(e){if(googleDisconnected(e))return {connected:false};throw e;}
+  const range=WEB_RANGES.includes(String(v.range))?String(v.range):'28',property=link.get('ga4PropertyId'),t=await trafficWindow(snaps,range,v.from,v.to,()=>this.ga4.yesterday(id,property));if(!t)return {connected:true,cutoff:null};
+  const trafficMode=normalizeTrafficMode(v.trafficMode),hosts=normalizeHosts(v.hosts);
+  return {connected:true,cutoff:t.end,settledThrough:t.settled,window:t.w,...await this.ga4.adsRevenue(id,property,t.w,{cutoff:t.end,settledThrough:t.settled,view:[range,String(v.from||''),String(v.to||'')],trafficMode,hosts})};}
+ async websiteEventFunnel(id,v){let link,snaps;try{[link,snaps]=await Promise.all([this.p.sync.link(id),this.p.sync.snapshots(id)]);}catch(e){if(googleDisconnected(e))return {connected:false};throw e;}
+  const range=WEB_RANGES.includes(String(v.range))?String(v.range):'28',property=link.get('ga4PropertyId'),t=await trafficWindow(snaps,range,v.from,v.to,()=>this.ga4.yesterday(id,property));if(!t)return {connected:true,cutoff:null};
+  const hosts=normalizeHosts(v.hosts);
+  const steps=Array.isArray(v.steps)?v.steps.map(s=>({name:String(s?.name||'').slice(0,80),events:Array.isArray(s?.events)?s.events.map(e=>String(e||'').trim()).filter(Boolean).slice(0,20):[]})).filter(s=>s.name&&s.events.length):[];
+  return {connected:true,cutoff:t.end,settledThrough:t.settled,window:t.w,...await this.ga4.eventFunnel(id,property,t.w,{cutoff:t.end,settledThrough:t.settled,view:[range,String(v.from||''),String(v.to||'')],steps,breakdown:typeof v.breakdown==='string'?v.breakdown:'',openFunnel:v.openFunnel===true,hosts})};}
  // AI Search › AI traffic: the visits AI assistants send, over Traffic's window for the range (ai-traffic.ts); a year
  // unless the page names another range.
  async aiTraffic(id,v){let link,snaps;try{[link,snaps]=await Promise.all([this.p.sync.link(id),this.p.sync.snapshots(id)]);}catch(e){if(googleDisconnected(e))return {connected:false};throw e;}
   const range=WEB_RANGES.includes(String(v.range))?String(v.range):'12m',property=link.get('ga4PropertyId'),t=await trafficWindow(snaps,range,v.from,v.to,()=>this.ga4.yesterday(id,property));if(!t)return {connected:true,cutoff:null};
-  return {connected:true,cutoff:t.end,settledThrough:t.settled,window:t.w,...await this.ga4.aiTraffic(id,property,t.w,{cutoff:t.end,settledThrough:t.settled,view:[range,String(v.from||''),String(v.to||'')]})};}
+  const trafficMode=normalizeTrafficMode(v.trafficMode),hosts=normalizeHosts(v.hosts);
+  return {connected:true,cutoff:t.end,settledThrough:t.settled,window:t.w,...await this.ga4.aiTraffic(id,property,t.w,{cutoff:t.end,settledThrough:t.settled,view:[range,String(v.from||''),String(v.to||'')],trafficMode,hosts})};}
  // 访问 · one row's days (its detail), 今天 and 实时: read from GA4 when asked (website-report.ts keeps each a while).
  async websiteRow(id,v){let link,snaps;try{[link,snaps]=await Promise.all([this.p.sync.link(id),this.p.sync.snapshots(id)]);}catch(e){if(googleDisconnected(e))return {connected:false};throw e;}
   const get=k=>snaps.find(s=>s.key===k)?.payload,synced=get('project')?.end||(get('history-web')||[]).map(r=>r.date).sort().at(-1);if(!synced)return {connected:true,cutoff:null};
@@ -340,8 +388,11 @@ class DataViews{
   // A row is kept as long as a report over final days only while GA4 has finished every day of its window. Its chart
   // dots the days after `settledThrough`, which a saved row keeps from the day it was read.
   const settledThrough=calendarDate(yesterday)?add(yesterday,-GA4_PROCESSING_DAYS):null,settled=Boolean(settledThrough)&&w.end<=settledThrough;
-  return {connected:true,cutoff,window:w,settledThrough,...await this.ga4.row(id,property,w,{table:String(v.table||''),dims:v.dims&&typeof v.dims==='object'?v.dims:{},settled,...(settledThrough?{settledThrough}:{}),view:[range,String(v.from||''),String(v.to||'')]})};}
- async websiteToday(id){let link;try{link=await this.p.sync.link(id);}catch(e){if(googleDisconnected(e))return {connected:false};throw e;}return {connected:true,...await this.ga4.today(id,link.get('ga4PropertyId'))};}
+  const trafficMode=normalizeTrafficMode(v.trafficMode),hosts=normalizeHosts(v.hosts);
+  return {connected:true,cutoff,window:w,settledThrough,...await this.ga4.row(id,property,w,{table:String(v.table||''),dims:v.dims&&typeof v.dims==='object'?v.dims:{},settled,...(settledThrough?{settledThrough}:{}),view:[range,String(v.from||''),String(v.to||'')],trafficMode,hosts})};}
+ async websiteToday(id,v={}){let link;try{link=await this.p.sync.link(id);}catch(e){if(googleDisconnected(e))return {connected:false};throw e;}
+  const trafficMode=normalizeTrafficMode(v.trafficMode),hosts=normalizeHosts(v.hosts);
+  return {connected:true,...await this.ga4.today(id,link.get('ga4PropertyId'),{trafficMode,hosts})};}
  async websiteRealtime(id,v={}){let link;try{link=await this.p.sync.link(id);}catch(e){if(googleDisconnected(e))return {connected:false};throw e;}return {connected:true,...await this.ga4.realtime(id,link.get('ga4PropertyId'),v.summary===true)};}
  // Countries for the country filter: a live Search Console query, asked for on its own (the page does not wait for it)
  // and saved per window.
@@ -487,6 +538,6 @@ class DataViews{
   // Only a page that says it shows a saved copy (`acceptSaved`) gets one while a new report is read. API keys, scripts and
   // the command line wait for the new report and see its failure, as they did before saved copies.
   const wrap=fn=>async(ctx,next)=>{await requireAccess(ctx);try{const v=ctx.action.params.values||{},id=projectId(v.projectId);await this.p.project(id);const read=()=>fn(id,v,ctx);ctx.body=v.acceptSaved===true?await read():await waitForFresh(read);await next();}catch(e){ctx.throw(e.status||502,e.status?e.message:systemMessageText('dataViews.notLoadDataTryAgain'));}};
-  this.p.app.resourceManager.define({name:'nrDataViews',actions:{overview:wrap((id,v)=>this.overview(id,v)),search:wrap((id,v)=>{this.noteRead(id);this.noteView(id,'search',v.range);return this.search(id,v);}),website:wrap((id,v)=>{this.noteRead(id);this.noteView(id,'website',v.range);return this.website(id,v);}),websiteTables:wrap((id,v)=>this.websiteTables(id,v)),websiteRow:wrap((id,v)=>this.websiteRow(id,v)),aiTraffic:wrap((id,v)=>this.aiTraffic(id,v)),websiteToday:wrap(id=>this.websiteToday(id)),websiteRealtime:wrap((id,v)=>this.websiteRealtime(id,v)),searchCountries:wrap((id,v)=>this.searchCountries(id,v)),searchBreakdown:wrap((id,v)=>this.searchBreakdown(id,v)),searchRow:wrap((id,v)=>this.searchRow(id,v)),ranks:wrap((id,v)=>{this.noteView(id,'ranks');return this.ranks(id,v);}),page:wrap((id,v)=>this.page(id,v)),github:wrap((id,v)=>this.github(id,v)),community:wrap((id,v)=>this.community(id,v)),downloads:wrap((id,v)=>this.downloads(id,v)),hackernews:wrap((id,v)=>this.hackernews(id,v))}});this.p.app.acl.allow('nrDataViews',['overview','search','website','websiteTables','websiteRow','aiTraffic','websiteToday','websiteRealtime','searchCountries','searchBreakdown','searchRow','ranks','page','github','community','downloads','hackernews'],'loggedIn');}
+  this.p.app.resourceManager.define({name:'nrDataViews',actions:{overview:wrap((id,v)=>this.overview(id,v)),search:wrap((id,v)=>{this.noteRead(id);this.noteView(id,'search',v.range);return this.search(id,v);}),website:wrap((id,v)=>{this.noteRead(id);this.noteView(id,'website',v.range);return this.website(id,v);}),websiteTables:wrap((id,v)=>this.websiteTables(id,v)),websiteIntegrity:wrap((id,v)=>this.websiteIntegrity(id,v)),websiteAcquisitionExtra:wrap((id,v)=>this.websiteAcquisitionExtra(id,v)),websitePageFlow:wrap((id,v)=>this.websitePageFlow(id,v)),websiteRetention:wrap((id,v)=>this.websiteRetention(id,v)),websiteDemographics:wrap((id,v)=>this.websiteDemographics(id,v)),websiteAdsRevenue:wrap((id,v)=>this.websiteAdsRevenue(id,v)),websiteEventFunnel:wrap((id,v)=>this.websiteEventFunnel(id,v)),websiteEvents:wrap((id,v)=>{this.noteRead(id);return this.websiteEvents(id,v);}),websiteEventAttribution:wrap((id,v)=>this.websiteEventAttribution(id,v)),websiteEventConfig:wrap(id=>this.websiteEventConfig(id)),saveWebsiteEventConfig:wrap((id,v)=>this.saveWebsiteEventConfig(id,v)),websiteRow:wrap((id,v)=>this.websiteRow(id,v)),aiTraffic:wrap((id,v)=>this.aiTraffic(id,v)),websiteToday:wrap((id,v)=>this.websiteToday(id,v)),websiteRealtime:wrap((id,v)=>this.websiteRealtime(id,v)),searchCountries:wrap((id,v)=>this.searchCountries(id,v)),searchBreakdown:wrap((id,v)=>this.searchBreakdown(id,v)),searchRow:wrap((id,v)=>this.searchRow(id,v)),ranks:wrap((id,v)=>{this.noteView(id,'ranks');return this.ranks(id,v);}),page:wrap((id,v)=>this.page(id,v)),github:wrap((id,v)=>this.github(id,v)),community:wrap((id,v)=>this.community(id,v)),downloads:wrap((id,v)=>this.downloads(id,v)),hackernews:wrap((id,v)=>this.hackernews(id,v))}});this.p.app.acl.allow('nrDataViews',['overview','search','website','websiteTables','websiteIntegrity','websiteAcquisitionExtra','websitePageFlow','websiteRetention','websiteDemographics','websiteAdsRevenue','websiteEventFunnel','websiteEvents','websiteEventAttribution','websiteEventConfig','saveWebsiteEventConfig','websiteRow','aiTraffic','websiteToday','websiteRealtime','searchCountries','searchBreakdown','searchRow','ranks','page','github','community','downloads','hackernews'],'loggedIn');}
 }
 export { websiteView, withFresh, redditCard, DataViews, packagesCard, hackernewsCard, windowFor, metric, series, netChange, starRows, githubCard, communityCard, contentCard, gscCard };

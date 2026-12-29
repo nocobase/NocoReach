@@ -14,6 +14,7 @@ import {
   QueryClientProvider,
 } from '@tanstack/react-query';
 import { createMemoryRouter, RouterProvider } from 'react-router';
+import { NavigationGuardProvider } from '@nocobase/app-client';
 import {
   TestI18nProvider,
   createTestI18nRuntime,
@@ -118,10 +119,14 @@ function setup(path = '/proxy-profiles', network = false) {
     [
       {
         path: '/proxy-profiles',
-        element: network ? (
-          <ConnectionNetwork projectId='1' source='ga4' />
-        ) : (
-          <ProfilePage />
+        element: (
+          <NavigationGuardProvider>
+            {network ? (
+              <ConnectionNetwork projectId='1' source='ga4' />
+            ) : (
+              <ProfilePage />
+            )}
+          </NavigationGuardProvider>
         ),
         children: [
           { path: 'new', element: <EditProfile /> },

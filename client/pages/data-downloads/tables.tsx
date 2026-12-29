@@ -52,7 +52,6 @@ export function ReportCard({ view, projectId }: { view: View; projectId?: number
   const tabs: { id: TabId; label: string }[] = [
     { id: "packages", label: $t('dataDownloads.packagesTab') },
     ...(t.versions.length ? [{ id: "versions" as const, label: $t('dataDownloads.versionsTab') }] : []),
-    ...(t.tags.length ? [{ id: "tags" as const, label: $t('dataDownloads.tagsTab') }] : []),
     ...(t.assets.length ? [{ id: "assets" as const, label: $t('dataDownloads.assetsTab') }] : []),
   ];
   const tab = tabs.find((x) => x.id === params.get("tab"))?.id ?? "packages";
@@ -74,13 +73,29 @@ export function ReportCard({ view, projectId }: { view: View; projectId?: number
   const label = tabs.find((x) => x.id === tab)!.label;
   return (
     <Card className="gap-0 py-0" data-report="">
-      <DataTableTabs value={tab} onValueChange={choose} description={notes[tab]} tools={<>
-        {tab === "versions" || tab === "tags" ? <Segmented label={$t('dataDownloads.channel')} options={lines(tab === "versions" ? t.versions : t.tags)} value={line} onChange={setLine} /> : null}
-        <label className="relative flex items-center">
-          <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
-          <Input aria-label={$t('dataDownloads.searchIn', { 0: label })} className="h-8 w-64 pl-8" placeholder={$t('dataDownloads.searchIn', { 0: label })} value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-      </>}>
+      <DataTableTabs
+        value={tab}
+        onValueChange={choose}
+        description={notes[tab]}
+        subBar={
+          tab === "versions" || tab === "tags" ? (
+            <Segmented
+              variant="track"
+              size="sm"
+              label={$t('dataDownloads.channel')}
+              options={lines(tab === "versions" ? t.versions : t.tags)}
+              value={line}
+              onChange={setLine}
+            />
+          ) : undefined
+        }
+        tools={
+          <label className="relative flex items-center">
+            <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
+            <Input aria-label={$t('dataDownloads.searchIn', { 0: label })} className="h-8 w-64 pl-8" placeholder={$t('dataDownloads.searchIn', { 0: label })} value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+        }
+      >
         {tabs.map((x) => <TabsTrigger key={x.id} value={x.id}>{x.label}</TabsTrigger>)}
       </DataTableTabs>
       {tab === "packages" ? (
@@ -88,6 +103,7 @@ export function ReportCard({ view, projectId }: { view: View; projectId?: number
           handOff={(ticked) => ({ noun: $t('dataDownloads.packagesSelected'), playbookId: "change-research", description: $t('dataDownloads.tickedPackagesBecomeOneTask'), draft: () => packagesDraft(ticked.map((it) => ({ title: nameOf(it), registry: kindLabel(it), value: it.value, previous: it.previous, change: it.change })), period) })}
           columns={[
             text<Item>("name", $t('dataDownloads.package'), nameOf, (it) => <button type="button" className="flex min-w-0 flex-col text-left" onClick={() => setOpen(it)}><span className="truncate text-primary underline-offset-4 hover:underline">{nameOf(it)}</span>{it.name !== nameOf(it) ? <span className="truncate text-xs text-muted-foreground">{it.name}</span> : null}</button>),
+            ...(items.some((it) => it.groupName) ? [text<Item>("group", $t('dataDownloads.groupCol'), (it) => it.groupName ?? "", (it) => it.groupName ? <span className="inline-flex items-center gap-1"><Tag tone="slate">{it.groupName}</Tag>{it.isPrimary ? <Tag tone="blue">{$t('dataDownloads.primaryBadge')}</Tag> : null}</span> : <span className="text-muted-foreground">—</span>)] : []),
             text<Item>("kind", $t('dataDownloads.source'), kindLabel, (it) => <span className="text-muted-foreground">{kindLabel(it)}</span>),
             count<Item>("value", $t('common.selectedPeriod'), (it) => it.value), count<Item>("previous", $t('dataDownloads.previousPeriod'), (it) => it.previous),
             { ...count<Item>("change", $t('common.change'), (it) => it.change), cell: ({ row }) => { const c = row.original.change; return c === null ? <span>—</span> : <Delta value={c} />; } },

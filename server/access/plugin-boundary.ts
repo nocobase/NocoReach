@@ -9,7 +9,7 @@ export function pluginBoundary(
   return async (request, next) => {
     const path = request.http.req.path;
     if (
-      !/\/api\/(agents|scheduler)(\/|$)/.test(path) ||
+      !/\/api\/((?:me\/|settings\/)?agents|scheduler)(\/|$)/.test(path) ||
       request.principal?.type !== 'user'
     )
       return next();

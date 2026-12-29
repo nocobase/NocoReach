@@ -719,11 +719,11 @@ function SizeCheck({
 /** No model is set up: where an administrator sets one up, linked for those who may. */
 function NoModel() {
   const read = useCan({
-    resource: { type: 'settings', id: 'agents.services' },
+    resource: { type: 'resource', id: 'agents.services' },
     action: 'read',
   });
   const manage = useCan({
-    resource: { type: 'settings', id: 'agents.services' },
+    resource: { type: 'resource', id: 'agents.services' },
     action: 'manage',
   });
   const path = $t('manualTask.modelSettingsPath');

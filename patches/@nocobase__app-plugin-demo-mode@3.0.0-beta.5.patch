@@ -1,0 +1,21 @@
+--- a/server/providers/demo-data.ts
++++ b/server/providers/demo-data.ts
+@@ -118,7 +118,6 @@
+ 
+   public override async boot(): Promise<void> {
+     const container = this.app.container;
+-    if (!container.resolve(demoModeServiceToken).enabled) return;
+     if (container.has(authorizationToken)) {
+       const authz = container.resolve(authorizationToken);
+       const text = (key: string) => ({
+--- a/dist/server/providers/demo-data.js
++++ b/dist/server/providers/demo-data.js
+@@ -85,8 +85,6 @@
+     }
+     async boot() {
+         const container = this.app.container;
+-        if (!container.resolve(demoModeServiceToken).enabled)
+-            return;
+         if (container.has(authorizationToken)) {
+             const authz = container.resolve(authorizationToken);
+             const text = (key) => ({

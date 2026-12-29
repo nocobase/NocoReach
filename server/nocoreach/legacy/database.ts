@@ -123,6 +123,20 @@ export interface LegacyRepository {
 }
 
 export class LegacyDatabase {
+  private taskEpoch = {};
+
+  // A transaction must read on its own connection, never wait for a scan outside it.
+  get taskReadEpoch(): object {
+    return this.current.getStore() ? {} : this.taskEpoch;
+  }
+
+  private taskWritten(options: Values) {
+    const tx = (options.transaction as LegacyTransaction | undefined) ?? this.current.getStore();
+    const advance = () => { this.taskEpoch = {}; };
+    if (tx) tx.afterCommit(advance);
+    else advance();
+  }
+
   access?: ReachAccess;
   private locks = new KeyedLocks();
   private hooks = new Map<string, Hook[]>();
@@ -329,6 +343,7 @@ export class LegacyDatabase {
         for (const k of ['createdAt', 'updatedAt']) plain[k] = timestamp(plain[k]);
         validateStringLengths(await collectionFor(options), plain);
         const result = await target(options).createOne({ values: plain });
+        if (name === 'nrTasks') this.taskWritten(options);
         return legacyRecord(result.record as Values);
       },
       update: async (options: Values) => {
@@ -341,6 +356,7 @@ export class LegacyDatabase {
         delete values.id;
         validateStringLengths(await collectionFor(options), values);
         await target(options).updateMany({ filter, values });
+        if (name === 'nrTasks') this.taskWritten(options);
         // `returning: false` skips reading the rows back, for a caller that writes a large value and does not use them.
         if (options.returning === false) return [];
         return find({ filter: options.filter, filterByTk: options.filterByTk, transaction: options.transaction });
@@ -366,6 +382,7 @@ export class LegacyDatabase {
         const filter = await filterFor(options);
         if (!filter) throw new Error(`Refusing an unscoped delete of ${name}`);
         const result = await target(options).deleteMany({ filter });
+        if (name === 'nrTasks') this.taskWritten(options);
         return Number((result as Values)?.deletedCount ?? 0);
       },
     };

@@ -35,7 +35,7 @@ const { createDistService } = await import(
   pathToFileURL(join(agentsDist, 'distribution/dist.service.js')).href
 );
 const { installScript } = await import(
-  pathToFileURL(join(agentsDist, 'routes/runners/install.js')).href
+  pathToFileURL(join(agentsDist, 'route-support/install.js')).href
 );
 
 test('an existing API-key-only beta.66 install upgrades to the browser-enabled CLI', async () => {

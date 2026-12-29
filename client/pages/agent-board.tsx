@@ -1,3 +1,4 @@
+import { TaskBatch } from './task-batch';
 import type { ReactElement } from 'react';
 import { ChevronRight, ServerOff } from 'lucide-react';
 import { Link } from 'react-router';
@@ -175,15 +176,18 @@ function AgentColumn({
           label={$t('taskAgents.running')}
           n={running.length}
         >
-          {running.map((i) => (
-            <Card key={i.t.id} item={i} onOpen={onOpen} />
-          ))}
+          <TaskBatch
+            items={running}
+            render={(i) => <Card key={i.t.id} item={i} onOpen={onOpen} />}
+          />
         </Group>
       )}
       {queued.length > 0 && (
         <Group lane='queued' label={$t('taskAgents.queued')} n={queued.length}>
-          <ol className='m-0 flex list-none flex-col gap-1 p-0'>
-            {queued.map((i, n) => (
+          <TaskBatch
+            ordered
+            items={queued}
+            render={(i, n) => (
               <li key={i.t.id} className='flex items-start gap-2'>
                 <span className='mt-1.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full border bg-card text-[0.625rem] text-muted-foreground tabular-nums'>
                   {n + 1}
@@ -202,8 +206,8 @@ function AgentColumn({
                   )}
                 </button>
               </li>
-            ))}
-          </ol>
+            )}
+          />
         </Group>
       )}
       {waiting.length > 0 && (
@@ -212,9 +216,10 @@ function AgentColumn({
           label={$t('taskAgents.waiting')}
           n={waiting.length}
         >
-          {waiting.map((i) => (
-            <Card key={i.t.id} item={i} onOpen={onOpen} />
-          ))}
+          <TaskBatch
+            items={waiting}
+            render={(i) => <Card key={i.t.id} item={i} onOpen={onOpen} />}
+          />
         </Group>
       )}
     </section>

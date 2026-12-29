@@ -1,5 +1,6 @@
 import { $t, getCurrentLocale } from '#i18n';
 import { formatCount, formatDuration, formatPercent } from '#lib/format';
+import { isAutomaticGa4Event } from '../../../shared/event-taxonomy.js';
 import type { ChangeTables } from './drivers';
 import type { SavedCopy } from '../../../shared/google-cache.js';
 // 访问 (GA4): the shapes the server answers with (server/nocoreach/website-report.ts), the metrics as GA4 names and
@@ -29,6 +30,71 @@ export type Row = Values & {
   ai?: string;
   queries?: Query[];
 };
+export type TrafficMode = 'all' | 'human' | 'bot';
+export type IntegrityHost = {
+  host: string;
+  isNonProd: boolean;
+  totalSessions: number;
+  humanSessions: number;
+  botSessions: number;
+  botShare: number;
+  humanEngagementRate: number;
+  views: number;
+  keyEvents: number;
+};
+export type IntegrityCluster = {
+  id: string;
+  kind:
+    | 'headless_resolution'
+    | 'mobile_emulator'
+    | 'behavioral_cluster'
+    | 'referral_spam'
+    | 'bad_browser';
+  label: string;
+  detail?: string;
+  sessions: number;
+  users: number;
+  engagementRate: number;
+  avgEngSec: number;
+  pvPerSession: number;
+};
+export type IntegrityBotPage = {
+  host: string;
+  path: string;
+  sessions: number;
+  avgEngSec: number;
+  engagementRate: number;
+  keyEvents: number;
+};
+export type IntegrityDay = {
+  date: string;
+  humanSessions: number;
+  botSessions: number;
+  totalSessions: number;
+  botShare: number;
+  humanUsers: number;
+  botUsers: number;
+};
+export type IntegrityReport = Partial<SavedCopy> & {
+  connected: boolean;
+  cacheExpiresAt?: number;
+  cutoff?: string | null;
+  settledThrough?: string | null;
+  window?: Window;
+  summary?: {
+    total: Values;
+    human: Values;
+    bot: Values;
+    nonProd: { sessions: number; users: number; views: number };
+    botShare: number;
+    botUserShare: number;
+    botKeyEventShare: number;
+  };
+  daily?: IntegrityDay[];
+  hosts?: IntegrityHost[];
+  clusters?: IntegrityCluster[];
+  botLandingPages?: IntegrityBotPage[];
+};
 export type TableName =
   | 'channel'
   | 'sourceMedium'
@@ -38,11 +104,15 @@ export type TableName =
   | 'event'
   | 'newVsReturning'
   | 'device'
+  | 'resolution'
+  | 'deviceModel'
   | 'country'
   | 'city'
   | 'language'
   | 'browser'
-  | 'os';
+  | 'browserVersion'
+  | 'os'
+  | 'osVersion';
 export type Window = {
   start: string;
   end: string;
@@ -67,6 +137,19 @@ export type Report = Partial<SavedCopy> & {
   /** Channels, pages and landing pages with both periods, for where a change came from (drivers.ts). */
   changes?: ChangeTables;
 };
+export type EventTopPage = {
+  host: string;
+  path: string;
+  events: number;
+  users: number;
+  keyEvents: number;
+};
+export type EventTopChannel = {
+  channel: string;
+  events: number;
+  users: number;
+  keyEvents: number;
+};
 export type RowDetail = Partial<SavedCopy> & {
   connected: boolean;
   cacheExpiresAt?: number;
@@ -76,7 +159,11 @@ export type RowDetail = Partial<SavedCopy> & {
   daily?: Day[];
   previousDaily?: Day[];
   totals?: { current: Values | null; previous: Values | null };
+  /** Event breakdown: top pages and channels triggering this event. */
+  topPages?: EventTopPage[];
+  topChannels?: EventTopChannel[];
 };
+export const isAutomaticEvent = (name: string) => isAutomaticGa4Event(name);
 export type TodayTotals = {
   users: number;
   views: number;
@@ -115,6 +202,8 @@ export type Today = Partial<SavedCopy> & {
     users: number;
     ai: string | null;
   }[];
+  trafficMode?: TrafficMode;
+  hosts?: string[];
 };
 export type Realtime = {
   connected: boolean;
@@ -134,6 +223,124 @@ export type Realtime = {
   missing?: { part: string; reason: string }[];
   /** Read for the card only: the figures and the minutes, with empty lists (server/nocoreach/website-report.ts). */
   summary?: boolean;
+};
+
+export type AcquisitionExtraReport = Partial<SavedCopy> & {
+  connected: boolean;
+  cacheExpiresAt?: number;
+  cutoff?: string | null;
+  settledThrough?: string | null;
+  window?: Window;
+  tables?: {
+    firstChannel?: Row[];
+    firstSourceMedium?: Row[];
+    firstCampaign?: Row[];
+    referrerUrl?: Row[];
+    utmContent?: Row[];
+    utmTerm?: Row[];
+  };
+};
+
+export type PageFlowEdge = {
+  referrer: string;
+  path: string;
+  views: number;
+  users: number;
+  sessions: number;
+};
+
+export type PageFlowReport = Partial<SavedCopy> & {
+  connected: boolean;
+  cacheExpiresAt?: number;
+  cutoff?: string | null;
+  window?: Window;
+  edges?: PageFlowEdge[];
+  internalHosts?: string[];
+};
+
+export type RetentionReport = Partial<SavedCopy> & {
+  connected: boolean;
+  cacheExpiresAt?: number;
+  cutoff?: string | null;
+  window?: Window;
+  stickiness?: {
+    date: string;
+    dau: number;
+    wau: number;
+    mau: number;
+    dauPerMau: number;
+    wauPerMau: number;
+    dauPerWau: number;
+  }[];
+  heatmap?: {
+    dayOfWeek: number;
+    hour: number;
+    sessions: number;
+    users: number;
+    views: number;
+    engaged: number;
+  }[];
+  weeklyCohort?: { cohort: string; total: number; offsets: (number | null)[] }[];
+  dailyCohort?: { cohort: string; total: number; offsets: (number | null)[] }[];
+};
+
+export type DemographicsReport = Partial<SavedCopy> & {
+  connected: boolean;
+  cacheExpiresAt?: number;
+  cutoff?: string | null;
+  window?: Window;
+  thresholded?: boolean;
+  tables?: {
+    age?: Row[];
+    gender?: Row[];
+    interest?: Row[];
+  };
+};
+
+export type AdsRow = {
+  key: string;
+  cost: number;
+  clicks: number;
+  impressions: number;
+  cpc: number | null;
+  ctr: number | null;
+  sessions: number;
+  engaged: number;
+  keyEvents: number;
+  revenue: number;
+  roas: number | null;
+};
+
+export type AdsRevenueReport = Partial<SavedCopy> & {
+  connected: boolean;
+  cacheExpiresAt?: number;
+  cutoff?: string | null;
+  window?: Window;
+  currencyCode?: string;
+  summary?: {
+    cost: number;
+    clicks: number;
+    impressions: number;
+    cpc: number | null;
+    ctr: number | null;
+    revenue: number;
+    purchaseRevenue: number;
+    transactions: number;
+    roas: number | null;
+    keyEvents: number;
+  };
+  campaigns?: AdsRow[];
+  adGroups?: AdsRow[];
+  keywords?: AdsRow[];
+  revenueByChannel?: {
+    channel: string;
+    sessions: number;
+    users: number;
+    transactions: number;
+    revenue: number;
+    purchaseRevenue: number;
+    keyEvents: number;
+  }[];
 };
 
 const ratio = (a?: number | null, b?: number | null) =>
@@ -395,9 +602,13 @@ export const TABLE_LABELS: Record<TableName, string> = {
   event: 'dataWebsite.eventName',
   newVsReturning: 'dataWebsite.newVsReturning',
   device: 'dataWebsite.device',
+  resolution: 'dataWebsite.screenResolution',
+  deviceModel: 'dataWebsite.deviceModel',
   country: 'dataWebsite.countryRegion',
   city: 'dataWebsite.city',
   language: 'dataWebsite.language',
   browser: 'dataWebsite.browser',
+  browserVersion: 'dataWebsite.browserVersion',
   os: 'dataWebsite.operatingSystem',
+  osVersion: 'dataWebsite.osVersion',
 };

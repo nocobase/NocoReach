@@ -1,4 +1,278 @@
 {
+  "fileUi": {
+    "files.ooxmlLoadFailed": "Không thể hiển thị tệp Office Open XML này.",
+    "files.ooxmlLoadTimedOut": "Bản xem trước không tải xong trong vòng {{minutes}} phút.",
+    "files.previewRequestFailed": "Yêu cầu xem trước không thành công ({{status}}).",
+    "uploadFailed": "Tải lên tệp không thành công.",
+    "fileLimitReached": "Đã đạt đến số lượng tệp tối đa.",
+    "fileTooLarge": "Tệp vượt quá kích thước tối đa.",
+    "fileTypeNotAllowed": "Loại tệp không được phép.",
+    "removalFailed": "Xóa tệp không thành công.",
+    "urlNotAllowed": "Tệp URL không được phép.",
+    "downloadFailed": "Tải xuống tệp không thành công.",
+    "invalidUrl": "Tệp URL bị thiếu hoặc không được phép.",
+    "pdfPreviewFailed": "Không thể tải bản xem trước PDF.",
+    "pdfPreviewMarkup": "Tệp URL trả về HTML hoặc XML thay vì PDF.",
+    "previewFailed": "Không thể tải bản xem trước tệp.",
+    "files.empty": "Không có tập tin.",
+    "files.preview": "Xem trước",
+    "files.download": "Tải xuống",
+    "files.remove": "Loại bỏ",
+    "files.chooseMany": "Chọn tập tin",
+    "files.chooseOne": "Chọn tập tin",
+    "files.retry": "Thử lại",
+    "files.done": "Hoàn thành",
+    "files.uploading": "Đang tải lên",
+    "files.longWait": "Vẫn đang tải lên. Hãy tiếp tục chờ hoặc hủy.",
+    "files.failed": "Thất bại",
+    "files.pending": "Đang chờ",
+    "files.previous": "Tệp trước đó",
+    "files.next": "Tập tin tiếp theo",
+    "files.loadingPreview": "Đang tải bản xem trước...",
+    "files.downloadFile": "Tải tập tin",
+    "files.previewUnavailable": "Bản xem trước không khả dụng cho loại tệp này.",
+    "files.imageFailed": "Không thể hiển thị hình ảnh này. Nó có thể bị hỏng hoặc ở định dạng không được hỗ trợ.",
+    "files.officeFailed": "Office Online không thể tải tệp này.",
+    "files.officeUrl": "Office Online yêu cầu tệp tuyệt đối có thể truy cập internet URL.",
+    "files.cancelFile": "Hủy {{filename}}",
+    "files.status.uploading": "Đang tải lên",
+    "files.status.pending": "Đang chờ",
+    "files.status.error": "Thất bại"
+  },
+  "status.refreshing": "Đang làm mới",
+  "settings": {
+    "title": "Cài đặt hệ thống",
+    "back": "Quay lại",
+    "navigation": "Menu cài đặt",
+    "open": "Mở cài đặt hệ thống",
+    "leave": "Thoát cài đặt hệ thống",
+    "search": "Tìm cài đặt",
+    "clearSearch": "Xóa tìm kiếm",
+    "noMatches": "Không có cài đặt phù hợp",
+    "personal": {
+      "title": "Cài đặt cá nhân",
+      "navigation": "Menu cài đặt cá nhân",
+      "empty": "Chưa có cài đặt cá nhân.",
+      "appearance": {
+        "title": "Tùy chọn",
+        "description": "Chọn ngôn ngữ, chế độ màu và giao diện.",
+        "pageDescription": "Chọn ngôn ngữ, chế độ màu và giao diện riêng cho tài khoản của bạn.",
+        "languageSection": "Ngôn ngữ",
+        "language": "Ngôn ngữ giao diện",
+        "appearanceSection": "Chế độ màu và giao diện",
+        "preset": "Giao diện"
+      }
+    },
+    "home": {
+      "empty": "Không có cài đặt nào khả dụng."
+    },
+    "cancel": "Hủy",
+    "saving": "Đang lưu…",
+    "confirm": "Xác nhận",
+    "discardTitle": "Bỏ thay đổi?",
+    "discardHint": "Các thay đổi chưa lưu sẽ bị mất."
+  },
+  "network.offline": "Bạn đang ngoại tuyến. Hãy kiểm tra kết nối mạng.",
+  "network.unstable": "Kết nối không ổn định. Đã tạm dừng cập nhật tự động. Đang kết nối lại…",
+  "network.retry": "Thử lại ngay",
+  "network.showMore": "Xem toàn bộ thông báo",
+  "network.showLess": "Thu gọn",
+  "status.deniedPage": "Bạn không có quyền truy cập trang này.",
+  "status.reloadPage": "Tải lại trang",
+  "status.retryFailedDescription": "Không tải được. Tải lại trang có thể làm mất các thay đổi chưa lưu.",
+  "navigation.contentFailed": "Không thể tải menu.",
+  "databaseExplorer": {
+    "title": "Database",
+    "description": "Browse database connections, table structures, indexes and constraints, read-only.",
+    "refresh": "Refresh",
+    "connection": "Connection",
+    "chooseConnection": "Choose a connection",
+    "defaultConnection": "Default",
+    "schemaManagement": {
+      "managed": "Managed by the application",
+      "external": "Managed externally"
+    },
+    "tables": "Tables",
+    "tablesIn": "Tables in {{connection}}",
+    "searchTables": "Search by table name or title",
+    "clearSearch": "Clear search",
+    "tableCount_one": "{{count}} table",
+    "tableCount_other": "{{count}} tables",
+    "tablesMatched_one": "{{count}} matching table of {{total}}",
+    "tablesMatched_other": "{{count}} matching tables of {{total}}",
+    "loadingTables_one": "Loading tables… {{count}} read so far",
+    "loadingTables_other": "Loading tables… {{count}} read so far",
+    "truncated_one": "Only the first {{count}} table is listed; search covers only that table.",
+    "truncated_other": "Only the first {{count}} tables are listed; search covers these tables only.",
+    "partial_one": "Loading stopped after {{count}} table; search covers only that table.",
+    "partial_other": "Loading stopped after {{count}} tables; search covers these tables only.",
+    "selectedHidden": "The open table “{{table}}” does not match the search.",
+    "kind": {
+      "table": "Table",
+      "view": "View",
+      "materializedView": "Materialized view"
+    },
+    "kindLabel": "Kind",
+    "collectionName": "Name",
+    "tableName": "Table",
+    "schema": "Schema",
+    "tableComment": "Comment:",
+    "structureView": "Structure view",
+    "view": {
+      "logical": "Logical definition",
+      "physical": "Physical structure"
+    },
+    "fields": "Fields",
+    "fieldsOf": "Fields of {{table}}",
+    "searchFields": "Search by field name, title, description or type",
+    "fieldCount_one": "{{count}} field",
+    "fieldCount_other": "{{count}} fields",
+    "fieldsMatched_one": "{{count}} matching field of {{total}}",
+    "fieldsMatched_other": "{{count}} matching fields of {{total}}",
+    "column": {
+      "field": "Field",
+      "type": "Type and attributes",
+      "nullable": "Nullable",
+      "references": "References"
+    },
+    "primaryKey": "Primary key",
+    "attribute": {
+      "default": "Default {{value}}",
+      "autoIncrement": "Auto-increment",
+      "unique": "Unique",
+      "length": "Length {{value}}",
+      "precision": "Precision {{value}}",
+      "values_one": "{{count}} option",
+      "values_other": "{{count}} options"
+    },
+    "relation": {
+      "belongsTo": "Many to one",
+      "hasOne": "One to one",
+      "hasMany": "One to many",
+      "belongsToMany": "Many to many"
+    },
+    "indexes": "Indexes",
+    "constraints": "Constraints",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items",
+    "index": {
+      "partial": "Partial",
+      "valid": "Valid",
+      "invalid": "Invalid"
+    },
+    "sql": {
+      "viewDefinition": "View definition (read-only SQL)",
+      "copy": "Copy SQL",
+      "copied": "SQL copied",
+      "copyFailed": "Could not copy the SQL",
+      "expand": "Show all",
+      "collapse": "Show less"
+    },
+    "physical": {
+      "loading": "Reading the physical structure",
+      "columns": "Columns",
+      "foreignKeys": "Foreign keys",
+      "indexes": "Indexes",
+      "constraints": "Unique and check constraints",
+      "noDefault": "No default"
+    },
+    "yes": "Yes",
+    "no": "No",
+    "notReported": "Not reported",
+    "notApplicable": "Not applicable",
+    "relationNullable": "Relation, not a column",
+    "nullableTag": {
+      "yes": "Nullable",
+      "no": "Not null",
+      "unknown": "Nullability not reported"
+    },
+    "none": "None",
+    "warnings_one": "{{count}} inspection note",
+    "warnings_other": "{{count}} inspection notes",
+    "warningDescription": "Some details may be incomplete.",
+    "warning": {
+      "partial": "Only part of the {{aspect}} could be read.",
+      "incomplete": "Only part of the {{aspect}} could be read.",
+      "unsupported": "This database does not report {{aspect}}.",
+      "jsonDefault": "A JSON field’s default is not valid JSON; it is shown as the database wrote it."
+    },
+    "aspect": {
+      "columns": "columns",
+      "primaryKey": "primary key",
+      "uniqueConstraints": "unique constraints",
+      "indexes": "indexes",
+      "foreignKeys": "foreign keys",
+      "checkConstraints": "check constraints",
+      "comments": "comments",
+      "viewDefinition": "view definition",
+      "unknown": "structure"
+    },
+    "backToTables": "All tables",
+    "selectTable": "Select a table to view its fields.",
+    "loading": "Loading",
+    "signIn": "Sign in",
+    "retry": "Retry",
+    "notice": {
+      "unauthenticated": "Session expired",
+      "forbidden": "You do not have permission to browse databases",
+      "connectionNotFound": "This connection does not exist",
+      "tableNotFound": "This table does not exist on the connection",
+      "unresolvable": "This table’s stored definition does not match the database, so it cannot be shown. Ask an administrator to reconcile them.",
+      "nameConflict": "A table’s name does not fit the connection’s naming rules, or two tables get the same name under them, so the tables cannot be listed. Rename the table or change the connection’s naming settings.",
+      "tableNameConflict": "This table’s name does not fit the connection’s naming rules or gives the same name as another table, so its details cannot be shown. Rename the table or change the connection’s naming settings.",
+      "readDenied": "The database account is not allowed to read this schema",
+      "invalidRequest": "The database refused this request",
+      "timeout": "The database did not answer in time",
+      "unavailable": "The database is unavailable right now",
+      "failed": "Unable to load database information",
+      "noConnections": "No database connections are configured",
+      "noTables": "This connection has no tables",
+      "noFields": "This table has no fields",
+      "noResults": "No results"
+    }
+  },
+  "pendingFeedback": {
+    "working": "Working…",
+    "longWait": "This is taking longer than usual. You can keep waiting."
+  },
+  "taskProgress": {
+    "queued": "Waiting to start",
+    "running": "In progress",
+    "completed": "Completed",
+    "failed": "Failed",
+    "canceled": "Canceled",
+    "count": "{{processed}} of {{total}}",
+    "processed": "{{processed}} processed",
+    "background": "It keeps running if you leave this page."
+  },
+  "listFeedback": {
+    "loading": "Loading",
+    "empty": "No data yet",
+    "noResults": "No results",
+    "forbidden": "Access denied",
+    "unauthenticated": "Session expired",
+    "failed": "Unable to load list",
+    "refreshFailed": "Refresh failed; showing previous data",
+    "retry": "Retry",
+    "retrying": "Retrying…",
+    "clear": "Clear filters",
+    "signIn": "Sign in"
+  },
+  "formFeedback": {
+    "required": "Fill in this field.",
+    "invalidValue": "Check this value.",
+    "field": "This value was rejected. Check it and try again.",
+    "invalid": "Check the highlighted fields and try again.",
+    "failed": "Unable to save. Your input has been kept. Try again.",
+    "network": "Unable to connect. Check your connection and try again. Your input has been kept.",
+    "denied": "You cannot submit this form with your current access. Your input has been kept."
+  },
+  "routeOverlay.discardTitle": "Discard changes?",
+  "routeOverlay.discardDescription": "Your changes have not been saved and will be lost.",
+  "routeOverlay.keepEditing": "Keep editing",
+  "routeOverlay.discard": "Discard",
+  "auth.registrationAccepted": "Registration request submitted",
+  "auth.registrationGuidance": "Try signing in with the username and password you submitted. If this email already has an account, the new details will not take effect. Sign in with your original account or recover your password. Follow any verification instructions provided by the application before signing in.",
   "nocoreach.nav.demoData": "Quản lý bản demo",
   "nocoreach.nav.apiKeys": "Khóa API",
   "schedules": {
@@ -471,7 +745,8 @@
     "themes": {
       "default": "Rộng rãi",
       "compact": "Gọn"
-    }
+    },
+    "saveFailed": "Không thể lưu tùy chọn. Vui lòng thử lại."
   },
   "app": {
     "title": "NocoReach"
@@ -506,7 +781,8 @@
     "breadcrumb": "Đường dẫn điều hướng",
     "breadcrumbMore": "Hiển thị các cấp ở giữa",
     "back": "Quay lại",
-    "backTo": "Quay lại {{label}}"
+    "backTo": "Quay lại {{label}}",
+    "moreActions": "Thao tác khác"
   },
   "dataTable": {
     "noResults": "Không có kết quả.",
@@ -864,5 +1140,6 @@
   },
   "agentSetup.connectionsTitle": "Kết nối dữ liệu bằng tác nhân AI của bạn",
   "agentSetup.connectionsDescription": "Sao chép hướng dẫn này vào Claude Code, Codex hoặc một tác nhân AI lập trình khác. Tác nhân AI sẽ cài đặt NocoReach CLI, đăng nhập bằng tài khoản của bạn và kết nối các nguồn dữ liệu của dự án này sau khi bạn xác nhận kế hoạch.",
-  "agentSetup.connectionsPrompt": "Hãy giúp tôi kết nối các nguồn dữ liệu của dự án NocoReach \"{{project}}\" (ID {{projectId}}).\n\n1. Cài đặt NocoReach CLI:\n{{install}}\n\n2. Bắt đầu đăng nhập qua trình duyệt:\n{{login}}\nHiển thị cho tôi URL xác minh và mã xác minh. Chờ tôi kiểm tra và chấp thuận mã trong trình duyệt; không chấp thuận thay tôi.\n\n3. Sau khi tôi chấp thuận, chạy `nocoreach whoami` để kiểm tra tài khoản đã đăng nhập, rồi chạy `nocoreach connect guide --json` và làm theo các bước trong đó cho dự án {{projectId}}. Hãy trình bày kế hoạch và chờ tôi xác nhận trước khi kết nối bất kỳ nguồn nào. Không yêu cầu mật khẩu, token hoặc khóa API của tôi, và không dùng token tải xuống làm khóa API; với nguồn cần thông tin xác thực, hãy đưa tôi liên kết để tôi tự nhập trong trình duyệt."
+  "agentSetup.connectionsPrompt": "Hãy giúp tôi kết nối các nguồn dữ liệu của dự án NocoReach \"{{project}}\" (ID {{projectId}}).\n\n1. Cài đặt NocoReach CLI:\n{{install}}\n\n2. Bắt đầu đăng nhập qua trình duyệt:\n{{login}}\nHiển thị cho tôi URL xác minh và mã xác minh. Chờ tôi kiểm tra và chấp thuận mã trong trình duyệt; không chấp thuận thay tôi.\n\n3. Sau khi tôi chấp thuận, chạy `nocoreach whoami` để kiểm tra tài khoản đã đăng nhập, rồi chạy `nocoreach connect guide --json` và làm theo các bước trong đó cho dự án {{projectId}}. Hãy trình bày kế hoạch và chờ tôi xác nhận trước khi kết nối bất kỳ nguồn nào. Không yêu cầu mật khẩu, token hoặc khóa API của tôi, và không dùng token tải xuống làm khóa API; với nguồn cần thông tin xác thực, hãy đưa tôi liên kết để tôi tự nhập trong trình duyệt.",
+  "nocoreach.nav.events": "Sự kiện"
 }

@@ -26,11 +26,11 @@ export function AnalysisAlert({
     return () => clearTimeout(timer);
   }, [today]);
   const read = useCan({
-    resource: { type: 'settings', id: 'agents.services' },
+    resource: { type: 'resource', id: 'agents.services' },
     action: 'read',
   });
   const manage = useCan({
-    resource: { type: 'settings', id: 'agents.services' },
+    resource: { type: 'resource', id: 'agents.services' },
     action: 'manage',
   });
   const canConfigure =

@@ -50,6 +50,8 @@ export interface GrowthBrief {
   priority: 'high' | 'medium' | 'low';
   effort: 'low' | 'medium' | 'high';
   growth: (lang: Lang) => Growth;
+  /** The discussion or video it was found in, which its Sources link opens. */
+  post?: { title: L; url: string };
   /**
    * Ignored this many days ago, so it is under Handled rather than To do: To do keeps the four categories in about the
    * proportion of the approved mockup, with at most three Content optimization (2026-11-10 review).
@@ -2282,6 +2284,13 @@ export function acmeGrowthBriefs(now: Date): GrowthBrief[] {
       priority: 'high',
       effort: 'low',
       found: 1,
+      post: {
+        title: t(
+          'r/projectmanagement 热帖：试了五个项目管理工具，最后留下来的是哪个？',
+          'Hot thread in r/projectmanagement: Tried five project management tools, which one did you keep?',
+        ),
+        url: 'https://www.reddit.com/r/projectmanagement/',
+      },
       growth: (lang) =>
         hotThread(
           'project management',
@@ -2789,6 +2798,13 @@ export function acmeGrowthBriefs(now: Date): GrowthBrief[] {
       priority: 'medium',
       effort: 'medium',
       found: 2,
+      post: {
+        title: t(
+          'YouTube 热门视频：看板和 Scrum 怎么选',
+          'Popular YouTube video: Kanban vs Scrum',
+        ),
+        url: 'https://www.youtube.com/',
+      },
       growth: (lang) =>
         hotVideo(
           'task management',
@@ -3664,6 +3680,13 @@ export function crmGrowthBriefs(now: Date): GrowthBrief[] {
       priority: 'medium',
       effort: 'low',
       found: 2,
+      post: {
+        title: t(
+          'Hacker News 热帖：早期 B2B 销售的漏斗算术',
+          'Hacker News story: Pipeline math for early-stage B2B sales',
+        ),
+        url: 'https://news.ycombinator.com/',
+      },
       growth: (lang) =>
         hotStory(
           'sales pipeline',

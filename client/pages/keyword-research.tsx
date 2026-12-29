@@ -15,7 +15,7 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { ChevronDown, Download, History, Save, Search } from "lucide-react";
 import { toast } from "#lib/toast";
 import { PageContainer, PageHeader } from "#components/reach/page";
-import { EmptyState, ListSkeleton } from "#components/reach/states";
+import { EmptyState, ListSkeleton, LoadError } from "#components/reach/states";
 import { Button } from "#components/ui/button";
 import { Card } from "#components/ui/card";
 import { Input } from "#components/ui/input";
@@ -116,14 +116,19 @@ export default function KeywordResearch({ embedded = false }: { embedded?: boole
   const [reused, setReused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useMessageState("");
+  // A failed read is not "not connected" or "no research yet": each says so with a retry, and what was read stays.
+  const [connectionError, setConnectionError] = useMessageState("");
+  const [recentError, setRecentError] = useMessageState("");
   const market = isKeywordMarket(params.get("loc"), params.get("lang")) ? { locationCode: Number(params.get("loc")), language: String(params.get("lang")) } : { locationCode: 2840, language: "en" };
   const [form, setForm] = useState({ target: params.get("q") ?? "", views: viewsOf(params.get("view")), market });
   const runId = params.get("run");
   const openIds = runs?.map((r) => String(r.id)).join(",");
 
-  const loadRecent = () => keywordRequest<RecentRun[]>("list").then(setRecent).catch(() => setRecent([]));
+  const failure = (e: unknown) => () => (e instanceof Error ? $legacyText(e.message) : $t('states.requestNotCompleteTryAgain'));
+  const loadConnection = () => keywordRequest<KeywordConnectionState>("status").then((c) => { setConnection(c); setConnectionError(""); }).catch((e) => setConnectionError(failure(e)));
+  const loadRecent = () => keywordRequest<RecentRun[]>("list").then((list) => { setRecent(list); setRecentError(""); }).catch((e) => setRecentError(failure(e)));
   useEffect(() => {
-    void keywordRequest<KeywordConnectionState>("status").then(setConnection).catch(() => setConnection({ configured: false, verifiedAt: null, monthlyBudgetUsd: 5 }));
+    void loadConnection();
     void loadRecent();
   }, []);
   // The open runs live in the URL (one id per way), so a reload or a link reopens them without a new query.
@@ -168,7 +173,9 @@ export default function KeywordResearch({ embedded = false }: { embedded?: boole
   const body = (
     <>
       {embedded && recentButton ? <div className="flex justify-end">{recentButton}</div> : null}
-      {notConnected ? (
+      {connectionError ? (
+        <LoadError title={$t('keywordResearch.notCheckConnection')} message={connectionError} onRetry={() => void loadConnection()} />
+      ) : notConnected ? (
         <EmptyState icon={<Search />} title={$t('common.connectDataforseoFirst')} description={$t('keywordResearch.findKeywordsUsesDataforseoData')} action={<Button onClick={() => navigate("/connections?source=keywords")}>{$t('common.goDataSources')}</Button>} />
       ) : (
         <Card className="px-4">
@@ -193,7 +200,7 @@ export default function KeywordResearch({ embedded = false }: { embedded?: boole
       {runs ? (
         <Results runs={runs} ranks={ranks} reused={reused} busy={busy} onRefresh={(plan) => void search(plan, true)} projectId={project?.id} />
       ) : !notConnected ? (
-        <RecentList recent={recent} onOpen={(id) => { const p = new URLSearchParams(params); p.set("run", id); setParams(p, { replace: true }); }} />
+        <RecentList recent={recent} error={recentError} onRetry={() => void loadRecent()} onOpen={(id) => { const p = new URLSearchParams(params); p.set("run", id); setParams(p, { replace: true }); }} />
       ) : null}
     </>
   );
@@ -207,12 +214,15 @@ export default function KeywordResearch({ embedded = false }: { embedded?: boole
   );
 }
 
-function RecentList({ recent, onOpen }: { recent?: RecentRun[]; onOpen: (id: string) => void }) {
-  if (!recent) return <ListSkeleton rows={4} />;
+function RecentList({ recent, error, onRetry, onOpen }: { recent?: RecentRun[]; error: string; onRetry: () => void; onOpen: (id: string) => void }) {
+  const failed = error ? <LoadError title={$t('keywordResearch.notLoadResearchHistory')} message={error} onRetry={onRetry} /> : null;
+  if (!recent) return failed ?? <ListSkeleton rows={4} />;
   const research = recent.filter((r) => r.spec.view !== "serp");
+  if (!research.length && failed) return failed;
   if (!research.length) return <EmptyState icon={<History />} title={$t('keywordResearch.noKeywordResearchYet')} description={$t('keywordResearch.enterTermRelatedProductAbove')} />;
   return (
     <section className="space-y-2">
+      {failed}
       <h2 className="text-sm font-semibold">{$t('keywordResearch.recentResearch')}</h2>
       <Card className="gap-0 py-0">
         {research.map((r) => (

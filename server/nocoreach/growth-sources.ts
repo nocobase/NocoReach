@@ -340,9 +340,9 @@ class GrowthSources {
           dimensionFilter: {
             filter: {
               fieldName: 'eventName',
-              stringFilter: {
-                matchType: 'EXACT',
-                value: 'view_search_results',
+              inListFilter: {
+                values: ['view_search_results', 'doc_search'],
+                caseSensitive: true,
               },
             },
           },

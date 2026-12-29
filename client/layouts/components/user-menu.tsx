@@ -1,8 +1,20 @@
+import { useForgetPushDevice } from '#hooks/use-forget-push-device';
 import { useAuthenticationErrorResolver } from '@nocobase/app-plugin-authentication/client/actions';
-import { useToaster } from '@nocobase/app-client';
+import {
+  useClientApplication,
+  usePersonalSettingsNavigation,
+  useToaster,
+} from '@nocobase/app-client';
 import { useTranslation } from '@nocobase/i18n/client';
 import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
-import { KeyRound, LogOut, Mail, TerminalIcon, UserRound } from 'lucide-react';
+import {
+  KeyRound,
+  LogOut,
+  Mail,
+  UserCog,
+  TerminalIcon,
+  UserRound,
+} from 'lucide-react';
 import { useRef, useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { $t, useNocoReachLocale } from '#i18n';
@@ -22,13 +34,35 @@ import { usePendingInvitationCount } from '#pages/access/api';
 import { LanguageSwitcher } from './language-switcher.js';
 import { ThemeSettingsMenu } from '../../theme/theme-settings.js';
 
+/** Personal settings, in the dialog or on the page `personalSettings.openMode` names. */
+function PersonalSettingsMenuItem(): ReactElement {
+  const { t } = useTranslation();
+  const { open } = usePersonalSettingsNavigation();
+  const { config } = useClientApplication();
+  return (
+    <DropdownMenuItem
+      className='gap-2'
+      onClick={() => {
+        open(
+          config.get('personalSettings.openMode') === 'dialog'
+            ? 'dialog'
+            : 'page',
+        );
+      }}
+    >
+      <UserCog className='size-4' />
+      {t('settings.personal.title')}
+    </DropdownMenuItem>
+  );
+}
+
 export function UserMenu(): ReactElement {
   useNocoReachLocale();
   const {
     client,
     session,
     isPending: isLoading,
-    refresh,
+    signedOut,
   } = useAuthentication();
   const identity = session?.user
     ? {
@@ -43,6 +77,7 @@ export function UserMenu(): ReactElement {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const { t } = useTranslation();
+  const forgetPushDevice = useForgetPushDevice();
   const toaster = useToaster();
   const resolveError = useAuthenticationErrorResolver();
   const invitations = usePendingInvitationCount(!!identity && !isLoading);
@@ -92,6 +127,7 @@ export function UserMenu(): ReactElement {
             ) : null}
           </div>
           <DropdownMenuSeparator />
+          {identity && !isLoading ? <PersonalSettingsMenuItem /> : null}
           {/* Only an invitation still waiting for this account makes the page worth a menu entry; the emailed link
               opens it directly either way. */}
           {identity && !isLoading && invitations > 0 ? (
@@ -133,6 +169,7 @@ export function UserMenu(): ReactElement {
               void (async () => {
                 setIsLoggingOut(true);
                 try {
+                  await forgetPushDevice();
                   // Better Auth returns API failures as data rather than throwing.
                   const result = await client.signOut();
                   if (result.error) {
@@ -146,7 +183,7 @@ export function UserMenu(): ReactElement {
                     });
                     return;
                   }
-                  await refresh();
+                  signedOut();
                 } catch (error) {
                   toaster.show({
                     type: 'error',

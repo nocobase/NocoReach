@@ -6,6 +6,7 @@ import { projectId, requireAccess } from './policy.js';
 import { businessNow } from './business-clock.js';
 import { due, record } from './sync-policy.js';
 import { download, plain } from './public-sources.js';
+import { HN_FRESH_HOURS } from '../../shared/growth.js';
 // Hacker News mentions (SPEC §11 外部讨论, P1): stories and comments that name the product, from the public HN Algolia
 // search; no account. Only the content and counts are kept, never the authors. First sync reads the last year (up to
 // 1000 hits per term), later syncs the last week, which also refreshes points and comment counts.
@@ -17,16 +18,25 @@ import { download, plain } from './public-sources.js';
 // latest read, so a failed count is not taken for a week with no stories). For the week's busiest stories of each
 // topic, the comments are read once a day (Algolia's item, free) and the product and the competitors named in them are
 // counted (`named`), with a few of the comments that name them; only the counts and those excerpts are kept.
+// A story heats up and cools down within about a day (2026-12-23), so the daily analysis first has `freshen` read each
+// topic's stories of the last HN_FRESH_HOURS, one request a topic, and the comments of the fastest-rising ones
+// (`storyHeat`). It leaves the rest of the day's sync, which can take minutes over a slow proxy, to `tick`. `readAt` is
+// when a topic story's points were read, which its speed is counted to.
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
 const API='https://hn.algolia.com/api/v1/search_by_date',MAX_TERMS=5,FIRST_DAYS=365,DAILY_DAYS=7,KEEP_DAYS=400,MAX_MENTIONS=5000,DAY=86400000;
 const TOPIC_API='https://hn.algolia.com/api/v1/search',TOPIC_DAYS=7,TOPIC_KEEP_DAYS=90,TOPIC_STORIES=10,MAX_TOPIC_STORIES=1000;
 const ITEM_API='https://hn.algolia.com/api/v1/items/',TOPIC_WEEKS=12,KEEP_WEEKS=26,COMMENTED_PER_TOPIC=2,MAX_COMMENTS=500,EXCERPTS=3;
+const HOUR=3600000,FRESH_STORIES=5,FRESH_MIN_POINTS=10,FRESH_COMMENTED=3,FULL_POINTS_HOURS=12,MIN_POINTS_SHARE=0.3;
 const iso=t=>new Date(t).toISOString().slice(0,10);
 const addDays=(d,n)=>iso(Date.parse(d+'T00:00:00Z')+n*DAY);
 const weekStart=d=>{const t=new Date(d+'T00:00:00Z');return addDays(d,-((t.getUTCDay()+6)%7));};
 // How often a name occurs in a text: whole words for Latin names (Acme, not Acmeville), anywhere for CJK ones.
 function occurrences(text,name){const n=String(name||'').trim();if(n.length<2)return 0;const esc=n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
  const re=/^[\p{Script=Latin}\d\s.&'-]+$/u.test(n)?new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`,'giu'):new RegExp(esc,'giu');return (String(text||'').match(re)||[]).length;}
+// How fast a story is rising: its points an hour from when it was posted to when they were read (an hour at least), and
+// the share of a points threshold a story of that age has to reach, all of it from FULL_POINTS_HOURS after posting.
+function storyHeat(story,readAt){const hours=Math.max(1,(Date.parse(story.readAt||readAt)-Date.parse(story.createdAt))/HOUR);
+ return {hours,perHour:story.points/hours,share:Math.min(1,Math.max(MIN_POINTS_SHARE,hours/FULL_POINTS_HOURS))};}
 // Every comment's text under a story (Algolia's item tree), depth first, at most MAX_COMMENTS.
 function commentTexts(item){const out=[],walk=n=>{for(const c of n?.children||[]){if(out.length>=MAX_COMMENTS)return;if(c?.type==='comment'&&c.text)out.push(plain(String(c.text)));walk(c);}};walk(item);return out;}
 // The products named in a story's comments: how many times each, and up to EXCERPTS comments naming one.
@@ -51,7 +61,7 @@ function dailyRows(state,end=iso(Date.now()-DAY)){if(!state?.retainedFrom)return
  const out=[];for(let d=state.retainedFrom;d<=end;d=iso(Date.parse(d+'T00:00:00Z')+DAY))out.push({date:d,...(by[d]||{mentions:0,stories:0,points:0})});return out;}
 class HackerNewsSource{
  readonly runs: ProjectRuns;
- constructor(plugin,read=download){this.p=plugin;this.runs=new ProjectRuns();this.p.network?.bind(this,['connect', 'sync'], 'hackernews');this.read=this.p.network&&read===download?(url)=>download(url,0,{network:this.p.network,connection:'hackernews'}):read;this.runs.bindRequest(this,'read');}
+ constructor(plugin,read=download){this.p=plugin;this.runs=new ProjectRuns();this.p.network?.bind(this,['connect', 'sync', 'freshen'], 'hackernews');this.read=this.p.network&&read===download?(url)=>download(url,0,{network:this.p.network,connection:'hackernews'}):read;this.runs.bindRequest(this,'read');}
  repo(){return this.p.db.getRepository('nrSnapshots');}
  key(id){return `hackernews:${id}`;}
  async state(id){return (await this.repo().findOne({filter:{key:this.key(id)}}))?.get('payload')||null;}
@@ -61,10 +71,12 @@ class HackerNewsSource{
   this.runs.assertActive();let d;try{d=JSON.parse((await this.read(url)).text);}catch(e){if(e.status||/来源/.test(e.message))throw e;fail(systemMessageText('hackernewsSource.hackerNewsSearchNotReturn'),502);}
   out.push(...(d.hits||[]).map(h=>mention(h,term)));if(page+1>=(d.nbPages||0))break;if(page+1===maxPages)complete=false;}
   return {hits:out,complete};}
- // A topic's stories since a time, the ones with the most points and comments (Algolia's ranking search, one page).
- async topicSearch(topic,sinceMs){const url=`${TOPIC_API}?query=${encodeURIComponent(`"${topic}"`)}&tags=story&numericFilters=created_at_i>${Math.floor(sinceMs/1000)}&hitsPerPage=50`;
+ // A topic's stories since a time (Algolia's ranking search, one page).
+ async topicHits(topic,sinceMs,clock){const readAt=new Date(clock).toISOString(),url=`${TOPIC_API}?query=${encodeURIComponent(`"${topic}"`)}&tags=story&numericFilters=created_at_i>${Math.floor(sinceMs/1000)}&hitsPerPage=50`;
   this.runs.assertActive();let d;try{d=JSON.parse((await this.read(url)).text);}catch(e){if(e.status||/来源/.test(e.message))throw e;fail(systemMessageText('hackernewsSource.hackerNewsSearchNotReturn'),502);}
-  return (d.hits||[]).map(h=>mention(h,topic)).sort((a,b)=>b.points+b.comments-(a.points+a.comments)).slice(0,TOPIC_STORIES);}
+  return (d.hits||[]).map(h=>({...mention(h,topic),readAt}));}
+ // The ones of the last week with the most points and comments.
+ async topicSearch(topic,clock){return (await this.topicHits(topic,clock-TOPIC_DAYS*DAY,clock)).sort((a,b)=>b.points+b.comments-(a.points+a.comments)).slice(0,TOPIC_STORIES);}
  // How many stories on a topic were posted in one week (Algolia's hit count; no hits are read).
  async topicCount(topic,week){const from=Math.floor(Date.parse(week+'T00:00:00Z')/1000),to=from+7*86400;const url=`${TOPIC_API}?query=${encodeURIComponent(`"${topic}"`)}&tags=story&numericFilters=${encodeURIComponent(`created_at_i>=${from},created_at_i<${to}`)}&hitsPerPage=0`;
   this.runs.assertActive();let d;try{d=JSON.parse((await this.read(url)).text);}catch(e){if(e.status||/来源/.test(e.message))throw e;fail(systemMessageText('hackernewsSource.hackerNewsSearchNotReturn'),502);}
@@ -82,12 +94,24 @@ class HackerNewsSource{
   this.runs.start(id,()=>this.sync(id));return this.state(id);},`connect:${JSON.stringify(v)}`);}
  async disconnect(id){let state:unknown;await this.runs.cancel(id,async()=>{state=await this.mutate(id,cur=>cur?{...cur,status:'disconnected'}:cur);});return state;}
  sync(id){return this.runs.run(id,()=>this.collect(id));}
+ // The followed topics' stories of the last HN_FRESH_HOURS as they stand now; true when every topic was read. The stories
+ // are saved before their comments are read, so a caller that stops waiting still finds them.
+ freshen(id){return this.runs.run(id,()=>this.collectFresh(id),'fresh');}
+ async collectFresh(id){const s=await this.state(id),topics=(await this.p.followedTopics?.of(String(id)))||[];if(!s?.terms?.length||s.status==='disconnected'||!topics.length)return true;
+  const clock=businessNow(this.p,id,'hackernews'),now=new Date(clock).toISOString(),at=new Date().toISOString(),from=clock-HN_FRESH_HOURS*HOUR,byHeat=(a,b)=>storyHeat(b,now).perHour-storyHeat(a,now).perHour,found=[];let failed=0;
+  for(const t of topics){try{found.push(...(await this.topicHits(t,from,clock)).filter(m=>Date.parse(m.createdAt)>=from&&m.points>=FRESH_MIN_POINTS).sort(byHeat).slice(0,FRESH_STORIES));}catch{failed++;}}
+  const saved=await this.mutate(id,cur=>cur?{...cur,topicStories:mergeTopics(cur.topicStories,found,new Date(clock-TOPIC_KEEP_DAYS*DAY).toISOString()),freshSync:{at,ok:!failed,found:found.length}}:cur);
+  // Comments grow quickly in these hours, so they are read again after an hour (the week's busiest after a day).
+  const names=await this.productNames(id),hourAgo=new Date(Date.now()-HOUR).toISOString(),read={};
+  if(names.length)for(const m of [...new Map(found.map(x=>[x.id,x])).values()].filter(x=>x.comments>0&&(saved?.topicStories?.[x.id]?.commentsReadAt||'')<=hourAgo).sort(byHeat).slice(0,FRESH_COMMENTED)){try{const texts=await this.comments(m.id);read[m.id]={...namedIn(texts,names),commentsRead:texts.length,commentsReadAt:new Date().toISOString()};}catch{break;}}
+  if(Object.keys(read).length)await this.mutate(id,cur=>cur?{...cur,topicStories:Object.fromEntries(Object.entries(cur.topicStories||{}).map(([k,m])=>[k,read[k]?{...m,...read[k]}:m]))}:cur);
+  return !failed;}
  async collect(id){const s=await this.state(id);if(!s?.terms?.length||s.status==='disconnected')fail(systemMessageText('hackernewsSource.connectHackerNewsFirst'),409);const clock=businessNow(this.p,id,'hackernews'),now=new Date(clock).toISOString(),at=new Date().toISOString(),deep=!s.backfilledAt,errors=[],found=[];let complete=true;
   const since=clock-(deep?FIRST_DAYS:DAILY_DAYS)*DAY;
   for(const t of s.terms){try{const r=await this.search(t,since,deep?10:3);found.push(...r.hits);if(!r.complete)complete=false;}catch(e){errors.push(`「${t}」：${e.message}`);}}
   const keepFrom=new Date(clock-KEEP_DAYS*DAY).toISOString();
   const topics=(await this.p.followedTopics?.of(String(id)))||[],topical=[],topicErrors=[];
-  for(const t of topics){try{topical.push(...await this.topicSearch(t,clock-TOPIC_DAYS*DAY));}catch(e){topicErrors.push(`「${t}」：${e.message}`);}}
+  for(const t of topics){try{topical.push(...await this.topicSearch(t,clock));}catch(e){topicErrors.push(`「${t}」：${e.message}`);}}
   // Each topic's weekly counts: the whole weeks not counted yet among the last TOPIC_WEEKS, and the latest two again.
   const today=iso(clock),last=addDays(weekStart(today),-7),weeks=Array.from({length:TOPIC_WEEKS},(_,i)=>addDays(last,-7*(TOPIC_WEEKS-1-i))),counted={},countFailed={};
   for(const t of topics){const had=s.topicWeeks?.[t]||{},w={...had};try{for(const week of weeks.filter(x=>!(x in had)||x>=addDays(last,-7))){const c=await this.topicCount(t,week);if(c!==null)w[week]=c;}}catch(e){countFailed[t]=at;topicErrors.push(`「${t}」：${e.message}`);}
@@ -114,4 +138,4 @@ class HackerNewsSource{
   this.p.app.resourceManager.define({name:'nrHackerNews',actions:{status:wrap(id=>this.status(id)),preview:wrap((id,v)=>this.preview(v)),connect:wrap(async(id,v)=>{await this.connect(id,v);return this.status(id);}),sync:wrap(async id=>{await this.sync(id);return this.status(id);}),disconnect:wrap(async id=>{await this.disconnect(id);return this.status(id);})}});
   this.p.app.acl.allow('nrHackerNews',['status','preview','connect','sync','disconnect'],'loggedIn');}
 }
-export { HackerNewsSource, terms, mention, merge, mergeTopics, dailyRows, occurrences, commentTexts, namedIn };
+export { HackerNewsSource, terms, mention, merge, mergeTopics, dailyRows, occurrences, commentTexts, namedIn, storyHeat };

@@ -25,7 +25,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react';
 import { nocobaseClient as api } from '#lib/nocoreach-api';
 import { Card } from '#components/ui/card';
 import { Button } from '#components/ui/button';
@@ -45,6 +45,7 @@ import {
   regionName,
   type Realtime,
   type Today,
+  type TrafficMode,
   special,
 } from './model';
 import { Delta as ChangeText } from '#components/reach/delta';
@@ -78,18 +79,32 @@ function Delta({
 export function TodayCard({
   projectId,
   propertyId,
+  trafficMode = 'all',
+  hosts = [],
 }: {
   projectId?: number;
   propertyId?: string;
+  trafficMode?: TrafficMode;
+  hosts?: string[];
 }) {
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const filterSuffix =
+    trafficMode !== 'all' || hosts.length
+      ? `:${trafficMode}:${hosts.join(',')}`
+      : '';
   const today = usePolled<Today>(
-    projectId ? `today:${projectId}:${propertyId}` : null,
+    projectId ? `today:${projectId}:${propertyId}${filterSuffix}` : null,
     () =>
       api.action<Today>('nrDataViews', 'websiteToday', {
         method: 'POST',
         // The last read of the day answers at once while GA4 is read again (the server's GoogleReportCache).
-        body: { projectId, acceptSaved: true },
+        body: {
+          projectId,
+          acceptSaved: true,
+          ...(trafficMode !== 'all' ? { trafficMode } : {}),
+          ...(hosts.length ? { hosts } : {}),
+        },
         unwrap: 'data',
       }),
     GA4_TODAY_CACHE_MS,
@@ -148,121 +163,200 @@ export function TodayCard({
     t && t.timeZoneConfirmed === false
       ? $t('dataWebsite.timeZoneUnconfirmed', { 0: zoneName })
       : zoneName;
+  const modeLabel =
+    trafficMode === 'human'
+      ? $t('dataWebsite.trafficModeHuman')
+      : trafficMode === 'bot'
+        ? $t('dataWebsite.trafficModeBot')
+        : null;
   return (
     <Card className='gap-3 px-4' data-today-card=''>
-      <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
-        <h2 className='text-sm font-semibold'>{$t('dataWebsite.today')}</h2>
-        {t ? (
-          <span className='text-xs text-muted-foreground'>
-            {t.through
-              ? $t('dataWebsite.todayThroughHour', {
-                  0: through,
-                  1: zone,
-                })
-              : $t('dataWebsite.todayNotProcessed', { 0: zone })}
-          </span>
-        ) : null}
-        <InfoTip label={$t('dataWebsite.howTodayCounted')}>
-          <p>{$t('dataWebsite.todayComparedSameHours')}</p>
-          <p>{$t('dataWebsite.realtimeLast30MinutesNote')}</p>
-        </InfoTip>
-      </div>
-      {t ? <SavedReportNote {...savedCopyNote(t)} /> : null}
-      {today.error && !t ? (
-        <InlineError>
-          {$t('dataWebsite.todayNotLoaded', { 0: message(today.error) })}
-        </InlineError>
-      ) : null}
-      <div className='grid gap-5 lg:grid-cols-[13rem_minmax(0,1fr)_16rem]'>
-        <div className='flex flex-col gap-4'>
-          <div>
-            <p className='flex items-center gap-1.5 text-xs text-muted-foreground'>
-              <span
-                aria-hidden='true'
-                className={cn(
-                  'size-1.5 rounded-full',
-                  r ? 'bg-nr-ink-green' : 'bg-muted-foreground',
-                )}
-              />
-              {$t('dataWebsite.last30Minutes')}
-              {r ? (
-                <span data-realtime-read=''>· {formatTime(r.fetchedAt)}</span>
-              ) : null}
-            </p>
-            <p
-              className='text-2xl leading-tight font-semibold tabular-nums'
-              data-realtime-users=''
-            >
-              {r ? (
-                count(r.users)
-              ) : live.error ? (
-                '—'
-              ) : (
-                <Skeleton className='my-1 h-6 w-14' />
-              )}
-            </p>
-            {r ? <MinuteBars values={r.perMinute} /> : null}
-            {live.error && !r ? (
-              <p className='mt-1 text-xs text-nr-ink-red' role='status'>
-                {$t('dataWebsite.realtimeNotLoaded', {
-                  0: message(live.error),
-                })}
-              </p>
-            ) : null}
-            <Button
-              variant='link'
-              size='sm'
-              className='h-auto px-0 text-xs'
-              onClick={() => setOpen(true)}
-              disabled={!r}
-            >
-              {$t('dataWebsite.realtimeDetails')}
-              <ChevronRight data-icon='inline-end' />
-            </Button>
-          </div>
-          <div>
-            <p className='text-xs text-muted-foreground'>
-              {$t('dataWebsite.viewsToday')}
-            </p>
-            <p
-              className='text-2xl leading-tight font-semibold tabular-nums'
-              data-today-views=''
-            >
-              {t ? (
-                count(t.totals.today?.views ?? 0)
-              ) : (
-                <Skeleton className='my-1 h-6 w-14' />
-              )}
-            </p>
-            {t?.through ? (
-              <div className='mt-1 flex flex-col gap-0.5'>
-                <Delta
-                  label={$t('dataWebsite.yesterdaySameHours')}
-                  now={t.totals.today?.views}
-                  before={t.totals.yesterday?.views}
-                />
-                <Delta
-                  label={$t('dataWebsite.lastWeekdaySameHours', { 0: weekday })}
-                  now={t.totals.today?.views}
-                  before={t.totals.lastWeek?.views}
-                />
-                <p className='mt-1 text-xs text-muted-foreground tabular-nums'>
-                  {$t('dataWebsite.todaySummary', {
-                    0: count(t.totals.today?.sessions),
-                    1: count(t.totals.today?.users),
-                    2: count(t.totals.today?.keyEvents),
-                  })}
-                </p>
-              </div>
-            ) : t ? (
-              <p className='text-xs text-muted-foreground'>
-                {$t('dataWebsite.yesterdayFullDay', {
-                  0: count(t.fullDay.yesterday),
-                })}
-              </p>
-            ) : null}
-          </div>
+      <div className='flex flex-wrap items-center justify-between gap-2'>
+        <div className='flex flex-wrap items-center gap-x-2.5 gap-y-1'>
+          <h2 className='text-sm font-semibold'>{$t('dataWebsite.today')}</h2>
+          {modeLabel ? (
+            <Tag tone={trafficMode === 'bot' ? 'amber' : 'slate'}>
+              {modeLabel}
+            </Tag>
+          ) : null}
+          {hosts.length > 0 ? (
+            <Tag tone='slate'>
+              {hosts.length === 1 ? hosts[0] : `${hosts[0]} +${hosts.length - 1}`}
+            </Tag>
+          ) : null}
+          {t ? (
+            <span className='text-xs text-muted-foreground'>
+              {t.through
+                ? $t('dataWebsite.todayThroughHour', {
+                    0: through,
+                    1: zone,
+                  })
+                : $t('dataWebsite.todayNotProcessed', { 0: zone })}
+            </span>
+          ) : null}
+          <InfoTip label={$t('dataWebsite.howTodayCounted')}>
+            <p>{$t('dataWebsite.todayComparedSameHours')}</p>
+            <p>{$t('dataWebsite.realtimeLast30MinutesNote')}</p>
+          </InfoTip>
         </div>
+        <Button
+          type='button'
+          variant='ghost'
+          size='sm'
+          className='h-7 gap-1 px-2 text-xs text-muted-foreground'
+          onClick={() => setCollapsed((v) => !v)}
+          aria-expanded={!collapsed}
+        >
+          {collapsed ? (
+            <>
+              <span>{$t('dataWebsite.expandToday')}</span>
+              <ChevronDown className='size-3.5' />
+            </>
+          ) : (
+            <>
+              <span>{$t('dataWebsite.collapseToday')}</span>
+              <ChevronUp className='size-3.5' />
+            </>
+          )}
+        </Button>
+      </div>
+      {collapsed ? (
+        <div className='flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground tabular-nums'>
+          <span>
+            {$t('dataWebsite.viewsToday')}:{' '}
+            <strong className='font-semibold text-foreground'>
+              {t ? count(t.totals.today?.views ?? 0) : '—'}
+            </strong>
+          </span>
+          {t?.through ? (
+            <span>
+              {$t('dataWebsite.todaySummary', {
+                0: count(t.totals.today?.sessions),
+                1: count(t.totals.today?.users),
+                2: count(t.totals.today?.keyEvents),
+              })}
+            </span>
+          ) : null}
+          <span className='inline-flex items-center gap-1.5'>
+            <span
+              aria-hidden='true'
+              className={cn(
+                'size-1.5 rounded-full',
+                r ? 'bg-nr-ink-green' : 'bg-muted-foreground',
+              )}
+            />
+            {$t('dataWebsite.last30Minutes')}:{' '}
+            <strong className='font-semibold text-foreground'>
+              {r ? count(r.users) : '—'}
+            </strong>
+            {trafficMode !== 'all' || hosts.length > 0 ? (
+              <Tag tone='slate'>{$t('dataWebsite.trafficModeAll')}</Tag>
+            ) : null}
+          </span>
+        </div>
+      ) : (
+        <>
+          {t ? <SavedReportNote {...savedCopyNote(t)} /> : null}
+          {today.error && !t ? (
+            <InlineError>
+              {$t('dataWebsite.todayNotLoaded', { 0: message(today.error) })}
+            </InlineError>
+          ) : null}
+          <div className='grid gap-5 lg:grid-cols-[13rem_minmax(0,1fr)_16rem]'>
+            <div className='flex flex-col gap-3'>
+              <div>
+                <p className='text-xs text-muted-foreground'>
+                  {$t('dataWebsite.viewsToday')}
+                </p>
+                <p
+                  className='text-2xl leading-tight font-semibold tabular-nums'
+                  data-today-views=''
+                >
+                  {t ? (
+                    count(t.totals.today?.views ?? 0)
+                  ) : (
+                    <Skeleton className='my-1 h-6 w-14' />
+                  )}
+                </p>
+                {t?.through ? (
+                  <div className='mt-1 flex flex-col gap-0.5'>
+                    <Delta
+                      label={$t('dataWebsite.yesterdaySameHours')}
+                      now={t.totals.today?.views}
+                      before={t.totals.yesterday?.views}
+                    />
+                    <Delta
+                      label={$t('dataWebsite.lastWeekdaySameHours', {
+                        0: weekday,
+                      })}
+                      now={t.totals.today?.views}
+                      before={t.totals.lastWeek?.views}
+                    />
+                    <p className='mt-1 text-xs text-muted-foreground tabular-nums'>
+                      {$t('dataWebsite.todaySummary', {
+                        0: count(t.totals.today?.sessions),
+                        1: count(t.totals.today?.users),
+                        2: count(t.totals.today?.keyEvents),
+                      })}
+                    </p>
+                  </div>
+                ) : t ? (
+                  <p className='text-xs text-muted-foreground'>
+                    {$t('dataWebsite.yesterdayFullDay', {
+                      0: count(t.fullDay.yesterday),
+                    })}
+                  </p>
+                ) : null}
+              </div>
+              <div className='border-t border-border pt-3'>
+                <p className='flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground'>
+                  <span
+                    aria-hidden='true'
+                    className={cn(
+                      'size-1.5 rounded-full',
+                      r ? 'bg-nr-ink-green' : 'bg-muted-foreground',
+                    )}
+                  />
+                  <span>{$t('dataWebsite.last30Minutes')}</span>
+                  {trafficMode !== 'all' || hosts.length > 0 ? (
+                    <Tag tone='slate'>{$t('dataWebsite.trafficModeAll')}</Tag>
+                  ) : null}
+                  {r ? (
+                    <span data-realtime-read=''>· {formatTime(r.fetchedAt)}</span>
+                  ) : null}
+                </p>
+                <p
+                  className='text-2xl leading-tight font-semibold tabular-nums'
+                  data-realtime-users=''
+                >
+                  {r ? (
+                    count(r.users)
+                  ) : live.error ? (
+                    '—'
+                  ) : (
+                    <Skeleton className='my-1 h-6 w-14' />
+                  )}
+                </p>
+                {r ? <MinuteBars values={r.perMinute} /> : null}
+                {live.error && !r ? (
+                  <p className='mt-1 text-xs text-nr-ink-red' role='status'>
+                    {$t('dataWebsite.realtimeNotLoaded', {
+                      0: message(live.error),
+                    })}
+                  </p>
+                ) : null}
+                <Button
+                  variant='link'
+                  size='sm'
+                  className='h-auto px-0 text-xs'
+                  onClick={() => setOpen(true)}
+                  disabled={!r}
+                >
+                  {$t('dataWebsite.realtimeDetails')}
+                  <ChevronRight data-icon='inline-end' />
+                </Button>
+              </div>
+            </div>
         <div className='min-w-0'>
           <p className='mb-1 text-xs text-muted-foreground'>
             {$t('dataWebsite.viewsPerHour')}
@@ -314,6 +408,8 @@ export function TodayCard({
           )}
         </div>
       </div>
+        </>
+      )}
       {open && r ? (
         <RealtimeDrawer
           live={full ?? r}

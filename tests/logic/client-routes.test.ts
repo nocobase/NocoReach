@@ -45,10 +45,24 @@ describe('app client routes', () => {
     );
   });
 
-  it('registers no retired administration URL', () => {
+  it('mounts both settings surfaces alongside existing project URLs', () => {
+    expect(pagePaths(resolveRoutes().routes)).toEqual(
+      expect.arrayContaining([
+        '/settings',
+        '/settings/database-explorer',
+        '/me',
+        '/me/preferences',
+        '/members',
+        '/keys',
+        '/schedules',
+      ]),
+    );
+  });
+
+  it('keeps retired agent URLs out of the route tree', () => {
     expect(
       pagePaths(resolveRoutes().routes).filter((path) =>
-        ['/settings', '/project-ai', '/online-agents'].some(
+        ['/project-ai', '/online-agents'].some(
           (retired) => path === retired || path.startsWith(`${retired}/`),
         ),
       ),
@@ -108,11 +122,11 @@ describe('app client routes', () => {
       ),
     ).toEqual([
       { name: 'result-all-detail', authorizedAs: 'result-detail' },
-      { name: 'runner-agents', authorizedAs: 'settings:agents.agents' },
+      { name: 'runner-agents', authorizedAs: 'nocoreach.runnerAgents' },
       { name: 'runtimes', authorizedAs: 'runtimes' },
-      { name: 'runtimes-connect', authorizedAs: 'runtimes' },
-      { name: 'models', authorizedAs: 'settings:agents.services' },
-      { name: 'usage', authorizedAs: 'settings:agents.prices' },
+      { name: 'runtimesConnect', authorizedAs: 'runtimes' },
+      { name: 'models', authorizedAs: 'nocoreach.models' },
+      { name: 'usage', authorizedAs: 'nocoreach.usage' },
       { name: 'member-invite', authorizedAs: 'members' },
       { name: 'role-new', authorizedAs: 'members' },
       { name: 'role-edit', authorizedAs: 'members' },
@@ -124,6 +138,7 @@ describe('app client routes', () => {
       { name: 'schedules', authorizedAs: 'scheduler.schedules' },
       { name: 'schedule-edit', authorizedAs: 'scheduler.schedules' },
       { name: 'schedule-detail', authorizedAs: 'scheduler.schedules' },
+      { name: 'databaseExplorer', authorizedAs: 'settings.databaseExplorer' },
     ]);
   });
 

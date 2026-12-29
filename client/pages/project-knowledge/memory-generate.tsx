@@ -18,6 +18,7 @@ import { XIcon } from 'lucide-react';
 import { confirmUnsavedLeave } from '#components/reach/confirm';
 import { InfoTip } from '#components/reach/info-tip';
 import { InlineError, ListSkeleton } from '#components/reach/states';
+import { OwnDiscardQuestion } from '#components/route-overlay';
 import { RouteDialog } from '#components/route-dialog';
 import { Tag } from '#components/reach/tag';
 import { Button } from '#components/ui/button';
@@ -148,6 +149,7 @@ export default function MemoryGenerateDialog(): ReactElement {
         )
       }
     >
+      <OwnDiscardQuestion />
       {isPending ? (
         <ListSkeleton rows={4} />
       ) : !canDraft ? (

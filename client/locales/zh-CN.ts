@@ -1,3 +1,4 @@
+import fileUi from '../extensions/nocobase-file-component-ui/locales/zh-CN.js';
 import schedules from './schedules/zh-CN.js';
 import businessMessages from '../../shared/i18n/zh.json';
 import systemZhCN from './system/zh-CN.js';
@@ -11,6 +12,8 @@ const zhCN: AppResource = {
   schedules,
   ...systemZhCN,
   ...agentChat,
+  ...fileUi,
+  'status.refreshing': '正在刷新',
   appearance: {
     ...systemZhCN.appearance,
     menu: '主题',
@@ -63,6 +66,7 @@ const zhCN: AppResource = {
   'nocoreach.nav.site': '网站与产品',
   'nocoreach.nav.pages': '页面',
   'nocoreach.nav.traffic': '访问',
+  'nocoreach.nav.events': '事件',
   'nocoreach.nav.audit': '审计',
   'nocoreach.nav.github': 'GitHub',
   'nocoreach.nav.downloads': '下载量',

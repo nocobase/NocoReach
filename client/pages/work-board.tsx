@@ -1,3 +1,4 @@
+import { TaskBatch } from './task-batch';
 import './task-table.css';
 import { $t, $tj } from "#i18n";
 import {useState,type ReactElement} from 'react';
@@ -77,7 +78,7 @@ export function WorkBoard({tasks:visible,busy,list,agents,onMove,onOpen,onAction
   return <section key={key} aria-label={getWorkColumns()[key]} className={cn('flex min-w-0 flex-col gap-2 rounded-lg bg-muted/50 p-2',over===key&&'ring-2 ring-primary')}
    onDragOver={e=>{if(dragged&&!busy&&state(dragged)!==key){e.preventDefault();setOver(key);}}} onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setOver(o=>o===key?'':o);}} onDrop={e=>{e.preventDefault();drop(key);}}>
    <header className="flex items-center gap-2 px-1 py-1 text-sm font-medium"><span aria-hidden="true" className={cn('size-2 rounded-full',dot[key])}/><h2 className="m-0 text-sm font-medium">{getWorkColumns()[key]}</h2><span className="text-xs font-normal text-muted-foreground tabular-nums">{cards.length}</span></header>
-   {cards.map(card)}{!cards.length&&<p className="px-1 py-4 text-center text-xs text-muted-foreground">{$t('workBoard.noTasks')}</p>}
+   <TaskBatch items={cards} render={card}/>{!cards.length&&<p className="px-1 py-4 text-center text-xs text-muted-foreground">{$t('workBoard.noTasks')}</p>}
    {key==='done'&&olderDone>0&&onOlderDone&&<button type='button' className='self-start px-1 py-1 text-left text-xs text-muted-foreground hover:text-foreground hover:underline' onClick={onOlderDone}>{$t('workBoard.olderDone',{0:olderDone})}</button>}
   </section>;})}</div>;
 }

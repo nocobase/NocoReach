@@ -31,56 +31,61 @@ export const taskAgentRetryGuard: AppApiRouteContribution<Application> =
         next,
       );
     };
-    router.use('/agents/runs/:runId/:operation', authenticate);
-    router.use('/agents/runs/:runId/:operation', async (context, next) => {
-      const operation = context.req.param('operation');
-      if (
-        context.req.method !== 'POST' ||
-        !['retry', 'cancel'].includes(operation)
-      )
-        return next();
-      const agents = app.container.resolve(agentsToken);
-      let run;
-      try {
-        run = await agents.runs.get(context.req.param('runId'));
-      } catch (error) {
-        // Let the plugin render its own missing-run error; never mask unexpected failures.
+    for (const path of [
+      '/me/agents/runs/:runId/:operation',
+      '/settings/agents/runs/:runId/:operation',
+    ] as const) {
+      router.use(path, authenticate);
+      router.use(path, async (context, next) => {
+        const operation = context.req.param('operation');
         if (
-          error instanceof Error &&
-          'code' in error &&
-          error.code === 'RUN_NOT_FOUND'
+          context.req.method !== 'POST' ||
+          !['retry', 'cancel'].includes(operation)
         )
           return next();
-        throw error;
-      }
-      if (run.subject.kind !== TASK_SUBJECT) return next();
-      const runtime = app.container.resolve(nocoReachToken);
-      await runtime.ready;
-      const actor = String(context.get('auth')!.user.id);
-      if (
-        run.actorUserId !== actor &&
-        run.ownerUserId !== actor &&
-        (await roleOf(runtime.legacy.db, actor)) !== 'admin'
-      ) {
+        const agents = app.container.resolve(agentsToken);
+        let run;
+        try {
+          run = await agents.runs.get(context.req.param('runId'));
+        } catch (error) {
+          // Let the plugin render its own missing-run error; never mask unexpected failures.
+          if (
+            error instanceof Error &&
+            'code' in error &&
+            error.code === 'RUN_NOT_FOUND'
+          )
+            return next();
+          throw error;
+        }
+        if (run.subject.kind !== TASK_SUBJECT) return next();
+        const runtime = app.container.resolve(nocoReachToken);
+        await runtime.ready;
+        const actor = String(context.get('auth')!.user.id);
+        if (
+          run.actorUserId !== actor &&
+          run.ownerUserId !== actor &&
+          (await roleOf(runtime.legacy.db, actor)) !== 'admin'
+        ) {
+          throw new ApiError({
+            status: 'NOT_FOUND',
+            reason: 'RUN_NOT_FOUND',
+            domain: 'agents',
+            message: 'Run not found.',
+          });
+        }
+        const message =
+          '请回到 NocoReach 任务页操作当前阶段，以保留任务权限、审核和成果约束。';
         throw new ApiError({
-          status: 'NOT_FOUND',
-          reason: 'RUN_NOT_FOUND',
-          domain: 'agents',
-          message: 'Run not found.',
+          status: 'FAILED_PRECONDITION',
+          reason:
+            operation === 'retry'
+              ? 'NOCOREACH_TASK_RETRY_REQUIRED'
+              : 'NOCOREACH_TASK_COMMAND_REQUIRED',
+          domain: 'nocoreach',
+          message,
+          localizedMessage: { locale: 'zh-CN', message },
         });
-      }
-      const message =
-        '请回到 NocoReach 任务页操作当前阶段，以保留任务权限、审核和成果约束。';
-      throw new ApiError({
-        status: 'FAILED_PRECONDITION',
-        reason:
-          operation === 'retry'
-            ? 'NOCOREACH_TASK_RETRY_REQUIRED'
-            : 'NOCOREACH_TASK_COMMAND_REQUIRED',
-        domain: 'nocoreach',
-        message,
-        localizedMessage: { locale: 'zh-CN', message },
       });
-    });
+    }
     return new Hono().route('/', router);
   });

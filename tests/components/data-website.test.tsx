@@ -893,7 +893,7 @@ describe('访问', () => {
       action.mock.calls.filter(([, name]) => name === 'websiteTables');
     const { router } = renderPage();
     // Channels come with the figures; nothing waits for the other tables.
-    await screen.findByRole('combobox', { name: '按什么看' });
+    await screen.findByRole('group', { name: '按什么看' });
     expect(document.querySelector('[data-tables-loading]')).toBeNull();
     await waitFor(() => expect(tables()).toHaveLength(1));
     await act(async () => router.navigate('/website?tab=geo'));
@@ -913,7 +913,7 @@ describe('访问', () => {
     const { router } = renderPage('/website?tab=geo');
     expect(await screen.findByText('quota exceeded')).toBeTruthy();
     await act(async () => router.navigate('/website'));
-    await screen.findByRole('combobox', { name: '按什么看' });
+    await screen.findByRole('group', { name: '按什么看' });
     expect(screen.queryByText('quota exceeded')).toBeNull();
     expect(document.querySelector('[data-tables-loading]')).toBeNull();
   });
@@ -961,7 +961,7 @@ describe('访问', () => {
     );
     // …not above the figures, which are not a copy, nor on Channels, which come with them.
     await act(async () => router.navigate('/website'));
-    await screen.findByRole('combobox', { name: '按什么看' });
+    await screen.findByRole('group', { name: '按什么看' });
     expect(document.querySelector('[data-saved-report]')).toBeNull();
     const tiles = screen.getByRole('group', { name: '指标' });
     await userEvent.click(
@@ -974,18 +974,23 @@ describe('访问', () => {
 
   it('switches reports and dimensions, and opens a row with its days against the period before', async () => {
     const { router } = renderPage();
-    // How a report is broken down is a dropdown in its toolbar.
-    const by = await screen.findByRole('combobox', { name: '按什么看' });
+    // Sub-views are shown flat in the card sub-bar so every dimension is immediately discoverable.
+    const by = await screen.findByRole('group', { name: '按什么看' });
+    expect(within(by).getByRole('button', { name: '完整引荐 URL' })).toBeTruthy();
+    expect(
+      within(by).getByRole('button', { name: 'UTM 内容 (utm_content)' }),
+    ).toBeTruthy();
+    expect(
+      within(by).getByRole('button', { name: 'UTM 关键词 (utm_term)' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('group', { name: '归因口径' })).toBeTruthy();
     expect(screen.getAllByText('引荐').length).toBeGreaterThan(0);
-    await userEvent.click(by);
-    await userEvent.click(
-      await screen.findByRole('option', { name: 'AI 助手' }),
-    );
+    await userEvent.click(within(by).getByRole('button', { name: 'AI 助手' }));
     expect(router.state.location.search).toBe('?by=ai');
     const table = screen.getByRole('table');
     expect(within(table).queryByText('google')).toBeNull();
     expect(within(table).getByText('chatgpt.com')).toBeTruthy();
-    await userEvent.click(screen.getByRole('tab', { name: '地区' }));
+    await userEvent.click(screen.getByRole('tab', { name: '受众' }));
     expect(router.state.location.search).toBe('?tab=geo');
     await userEvent.click(screen.getByRole('button', { name: '美国' }));
     const drawer = await screen.findByRole('dialog');
@@ -1009,8 +1014,8 @@ describe('访问', () => {
     await userEvent.click(
       within(drawer).getByRole('button', { name: '关闭详情' }),
     );
-    await userEvent.click(screen.getByRole('combobox', { name: '按什么看' }));
-    await userEvent.click(await screen.findByRole('option', { name: '城市' }));
+    const geoBy = screen.getByRole('group', { name: '按什么看' });
+    await userEvent.click(within(geoBy).getByRole('button', { name: '城市' }));
     expect(
       screen.getByText('GA4 这次没有返回这张表，稍后刷新再看'),
     ).toBeTruthy();
@@ -1071,7 +1076,7 @@ describe('访问', () => {
   });
   it('passes restored custom dates to the report and its row detail', async () => {
     renderPage('/website?days=custom&from=2026-09-01&to=2026-09-07');
-    await screen.findByRole('combobox', { name: '按什么看' });
+    await screen.findByRole('group', { name: '按什么看' });
     expect(action).toHaveBeenCalledWith(
       'nrDataViews',
       'website',
@@ -1083,7 +1088,7 @@ describe('访问', () => {
         }),
       }),
     );
-    await userEvent.click(screen.getByRole('tab', { name: '地区' }));
+    await userEvent.click(screen.getByRole('tab', { name: '受众' }));
     await userEvent.click(screen.getByRole('button', { name: '美国' }));
     await screen.findByRole('dialog');
     await waitFor(() =>

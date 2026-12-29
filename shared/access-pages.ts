@@ -11,6 +11,7 @@ export const REACH_PAGES = [
   'opportunity-explore',
   'content-index',
   'website-performance',
+  'website-events',
   'site-audit',
   'data-github',
   'data-downloads',

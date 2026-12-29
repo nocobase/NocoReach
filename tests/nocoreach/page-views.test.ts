@@ -3,10 +3,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
   strategyPageState,
+  strategyTaskRow,
   taskListRow,
   wantsPageView,
 } from '../../server/nocoreach/page-views.js';
-import { taskState } from '../../shared/task-pending.js';
+import {
+  taskState,
+  taskWaiting,
+  taskStanding,
+  taskOwner,
+} from '../../shared/task-pending.js';
 import { inPlaceLocales } from '../../shared/article-publishing.js';
 
 const signal = (key: string) => ({
@@ -170,4 +176,46 @@ describe('strategy state for the pages', () => {
     expect(wantsPageView({})).toBe(false);
     expect(wantsPageView(undefined)).toBe(false);
   });
+});
+
+it('keeps strategy task standing, waiting, ownership and activity while dropping unused data', () => {
+  const source = { kind: 'opportunity', id: 'O-1' };
+  const history = [
+    { action: 'handoff', at: '2026-12-01', note: 'long details' },
+  ];
+  for (const state of [
+    { stage: 'done', archivedAt: '2026-12-01' },
+    {
+      stage: 'plan',
+      snooze: {
+        day: '2026-12-31',
+        until: '2026-12-31T09:00:00Z',
+        at: '2026-12-01',
+        by: '7',
+      },
+    },
+    { stage: 'execution' },
+    { stage: 'flow', flow: { stages: [{ kind: 'agent' }] } },
+    { stage: 'flow', flow: { stages: [{ kind: 'review' }] } },
+  ]) {
+    const work = {
+      ...state,
+      history,
+      repurpose: { source },
+      humanOwnerId: '7',
+    };
+    const row = strategyTaskRow({
+      id: 1,
+      evidence: { no: 1, work },
+      brief: 'unused',
+    });
+    const after = (row.evidence as { work: typeof work }).work;
+    expect(taskStanding({ work: after })).toBe(taskStanding({ work }));
+    expect(taskWaiting(after)).toBe(taskWaiting(work));
+    expect(taskOwner({ evidence: { work: after } })).toBe('7');
+    expect(after.repurpose.source).toEqual(source);
+    expect(after.history[0]?.at).toBe(history[0]!.at);
+    if (state.flow && taskWaiting(work)) expect(after.flow).toEqual(state.flow);
+    else expect(row).not.toHaveProperty('brief');
+  }
 });

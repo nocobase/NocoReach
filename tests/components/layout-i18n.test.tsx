@@ -1,3 +1,4 @@
+import { NavigationGuardProvider } from '@nocobase/app-client';
 import {
   ClientApplicationContext,
   type ClientApplication,
@@ -14,6 +15,9 @@ import { describe, expect, it, vi } from 'vitest';
 import locales from '../../client/locales/index.js';
 import { AppLayout } from '../../client/layouts/app-layout.js';
 // Shell-only tests have no authenticated NocoReach member; chat launchers remain hidden.
+vi.mock('../../client/theme/theme-account.js', () => ({
+  ThemeAccountSync: () => null,
+}));
 vi.mock('../../client/pages/me.js', () => ({
   useMe: () => ({ me: undefined }),
 }));
@@ -41,9 +45,9 @@ vi.mock('../../client/pages/project-switcher', () => ({
 vi.mock('../../client/routing/client-route.js', () => ({
   ClientRoute: () => <p>Preferences content</p>,
 }));
-vi.mock('../../client/theme/index.js', () => ({ ThemeSettings: () => null }));
-vi.mock('../../client/layouts/components/user-menu.js', () => ({
-  UserMenu: () => null,
+
+vi.mock('../../client/layouts/components/header-actions.js', () => ({
+  HeaderActions: () => null,
 }));
 vi.mock('../../client/routing/route-navigation.js', async (importOriginal) => ({
   ...(await importOriginal<
@@ -99,7 +103,9 @@ async function setup(children: ReactNode, path = '/') {
   render(
     <I18nProvider runtime={runtime}>
       <ClientApplicationContext.Provider value={app}>
-        <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>
+        <MemoryRouter initialEntries={[path]}>
+          <NavigationGuardProvider>{children}</NavigationGuardProvider>
+        </MemoryRouter>
       </ClientApplicationContext.Provider>
     </I18nProvider>,
   );

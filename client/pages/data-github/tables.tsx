@@ -21,6 +21,7 @@ import { TablePagination } from "#components/seo/table-pagination";
 import { SortableHeader } from "#components/seo/sortable-header";
 import { useHandOffSource, type HandOffSource } from "#components/reach/hand-off-slot";
 import { Tag, type Tone } from "#components/reach/tag";
+import { Segmented } from "#components/reach/segmented";
 import { safeLink } from "../analytics";
 import { DetailDrawer } from "../detail-drawer";
 import { discussionsDraft, githubTrafficDraft } from "../seo-hand-off";
@@ -64,13 +65,29 @@ export function ReportCard({ view, projectId }: { view: View; projectId?: number
   const [params, setParams] = useSearchParams();
   const tab = TABS.find((t) => t.id === params.get("tab"))?.id ?? "referrers";
   const [query, setQuery] = useState("");
+  const [snapMode, setSnapMode] = useState<"windowed" | "latest">("windowed");
   const [open, setOpen] = useState<{ kind: "referrers" | "paths"; key: string } | null>(null);
   const choose = (id: string) => { const p = new URLSearchParams(params); if (id === "referrers") p.delete("tab"); else p.set("tab", id); setParams(p, { replace: true }); setQuery(""); };
   const t = view.tables!, repo = view.repo!, q = query.trim().toLowerCase(), has = (...xs: (string | null | undefined)[]) => !q || xs.some((x) => x?.toLowerCase().includes(q));
   const short = (path: string) => path.replace(new RegExp(`^/${repo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i"), "") || "/";
+  const refWindowed = Boolean(t.referrers?.windowed && snapMode === "windowed");
+  const pathWindowed = Boolean(t.paths?.windowed && snapMode === "windowed");
+  const activeSnap = tab === "referrers" ? t.referrers : tab === "paths" ? t.paths : null;
+  const snapNote = (snap: Snapshot<Referrer> | Snapshot<PopularPath> | null, useWin: boolean) => {
+    if (!snap) return null;
+    if (useWin && snap.windowed) {
+      return $t('dataGithub.windowedNote', {
+        0: num(snap.windowed.snapshots),
+        1: formatDate(snap.windowed.from),
+        2: formatDate(snap.windowed.to),
+        3: num(snap.windowed.days),
+      });
+    }
+    return $t('dataGithub.snapshotNote', { 0: formatDate(snap.date), 1: formatDate(snap.comparedWith) });
+  };
   const notes: Record<TabId, ReactNode> = {
-    referrers: t.referrers ? $t('dataGithub.snapshotNote', { 0: formatDate(t.referrers.date), 1: formatDate(t.referrers.comparedWith) }) : null,
-    paths: t.paths ? $t('dataGithub.snapshotNote', { 0: formatDate(t.paths.date), 1: formatDate(t.paths.comparedWith) }) : null,
+    referrers: snapNote(t.referrers, refWindowed),
+    paths: snapNote(t.paths, pathWindowed),
     contributors: $t('dataGithub.contributorsNote'),
     issues: $t('dataGithub.openedInPeriodNote', { 0: num(t.issues.length) }),
     pulls: $t('dataGithub.openedInPeriodNote', { 0: num(t.pulls.length) }),
@@ -81,35 +98,65 @@ export function ReportCard({ view, projectId }: { view: View; projectId?: number
   const historyEmpty = view.history?.state === "token" ? $t('dataGithub.historyNeedsToken') : view.history?.state !== "complete" ? $t('dataGithub.historyReading') : $t('dataGithub.noRecordsInRange');
   const label = TABS.find((x) => x.id === tab)!.label();
   const common = { projectId, query: q, onClear: () => setQuery("") };
+  const refRows = refWindowed && t.referrers?.windowed ? t.referrers.windowed.items : (t.referrers?.items ?? []);
+  const pathRows = pathWindowed && t.paths?.windowed ? t.paths.windowed.items : (t.paths?.items ?? []);
+  const refCompared = refWindowed ? (t.referrers?.windowed?.comparedTo ?? null) : (t.referrers?.comparedWith ?? null);
+  const pathCompared = pathWindowed ? (t.paths?.windowed?.comparedTo ?? null) : (t.paths?.comparedWith ?? null);
   return (
     <Card className="gap-0 py-0" data-report="">
-      <DataTableTabs value={tab} onValueChange={choose} description={notes[tab]} tools={<>
-        <label className="relative flex items-center">
-          <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
-          <Input aria-label={$t('dataGithub.searchIn', { 0: label })} className="h-8 w-64 pl-8" placeholder={$t('dataGithub.searchIn', { 0: label })} value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-      </>}>
+      <DataTableTabs
+        value={tab}
+        onValueChange={choose}
+        description={notes[tab]}
+        subBar={
+          activeSnap?.windowed ? (
+            <Segmented
+              variant="track"
+              size="sm"
+              label={$t('dataGithub.snapshotScope')}
+              value={snapMode}
+              onChange={(v) => setSnapMode(v as "windowed" | "latest")}
+              options={[
+                { id: "windowed", label: $t('dataGithub.scopeWindowed', { 0: num(activeSnap.windowed.days) }) },
+                { id: "latest", label: $t('dataGithub.scopeLatest14') },
+              ]}
+            />
+          ) : undefined
+        }
+        tools={
+          <label className="relative flex items-center">
+            <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
+            <Input aria-label={$t('dataGithub.searchIn', { 0: label })} className="h-8 w-64 pl-8" placeholder={$t('dataGithub.searchIn', { 0: label })} value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+        }
+      >
         {TABS.map((x) => <TabsTrigger key={x.id} value={x.id}>{x.label()}</TabsTrigger>)}
       </DataTableTabs>
       {tab === "referrers" && t.referrers ? <SnapshotTrend key={`referrers:${t.referrers.dates[0]}:${t.referrers.date}`} snap={t.referrers} pick={$t('dataGithub.chooseSites')} name={(l) => ("referrer" in l ? l.referrer : "")} /> : null}
       {tab === "paths" && t.paths ? <SnapshotTrend key={`paths:${t.paths.dates[0]}:${t.paths.date}`} snap={t.paths} pick={$t('dataGithub.choosePages')} name={(l) => ("path" in l ? (short(l.path) === "/" ? AREA.home() : short(l.path)) : "")} /> : null}
       {tab === "referrers" ? (
-        <Grid<Ref> key={tab} id="github-referrers" {...common} empty={t.referrers ? $t('dataGithub.noRecordsInRange') : trafficEmpty} rows={(t.referrers?.items ?? []).filter((r) => has(r.referrer, KIND[r.kind].label()))} rowId={(r) => r.key} sort="count" onOpen={(r) => setOpen({ kind: "referrers", key: r.key })}
+        <Grid<Ref> key={`${tab}:${refWindowed ? "w" : "l"}`} id="github-referrers" {...common} empty={t.referrers ? $t('dataGithub.noRecordsInRange') : trafficEmpty} rows={refRows.filter((r) => has(r.referrer, KIND[r.kind].label()))} rowId={(r) => r.key} sort="count" onOpen={(r) => setOpen({ kind: "referrers", key: r.key })}
           handOff={(ticked) => ({ noun: $t('dataGithub.sourcesSelected'), playbookId: "change-research", description: $t('dataGithub.tickedReferringSitesBecomeOne'), draft: () => githubTrafficDraft(repo, "referrers", ticked.map((r) => ({ name: r.referrer, count: r.count, uniques: r.uniques }))) })}
           columns={[
             { id: "name", accessorFn: (r) => r.referrer.toLowerCase(), header: ({ column }) => <SortableHeader column={column} label={$t('dataGithub.source')} help={false} />, cell: ({ row }) => <button type="button" className="text-left text-primary underline-offset-4 hover:underline" onClick={() => setOpen({ kind: "referrers", key: row.original.key })}>{row.original.referrer}</button> },
             plain<Ref>("kind", $t('dataGithub.kind'), (r) => <Tag tone={KIND[r.kind].tone}>{KIND[r.kind].label()}</Tag>),
-            count<Ref>("count", $t('common.views'), (r) => r.count), count<Ref>("uniques", $t('dataGithub.uniqueVisitors'), (r) => r.uniques), count<Ref>("share", $t('dataGithub.shareOfTopTen'), (r) => r.share, pct),
-            { ...count<Ref>("change", $t('dataGithub.vsWeekBefore'), (r) => (r.previous === null ? null : r.count - r.previous)), cell: ({ row }) => weekChange(row.original, t.referrers!.comparedWith) },
+            count<Ref>("count", $t('common.views'), (r) => r.count),
+            count<Ref>("uniques", refWindowed ? $t('dataGithub.uniqueVisitorsSum') : $t('dataGithub.uniqueVisitors'), (r) => r.uniques),
+            count<Ref>("share", $t('dataGithub.shareOfTopTen'), (r) => r.share, pct),
+            ...(refWindowed && t.referrers?.windowed ? [plain<Ref>("appearances", $t('dataGithub.appearances'), (r) => <span className="tabular-nums text-muted-foreground">{r.appearances ?? 0}/{t.referrers!.windowed!.snapshots}</span>, "text-right")] : []),
+            { ...count<Ref>("change", refWindowed ? $t('dataGithub.vsPreviousPeriod') : $t('dataGithub.vsWeekBefore'), (r) => (r.previous === null ? null : r.count - r.previous)), cell: ({ row }) => weekChange(row.original, refCompared) },
           ]} />
       ) : tab === "paths" ? (
-        <Grid<Pop> key={tab} id="github-paths" {...common} empty={t.paths ? $t('dataGithub.noRecordsInRange') : trafficEmpty} rows={(t.paths?.items ?? []).filter((r) => has(r.path, r.title))} rowId={(r) => r.key} sort="count" onOpen={(r) => setOpen({ kind: "paths", key: r.key })}
+        <Grid<Pop> key={`${tab}:${pathWindowed ? "w" : "l"}`} id="github-paths" {...common} empty={t.paths ? $t('dataGithub.noRecordsInRange') : trafficEmpty} rows={pathRows.filter((r) => has(r.path, r.title))} rowId={(r) => r.key} sort="count" onOpen={(r) => setOpen({ kind: "paths", key: r.key })}
           handOff={(ticked) => ({ noun: $t('common.pagesSelected'), playbookId: "content-outline", description: $t('dataGithub.tickedPopularPagesBecomeOne'), draft: () => githubTrafficDraft(repo, "paths", ticked.map((p) => ({ name: withDetail(p.title || p.path, p.path), count: p.count, uniques: p.uniques }))) })}
           columns={[
             { id: "name", accessorFn: (r) => r.path, header: ({ column }) => <SortableHeader column={column} label={$t('dataGithub.path')} help={false} />, cell: ({ row }) => <button type="button" className="flex max-w-md min-w-0 flex-col text-left" onClick={() => setOpen({ kind: "paths", key: row.original.key })}><span className="truncate text-primary underline-offset-4 hover:underline">{short(row.original.path)}</span>{row.original.title ? <span className="truncate text-xs text-muted-foreground">{row.original.title}</span> : null}</button> },
             plain<Pop>("area", $t('dataGithub.area'), (r) => (AREA[r.area] ?? (() => $t('dataGithub.kindOther')))(), "text-muted-foreground"),
-            count<Pop>("count", $t('common.views'), (r) => r.count), count<Pop>("uniques", $t('dataGithub.uniqueVisitors'), (r) => r.uniques), count<Pop>("share", $t('dataGithub.shareOfTopTen'), (r) => r.share, pct),
-            { ...count<Pop>("change", $t('dataGithub.vsWeekBefore'), (r) => (r.previous === null ? null : r.count - r.previous)), cell: ({ row }) => weekChange(row.original, t.paths!.comparedWith) },
+            count<Pop>("count", $t('common.views'), (r) => r.count),
+            count<Pop>("uniques", pathWindowed ? $t('dataGithub.uniqueVisitorsSum') : $t('dataGithub.uniqueVisitors'), (r) => r.uniques),
+            count<Pop>("share", $t('dataGithub.shareOfTopTen'), (r) => r.share, pct),
+            ...(pathWindowed && t.paths?.windowed ? [plain<Pop>("appearances", $t('dataGithub.appearances'), (r) => <span className="tabular-nums text-muted-foreground">{r.appearances ?? 0}/{t.paths!.windowed!.snapshots}</span>, "text-right")] : []),
+            { ...count<Pop>("change", pathWindowed ? $t('dataGithub.vsPreviousPeriod') : $t('dataGithub.vsWeekBefore'), (r) => (r.previous === null ? null : r.count - r.previous)), cell: ({ row }) => weekChange(row.original, pathCompared) },
           ]} />
       ) : tab === "contributors" ? (
         <Grid<Contributor> key={tab} id="github-contributors" {...common} empty={t.contributors.length ? $t('dataGithub.noRecordsInRange') : view.history?.state === "complete" ? $t('dataGithub.shownAfterNextSync') : historyEmpty} rows={t.contributors.filter((c) => has(c.login))} rowId={(c) => c.login} sort="commits"
@@ -144,7 +191,7 @@ export function ReportCard({ view, projectId }: { view: View; projectId?: number
             plain<Discussion>("answered", $t('dataGithub.answer'), (d) => (d.answerable ? <Tag tone={d.answered ? "green" : "amber"}>{d.answered ? $t('dataGithub.answered') : $t('dataGithub.notAnsweredYet')}</Tag> : "—")),
           ]} />
       )}
-      {open ? <SnapshotDrawer view={view} kind={open.kind} itemKey={open.key} short={short} onClose={() => setOpen(null)} /> : null}
+      {open ? <SnapshotDrawer view={view} kind={open.kind} itemKey={open.key} short={short} useWindowed={snapMode === "windowed"} onClose={() => setOpen(null)} /> : null}
     </Card>
   );
 }
@@ -242,15 +289,24 @@ function SnapshotTrend({ snap, name, pick }: { snap: Snapshot<Referrer> | Snapsh
 }
 
 // A referring site or page: its figures in the latest snapshot and its 14-day total on every saved snapshot of the period.
-function SnapshotDrawer({ view, kind, itemKey, short, onClose }: { view: View; kind: "referrers" | "paths"; itemKey: string; short: (p: string) => string; onClose: () => void }) {
-  const snap = view.tables![kind]!, item = (snap.items as (Ref | Pop)[]).find((x) => x.key === itemKey);
+function SnapshotDrawer({ view, kind, itemKey, short, useWindowed, onClose }: { view: View; kind: "referrers" | "paths"; itemKey: string; short: (p: string) => string; useWindowed?: boolean; onClose: () => void }) {
+  const snap = view.tables![kind]!;
+  const isWin = Boolean(useWindowed && snap.windowed);
+  const item = (isWin ? snap.windowed!.items : snap.items as (Ref | Pop)[]).find((x) => x.key === itemKey) ?? (snap.items as (Ref | Pop)[]).find((x) => x.key === itemKey);
   if (!item) return null;
   const name = "referrer" in item ? item.referrer : short(item.path), series = snap.series[itemKey] ?? [];
   const points = snap.dates.map((d, i) => ({ date: d, value: series[i] ?? null }));
   const page = "path" in item ? `https://github.com${item.path}` : null;
-  const rows: [string, string][] = [[$t('common.views'), num(item.count)], [$t('dataGithub.uniqueVisitors'), num(item.uniques)], [$t('dataGithub.shareOfTopTen'), pct(item.share)], [$t('dataGithub.weekBeforeValue', { 0: snap.comparedWith ?? "—" }), item.previous === null ? "—" : num(item.previous)]];
+  const rows: [string, string][] = [
+    [$t('common.views'), num(item.count)],
+    [isWin ? $t('dataGithub.uniqueVisitorsSum') : $t('dataGithub.uniqueVisitors'), num(item.uniques)],
+    [$t('dataGithub.shareOfTopTen'), pct(item.share)],
+    ...(isWin && snap.windowed
+      ? [[$t('dataGithub.vsPreviousPeriod'), item.previous === null ? "—" : num(item.previous)] as [string, string]]
+      : [[$t('dataGithub.weekBeforeValue', { 0: snap.comparedWith ?? "—" }), item.previous === null ? "—" : num(item.previous)] as [string, string]]),
+  ];
   return (
-    <DetailDrawer open onClose={onClose} title={`${kind === "referrers" ? $t('dataGithub.referringSites') : $t('dataGithub.popularPages')} · ${name}`} description={$t('dataGithub.fourteenDaysTo', { 0: formatDate(snap.date) })}>
+    <DetailDrawer open onClose={onClose} title={`${kind === "referrers" ? $t('dataGithub.referringSites') : $t('dataGithub.popularPages')} · ${name}`} description={isWin && snap.windowed ? $t('common.range', { 0: formatDate(snap.windowed.from), 1: formatDate(snap.windowed.to) }) : $t('dataGithub.fourteenDaysTo', { 0: formatDate(snap.date) })}>
       {page && safeLink(page) ? <a className="nr-link mb-3 inline-flex items-center gap-1 break-all" href={safeLink(page)!} target="_blank" rel="noreferrer">{"title" in item && item.title ? item.title : page}<ArrowUpRight className="size-3.5" /></a> : null}
       {"kind" in item ? <p className="mb-3"><Tag tone={KIND[item.kind].tone}>{KIND[item.kind].label()}</Tag></p> : null}
       <table className="w-full text-sm" data-snapshot-figures="">

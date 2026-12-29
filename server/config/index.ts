@@ -1,3 +1,10 @@
+import { defineAuditConfig, type AuditConfig } from '@nocobase/audit';
+import realtime from './realtime.js';
+import push from './push.js';
+import messageBroker from './message-broker.js';
+import concurrency from './concurrency.js';
+import mailers from './mailers.js';
+import apiKeys from './api-keys.js';
 import {
   defaultAppConfigs,
   type AppConfigFactory,
@@ -23,11 +30,21 @@ import database from './database.js';
 import snowflake from './snowflake.js';
 import users from './users.js';
 import nocoreach from './nocoreach.js';
+import client from './client.js';
 import agents from './agents.js';
 import demoMode from './demo-mode.js';
 import nocoreachMock from './nocoreach-mock.js';
 
+const audit = defineAuditConfig();
+
 const defaultConfigs: AppConfigFactory<{
+  apiKeys: ReturnType<typeof apiKeys>;
+  mailers: ReturnType<typeof mailers>;
+  concurrency: ReturnType<typeof concurrency>;
+  messageBroker: ReturnType<typeof messageBroker>;
+  push: ReturnType<typeof push>;
+  realtime: ReturnType<typeof realtime>;
+  audit: AuditConfig;
   auth: ReturnType<typeof auth>;
   mail: ReturnType<typeof mail>;
   authorization: ReturnType<typeof authorization>;
@@ -49,10 +66,18 @@ const defaultConfigs: AppConfigFactory<{
   snowflake: ReturnType<typeof snowflake>;
   users: ReturnType<typeof users>;
   nocoreach: ReturnType<typeof nocoreach>;
+  client: ReturnType<typeof client>;
   agents: ReturnType<typeof agents>;
   demoMode: ReturnType<typeof demoMode>;
   nocoreachMock: ReturnType<typeof nocoreachMock>;
 }> = defaultAppConfigs({
+  apiKeys,
+  mailers,
+  concurrency,
+  messageBroker,
+  push,
+  realtime,
+  audit,
   auth,
   mail,
   authorization,
@@ -74,6 +99,7 @@ const defaultConfigs: AppConfigFactory<{
   snowflake,
   users,
   nocoreach,
+  client,
   agents,
   nocoreachMock,
   demoMode,

@@ -43,7 +43,10 @@ type Host = DemoHost & {
   taskExecution: TaskService;
   articleTargets: {
     list(project: string): { revision: number };
-    save(project: string, values: Record<string, unknown>): Promise<unknown>;
+    saveFixture(
+      project: string,
+      values: Record<string, unknown>,
+    ): Promise<unknown>;
   };
   proxyProfiles: { save(input: unknown): Promise<{ id: string }> };
 };
@@ -216,7 +219,7 @@ export async function generateSamples(
   const administrator = input.administrator;
   await access.as(administrator, async () => {
     await access.require('nrArticles', 'saveTarget', project);
-    await host.articleTargets.save(project, {
+    await host.articleTargets.saveFixture(project, {
       revision: host.articleTargets.list(project).revision,
       // A placeholder credential the target is never called with.
       secret: sampleMarker('secret', 'cms'),

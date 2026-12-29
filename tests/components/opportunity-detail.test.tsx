@@ -6,6 +6,7 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
 import OpportunityLibrary from '../../client/pages/strategy/library';
@@ -46,7 +47,11 @@ const text = vi.hoisted(
 vi.mock('../../client/i18n', async () => ({
   useMessageState: (await import('react')).useState,
   $t: text,
-  $tj: text,
+  // As in the app, a parameter may be an element (a link).
+  $tj: (key: string, params: Record<string, ReactNode>) =>
+    Object.values(params).some((v) => typeof v === 'object')
+      ? [`${key}(`, ...Object.values(params), ')']
+      : text(key, params),
   $legacyText: (value: string) => value,
   $legacyFragment: (value: string) => value,
   getCurrentLocale: () => 'en-US',
@@ -757,6 +762,140 @@ it('says whether the change is on an existing page or off the site', async () =>
   expect(offsite.querySelector('[data-where="offsite"]')!.textContent).toBe(
     'growth.where.offsite(Submit to the saas-review.example roundup author)',
   );
+});
+
+// 2026-12-23 user feedback: an opportunity to reply under two Hacker News stories linked to neither.
+it('links to every discussion a growth opportunity cites, and to the existing page to change', async () => {
+  const growth: Growth = {
+    kind: 'hot-discussion',
+    category: 'trending',
+    figures: [{ label: { key: 'growth.figure.points' }, value: 262 }],
+  };
+  const story = (id: number, title: string, url?: string): Signal => ({
+    ...signal,
+    key: `topic-hot:hackernews:${id}`,
+    source: 'hackernews',
+    title,
+    url,
+  });
+  const page = 'https://www.example.com/pricing/';
+  fixture.state = {
+    ...state,
+    insights: {
+      ...state.insights!,
+      items: [
+        {
+          ...card,
+          target: '',
+          offsite: 'Reply under both stories',
+          growth,
+          signalIds: ['topic-hot:hackernews:2', 'topic-hot:hackernews:1'],
+        },
+        {
+          ...other,
+          target: page,
+          growth,
+          signalIds: ['topic-hot:hackernews:3', 'topic-hot:hackernews:4'],
+        },
+      ],
+      evidence: {
+        ...state.insights!.evidence,
+        signals: {
+          computedAt: '',
+          coverage: {},
+          missing: [],
+          items: [
+            story(1, 'Agent logs', 'https://news.ycombinator.com/item?id=1'),
+            story(2, 'Agent skills', 'https://news.ycombinator.com/item?id=2'),
+            // The page to change is linked under Where; an address that is not a web page is not a link.
+            story(3, 'Pricing page', 'https://example.com/pricing'),
+            story(4, 'Unsafe', 'javascript:alert(1)'),
+          ],
+        },
+      },
+    },
+  };
+  show();
+  const brief = await screen.findByRole('article', { name: card.title });
+  const sources = within(brief).getByRole('region', {
+    name: 'strategy.briefSources',
+  });
+  // In the order the card cites them: Growth potential shows the first one's figures.
+  const links = within(sources).getAllByRole('link');
+  expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+    ['Agent skills', 'https://news.ycombinator.com/item?id=2'],
+    ['Agent logs', 'https://news.ycombinator.com/item?id=1'],
+  ]);
+  expect(links[0]).toHaveAttribute('target', '_blank');
+  expect(sources).toHaveTextContent('news.ycombinator.com');
+
+  fireEvent.click(
+    screen.getByRole('button', { name: new RegExp(other.title) }),
+  );
+  const existing = await screen.findByRole('article', { name: other.title });
+  expect(
+    within(existing).queryByRole('region', { name: 'strategy.briefSources' }),
+  ).toBeNull();
+  expect(within(existing).getByRole('link', { name: page })).toHaveAttribute(
+    'href',
+    page,
+  );
+});
+
+// 2026-12-23 user feedback: a story of two days ago is no longer worth joining.
+it('a Hacker News opportunity says how long ago the story was posted, and moves to Handled 48 hours after it', async () => {
+  const HOUR = 3600000,
+    hot = (key: string, hours: number): { growth: Growth; change: Signal } => {
+      const at = Date.now() - hours * HOUR,
+        growth: Growth = {
+          kind: 'hot-discussion',
+          category: 'trending',
+          figures: [
+            {
+              label: { key: 'growth.figure.posted' },
+              value: new Date(at).toISOString(),
+              format: 'ago',
+            },
+          ],
+          expiresAt: new Date(at + 48 * HOUR).toISOString(),
+        };
+      return {
+        growth,
+        change: { ...signal, key, source: 'hackernews', growth },
+      };
+    },
+    fresh = hot('topic-hot:hackernews:1', 8),
+    past = hot('topic-hot:hackernews:2', 49);
+  fixture.state = {
+    ...state,
+    insights: {
+      ...state.insights!,
+      items: [
+        { ...card, growth: fresh.growth, signalIds: [fresh.change.key] },
+        { ...other, growth: past.growth, signalIds: [past.change.key] },
+      ],
+      evidence: {
+        ...state.insights!.evidence,
+        signals: {
+          computedAt: '',
+          coverage: {},
+          missing: [],
+          items: [fresh.change, past.change],
+        },
+      },
+    },
+  };
+  const pending = show();
+  expect(
+    await screen.findByRole('article', { name: card.title }),
+  ).toHaveTextContent('common.hAgo(8)');
+  expect(screen.queryByText(other.title)).toBeNull();
+  pending.unmount();
+
+  show(`/opportunities?item=${other.id}`);
+  expect(
+    await screen.findByRole('article', { name: other.title }),
+  ).toHaveTextContent('strategy.expiredCooled(48)');
 });
 
 // The four categories filter every tab (2026-11-10), kept in the address (?category=): each counts the tab's own items.

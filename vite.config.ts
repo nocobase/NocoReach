@@ -1,3 +1,6 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
+import type { Plugin } from 'vite';
 import { createAppViteConfig } from '@nocobase/dev-config/vite/app';
 import { loadAppVitePlugins } from '@nocobase/dev-config/vite/plugins';
 import path from 'path';
@@ -9,6 +12,21 @@ import {
 const numberFromEnv = (value: string | undefined): number | undefined => {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+};
+
+// Store gzip alongside the final hashed files. Do not spend the first visitor's CPU budget compressing JS.
+const compressedAssets: Plugin = {
+  name: 'nocoreach:compressed-assets',
+  apply: 'build',
+  async writeBundle(options, output) {
+    if (!options.dir) return;
+    for (const name of Object.keys(output)) {
+      if (!/^assets\/.*\.(js|css)$/.test(name)) continue;
+      const file = path.join(options.dir, name);
+      const bytes = await readFile(file);
+      if (bytes.length >= 2048) await writeFile(file + '.gz', gzipSync(bytes));
+    }
+  },
 };
 
 // https://vite.dev/config/
@@ -31,6 +49,7 @@ export default createAppViteConfig(async (environment) => {
     root: __dirname,
     ...(command === 'build' ? { base: env.CDN_BASE_URL?.trim() || './' } : {}),
     plugins: [
+      compressedAssets,
       ...(await loadAppVitePlugins({ appRoot: __dirname, environment })),
       ...(devClientConfig ? [devClientConfig] : []),
     ],

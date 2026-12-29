@@ -157,8 +157,8 @@ describe('application shell', () => {
     expect(menu.querySelector('[data-app-version]')).toBeNull();
   });
 
-  it.each(['/settings', '/settings/users', '/settings/schedules/bookmark'])(
-    'treats retired administration URL %s like any unmatched URL',
+  it.each(['/settings/unknown', '/me/unknown', '/online-agents'])(
+    'treats unregistered URL %s like any unmatched URL',
     async (path) => {
       renderApplication(path, true);
       expect(
@@ -353,6 +353,8 @@ function renderApplication(
       realtimeClientToken,
       {
         subscribe: () => () => {},
+        state: 'connected',
+        onStateChange: () => () => {},
         onOpen: () => () => {},
         watch: () => ({ close: () => {} }),
       },

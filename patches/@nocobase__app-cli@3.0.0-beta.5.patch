@@ -1,0 +1,11 @@
+diff --git a/dist/tools/scripts/utils/build-server-dist-package.mjs b/dist/tools/scripts/utils/build-server-dist-package.mjs
+--- a/dist/tools/scripts/utils/build-server-dist-package.mjs
++++ b/dist/tools/scripts/utils/build-server-dist-package.mjs
+@@ -229,6 +229,7 @@
+       '  cpu-features: false',
+       '  protobufjs: false',
+       '  ssh2: false',
++      '  tesseract.js: false',
+       '',
+       '# Use msgpackr without its optional native accelerator or platform binary packages.',
+       'ignoredOptionalDependencies:',

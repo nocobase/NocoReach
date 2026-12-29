@@ -1,3 +1,4 @@
+import { OwnDiscardQuestion } from '#components/route-overlay';
 import { cn } from '#lib/utils';
 import {
   segmentedItemClass,
@@ -258,6 +259,7 @@ export default function AddKnowledgeDialog(): ReactElement {
         )
       }
     >
+      <OwnDiscardQuestion />
       <div data-knowledge-add-body>
         {suggestPending || confirmPending ? (
           <ListSkeleton rows={3} />

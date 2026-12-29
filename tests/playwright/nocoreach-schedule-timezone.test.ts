@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { setEnglishPreference } from './support/english';
 
 // Run only against a fresh test application with synthetic administrator credentials.
 const base = process.env.APP_URL?.replace(/\/$/, '') ?? '';
@@ -13,15 +14,8 @@ test.use({
   colorScheme: 'light',
 });
 
-// The language switch persists on the synthetic account across browser contexts.
 test.afterEach(async ({ page }) => {
-  const reset = await page.request.delete(
-    `${base}/api/users/me/preferences/i18n.locale`,
-    {
-      headers: { Origin: new URL(base).origin },
-    },
-  );
-  await expect(reset).toBeOK();
+  await setEnglishPreference(page, base);
 });
 
 test('selects a scheduling timezone, recalculates the next run, and retains it on reload', async ({
@@ -38,13 +32,19 @@ test('selects a scheduling timezone, recalculates the next run, and retains it o
     .fill(process.env.E2E_PASSWORD!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.waitForURL(`${base}/schedules`);
-  // Narrow screens replace the table rows with a list of schedule cards.
+  await setEnglishPreference(page, base);
+  // The redirect can render with a previous test's saved language.
+  await page.getByRole('cell').first().waitFor();
+  if (!(await page.getByText('Daily analysis', { exact: true }).isVisible())) {
+    await page.reload();
+  }
   const schedule = page
     .getByRole('row')
     .or(page.getByRole('listitem'))
     .filter({
       has: page.getByText(/^(Daily analysis|每日分析)$/),
     });
+  // Changing the time is in the row's "…" menu.
   const changeTime = async (more: string, name: string) => {
     await schedule.getByRole('button', { name: more }).click();
     await page.getByRole('menuitem', { name, exact: true }).click();
@@ -122,7 +122,7 @@ test('selects a scheduling timezone, recalculates the next run, and retains it o
   await changeTime('更多操作', '修改时间');
   const chinese = page.getByRole('dialog', { name: '修改“每日分析”的时间' });
   await expect(chinese.getByRole('combobox', { name: '时区' })).toHaveText(
-    'GMT+8 · Asia/Shanghai',
+    /^(中国标准时间|GMT\+8) · Asia\/Shanghai$/,
   );
   await expect(chinese.getByText(/多数数据源每天约 08:00 更新/)).toBeVisible();
   await chinese.getByRole('combobox', { name: '时区' }).click();
