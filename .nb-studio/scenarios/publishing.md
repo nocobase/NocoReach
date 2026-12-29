@@ -17,8 +17,13 @@ function: Publishing destinations
   },
   {
     "key": "publishing.save",
-    "title": "Configure a CMS destination",
+    "title": "Configure a public HTTPS CMS destination",
     "expected": "The saved destination appears in publishing choices."
+  },
+  {
+    "key": "publishing.restricted",
+    "title": "Save a CMS destination with a restricted address",
+    "expected": "An error appears and the saved destinations remain unchanged."
   },
   {
     "key": "publishing.test",

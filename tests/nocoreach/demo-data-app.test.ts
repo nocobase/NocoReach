@@ -175,6 +175,12 @@ test('imports the demo through the API and clears all business data while preser
   };
   expect(data.skipped).toEqual([]);
   const { main, second } = data.projects;
+  expect(runtime.plugin.articleTargets.list(main).targets).toContainEqual(
+    expect.objectContaining({
+      baseUrl: 'https://cms.acme.example',
+      check: expect.objectContaining({ ok: true }),
+    }),
+  );
 
   for (const projectId of [main, second]) {
     const saved = await runtime.plugin.keywordService.saved(projectId);

@@ -73,10 +73,21 @@ interface Transport {
 // Fixed-provider API redirects stay on the original HTTPS origin and keep the same
 // dispatcher/deadline. Public downloads use rawRequest and validate each hop themselves.
 async function requestApi(url: URL, options: UndiciRequestInit) {
+  return followApiRedirects(url, options, request);
+}
+
+async function followApiRedirects<
+  T extends RequestInit | UndiciRequestInit,
+  R extends {
+    status: number;
+    headers: { get(name: string): string | null };
+    body: { cancel(): Promise<void> } | null;
+  },
+>(url: URL, options: T, send: (url: URL, options: T) => Promise<R>) {
   const redirect = options.redirect ?? 'follow';
   let target = url;
   for (let hops = 0; ; hops++) {
-    const response = await request(target, {
+    const response = await send(target, {
       ...options,
       redirect: redirect === 'error' ? 'error' : 'manual',
     });
@@ -103,7 +114,9 @@ async function requestApi(url: URL, options: UndiciRequestInit) {
       (response.status === 303 && method !== 'HEAD') ||
       ([301, 302].includes(response.status) && method === 'POST')
     ) {
-      const headers = new UndiciHeaders(options.headers);
+      const headers = new UndiciHeaders(
+        options.headers as UndiciRequestInit['headers'],
+      );
       headers.delete('content-type');
       headers.delete('content-length');
       options = {
@@ -495,6 +508,10 @@ export class OutboundNetwork {
     url: string | URL,
     init: RequestInit = {},
     project?: string,
+    pin?: (
+      url: URL,
+      signal: AbortSignal,
+    ) => Promise<{ hostname: string; address: string }>,
   ): Promise<Response> {
     const refusal = this.refusal();
     if (refusal) return Promise.reject(refusal);
@@ -512,7 +529,9 @@ export class OutboundNetwork {
       );
     const id = project || this.projects.getStore();
     if (id && this.demo && !this.demoChecked.getStore()?.has(id))
-      return this.runProject(id, () => this.fetch(connection, url, init, id));
+      return this.runProject(id, () =>
+        this.fetch(connection, url, init, id, pin),
+      );
     const demo = this.demoProject(id);
     if (demo) return this.demo!.request(demo, url, init);
     // Reject malformed mock scopes before run() can re-enter fetch() without a selection snapshot.
@@ -531,7 +550,7 @@ export class OutboundNetwork {
       this.simulation?.enabled &&
       this.selections.getStore()?.projectId !== id
     )
-      return this.run(id, () => this.fetch(connection, url, init, id));
+      return this.run(id, () => this.fetch(connection, url, init, id, pin));
     const profile = this.profile(connection, id);
     const route = requireProfileRoute(
       profile,
@@ -543,6 +562,15 @@ export class OutboundNetwork {
         () => this.simulation!.request(id, url, init),
         id,
       );
+    if (pin) {
+      const signal = init.signal ?? AbortSignal.timeout(30000);
+      return followApiRedirects(
+        new URL(url),
+        { ...init, signal },
+        async (target, options) =>
+          this.send(profile, target, options, await pin(target, signal)),
+      );
+    }
     return this.send(profile, url, init, undefined, undefined, true);
   }
   /** Fixed deployment-owned browser collectors, not public URLs. Browser traffic stays on its host.
@@ -648,7 +676,9 @@ export class OutboundNetwork {
       );
     const headers = new Headers(init.headers);
     if (pinned) {
-      target.hostname = pinned.address;
+      target.hostname = pinned.address.includes(':')
+        ? `[${pinned.address}]`
+        : pinned.address;
       headers.set('host', pinned.hostname);
     }
     // undici's fetch encodes only its own FormData class; Node's global one would go out as the text
@@ -685,7 +715,8 @@ export class OutboundNetwork {
             headers: options.headers,
             signal: options.signal,
             dispatcher,
-            method: 'GET',
+            method: init.method ?? 'GET',
+            body: body as string | Uint8Array | undefined,
           })
         : undefined;
       const response = raw
