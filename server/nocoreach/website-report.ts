@@ -50,7 +50,7 @@ import { GA4_HISTORY_CACHE_MS, GA4_PARTIAL_CACHE_MS, GA4_TODAY_CACHE_MS, GA4_REA
 import { GOOGLE_REFRESH_POLL_MS, GOOGLE_SAVED_REPORT_MS } from '../../shared/google-cache.js';
 import type { LegacyDatabase } from './legacy/database.js';
 
-const DATA=GOOGLE_ENDPOINTS.analyticsData,MIN=60000,HOUR=3600000;
+const DATA=GOOGLE_ENDPOINTS.analyticsData,DATA_ALPHA=GOOGLE_ENDPOINTS.analyticsDataAlpha,MIN=60000,HOUR=3600000;
 // GA4 answers 429 when the property's ten concurrent requests or its hourly tokens are used up, by this app's nine and
 // by anything else using the property. A request is asked again three times, after these waits, before it fails. It
 // waits outside the queue, so other reads of the property go on meanwhile.
@@ -90,7 +90,11 @@ const TABLES={
  city:{dims:['city','countryId'],limit:250},
  language:{dims:['languageCode','language'],limit:100},
  browser:{dims:['browser'],limit:50},
+ browserVersion:{dims:['browser','browserVersion'],limit:100},
  os:{dims:['operatingSystem'],limit:50},
+ osVersion:{dims:['operatingSystemWithVersion'],limit:100},
+ resolution:{dims:['screenResolution','deviceCategory'],limit:150},
+ deviceModel:{dims:['mobileDeviceBranding','mobileDeviceModel'],limit:100},
 };
 // Which dimensions identify a row for its detail (a page row is a path; its titles are merged).
 const ROW_KEYS={page:['pagePath']};
@@ -179,8 +183,8 @@ class WebsiteReport{
   this.p.app?.logger?.warn('NocoReach GA4 report failed',{message:e?.message,code:e?.code,status:e?.status});const reason=googleReason(e);
   fail(reason?systemMessageText('dataViews.ga4ReadFailedReason',{0:reason}):systemMessageText('dataViews.ga4ReadFailed'),502);}
  scope(id:string|number,property:string){const plugin=this.p as {network?:{mockCacheKey?:(connection:'google',projectId:string)=>string|undefined}};return [String(id),property,plugin.network?.mockCacheKey?.('google',String(id))];}
- async post(id,property,method,body){for(let attempt=0;;attempt++){try{return await this.requests.run(this.scope(id,property),property,method,body,async()=>{const token=await this.token(id);
-  try{return await this.json(id,`${DATA}/properties/${property}:${method}`,{...jsonRequest(token,body),signal:AbortSignal.timeout(30000)});}
+ async post(id,property,method,body,baseUrl=DATA){for(let attempt=0;;attempt++){try{return await this.requests.run(this.scope(id,property),property,method,body,async()=>{const token=await this.token(id);
+  try{return await this.json(id,`${baseUrl}/properties/${property}:${method}`,{...jsonRequest(token,body),signal:AbortSignal.timeout(30000)});}
   catch(e){if(e?.code==='invalid_grant'||e?.status===401)this.tokens.delete(id);throw e;}});}
   catch(e){const deadline=retryDeadline.getStore();if(e?.status!==429||/tokens/i.test(String(e?.message||''))||attempt>=RETRY_429_MS.length||(deadline!==undefined&&Date.now()+RETRY_429_MS[attempt]>deadline))throw e;
    this.p.app?.logger?.warn('NocoReach GA4 rate limited, asking again',{property,method,attempt:attempt+1,message:e?.message});await new Promise(resolve=>{const timer=setTimeout(resolve,RETRY_429_MS[attempt]);timer.unref?.();});}}}
@@ -319,6 +323,305 @@ class WebsiteReport{
    filterSpec:{nonProdHosts,behavioralClusters},
    missing:[],complete:Boolean(totalTotRep&&humanTotRep&&botTotRep),
   };}
+ // Extended acquisition tables: first-user attribution (firstUser*), external full referrer URLs, and UTM content/term.
+ acquisitionExtra(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[];trafficMode?:TrafficMode;hosts?:string[]}={}){
+  const trafficMode=normalizeTrafficMode(options.trafficMode),hosts=normalizeHosts(options.hosts);
+  const keyExtra=trafficMode==='all'&&!hosts.length?[]:[trafficMode,hosts];
+  return this.periodPart('acquisition-extra',id,property,w,{...options,keyExtra},async()=>{
+   const filter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:options.cutoff,settledThrough:options.settledThrough,view:options.view});
+   return this.readAcquisitionExtra(id,property,w,filter,hosts);
+  });}
+ async readAcquisitionExtra(id,property,w,extraFilter?,selectedHosts=[]){
+  let projectDomains:string[]=[];
+  try{const proj=await this.p.project?.(id);if(Array.isArray(proj?.domains))projectDomains=proj.domains;}catch{}
+  const internalSet=new Set([...projectDomains,...selectedHosts].map(d=>String(d||'').trim().toLowerCase().replace(/^https?:\/\//,'').replace(/\/.*$/,'').replace(/^www\./,'')).filter(Boolean));
+  const isInternalUrl=(raw:string)=>{try{const h=new URL(raw).hostname.toLowerCase().replace(/^www\./,'');for(const d of internalSet){if(h===d||h.endsWith(`.${d}`))return true;}return false;}catch{return false;}};
+  const current=[range(w.start,w.end)];
+  const FIRST_METRICS=['activeUsers','newUsers','sessions','engagedSessions','userEngagementDuration','screenPageViews','eventCount','keyEvents'];
+  const [fCh,fSm,fCmp,refRep,utmContRep,utmTermRep]=await this.batch(id,property,[
+   request(['firstUserDefaultChannelGroup'],FIRST_METRICS,current,'sessions',50,extraFilter),
+   request(['firstUserSource','firstUserMedium'],FIRST_METRICS,current,'sessions',250,extraFilter),
+   request(['firstUserCampaignName'],FIRST_METRICS,current,'sessions',150,extraFilter),
+   request(['pageReferrer'],SESSION,current,'sessions',300,extraFilter),
+   request(['sessionManualAdContent'],SESSION,current,'sessions',150,extraFilter),
+   request(['sessionManualTerm'],SESSION,current,'sessions',150,extraFilter),
+  ]);
+  const mapRows=(rep,dims:string[],extra?:(r:any)=>Record<string,unknown>)=>rowsOf(rep).map(r=>({key:dims.map(d=>r[d]).join('\u0001'),dims:Object.fromEntries(dims.map(d=>[d,r[d]])),...values(r),...(extra?extra(r):{})}));
+  const firstChannel=mapRows(fCh,['firstUserDefaultChannelGroup']);
+  const firstSourceMedium=mapRows(fSm,['firstUserSource','firstUserMedium'],r=>{const ai=aiOf(r.firstUserSource,r.firstUserMedium);return ai?{ai}:{};});
+  const firstCampaign=mapRows(fCmp,['firstUserCampaignName']);
+  const referrerUrl=mapRows(refRep,['pageReferrer']).filter(r=>{const u=String(r.dims.pageReferrer||'').trim();return u&&/^https?:\/\//i.test(u)&&!isInternalUrl(u);}).slice(0,200);
+  const utmContent=mapRows(utmContRep,['sessionManualAdContent']).filter(r=>{const v=String(r.dims.sessionManualAdContent||'').trim();return v&&v!=='(not set)';});
+  const utmTerm=mapRows(utmTermRep,['sessionManualTerm']).filter(r=>{const v=String(r.dims.sessionManualTerm||'').trim();return v&&v!=='(not set)';});
+  return {
+   tables:{firstChannel,firstSourceMedium,firstCampaign,referrerUrl,utmContent,utmTerm},
+   missing:[],
+   complete:Boolean(fCh&&fSm&&refRep),
+  };}
+
+ // Page navigation flow graph: top (pageReferrer -> pagePath) transitions for upstream/downstream exploration.
+ pageFlow(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[];trafficMode?:TrafficMode;hosts?:string[]}={}){
+  const trafficMode=normalizeTrafficMode(options.trafficMode),hosts=normalizeHosts(options.hosts);
+  const keyExtra=trafficMode==='all'&&!hosts.length?[]:[trafficMode,hosts];
+  return this.periodPart('page-flow',id,property,w,{...options,keyExtra},async()=>{
+   const filter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:options.cutoff,settledThrough:options.settledThrough,view:options.view});
+   return this.readPageFlow(id,property,w,filter,hosts);
+  });}
+ async readPageFlow(id,property,w,extraFilter?,selectedHosts=[]){
+  let projectDomains:string[]=[];
+  try{const proj=await this.p.project?.(id);if(Array.isArray(proj?.domains))projectDomains=proj.domains;}catch{}
+  const internalHosts=[...new Set([...projectDomains,...selectedHosts].map(d=>String(d||'').trim().toLowerCase().replace(/^https?:\/\//,'').replace(/\/.*$/,'').replace(/^www\./,'')).filter(Boolean))];
+  const current=[range(w.start,w.end)];
+  const [rep]=await this.batch(id,property,[
+   request(['pageReferrer','pagePath'],['screenPageViews','activeUsers','sessions'],current,'screenPageViews',500,extraFilter),
+  ]);
+  const edges=rowsOf(rep).map(r=>({
+   referrer:String(r.pageReferrer||'').trim(),
+   path:pathKey(r.pagePath||'/'),
+   views:r.screenPageViews||0,
+   users:r.activeUsers||0,
+   sessions:r.sessions||0,
+  })).filter(e=>e.views>0||e.sessions>0);
+  return {edges,internalHosts,missing:[],complete:Boolean(rep)};}
+
+ // Retention, stickiness (daily DAU/WAU/MAU), cohort matrices (weekly + daily), and 7x24 day-of-week x hour heatmap.
+ retention(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[];trafficMode?:TrafficMode;hosts?:string[]}={}){
+  const trafficMode=normalizeTrafficMode(options.trafficMode),hosts=normalizeHosts(options.hosts);
+  const keyExtra=trafficMode==='all'&&!hosts.length?[]:[trafficMode,hosts];
+  return this.periodPart('retention',id,property,w,{...options,keyExtra},async()=>{
+   const filter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:options.cutoff,settledThrough:options.settledThrough,view:options.view});
+   return this.readRetention(id,property,w,filter);
+  });}
+ async readRetention(id,property,w,extraFilter?){
+  const current=[range(w.start,w.end)];
+  const dayLimit=Math.max(500,(w.days||30)*2);
+  const [stickRep,heatRep]=await this.batch(id,property,[
+   request(['date'],['active1DayUsers','active7DayUsers','active28DayUsers','dauPerMau','wauPerMau','dauPerWau'],current,null,dayLimit,extraFilter),
+   request(['dayOfWeek','hour'],['sessions','activeUsers','screenPageViews','engagedSessions'],current,null,200,extraFilter),
+  ]);
+  const stickiness=rowsOf(stickRep).map(r=>({
+   date:`${r.date.slice(0,4)}-${r.date.slice(4,6)}-${r.date.slice(6,8)}`,
+   dau:r.active1DayUsers||0,
+   wau:r.active7DayUsers||0,
+   mau:r.active28DayUsers||0,
+   dauPerMau:r.dauPerMau||0,
+   wauPerMau:r.wauPerMau||0,
+   dauPerWau:r.dauPerWau||0,
+  })).sort((a,b)=>a.date.localeCompare(b.date));
+  const heatmap=rowsOf(heatRep).map(r=>({
+   dayOfWeek:parseInt(r.dayOfWeek,10),
+   hour:parseInt(r.hour,10),
+   sessions:r.sessions||0,
+   users:r.activeUsers||0,
+   views:r.screenPageViews||0,
+   engaged:r.engagedSessions||0,
+  })).filter(c=>c.dayOfWeek>=0&&c.dayOfWeek<=6&&c.hour>=0&&c.hour<=23);
+  const shiftDate=(base:string,deltaDays:number)=>new Date(Date.parse(base+'T00:00:00Z')+deltaDays*86400000).toISOString().slice(0,10);
+  const buildCohortReq=(granularity:'WEEKLY'|'DAILY',countCohorts:number,endOffset:number)=>{
+   const span=granularity==='WEEKLY'?7:1;
+   const cohorts=[];
+   for(let i=countCohorts-1;i>=0;i--){
+    const endDate=shiftDate(w.end,-i*span);
+    const startDate=shiftDate(endDate,-(span-1));
+    cohorts.push({name:granularity==='WEEKLY'?`${startDate}~${endDate}`:endDate,dimension:'firstSessionDate',dateRange:{startDate,endDate}});
+   }
+   return {
+    dimensions:[{name:'cohort'},{name:granularity==='WEEKLY'?'cohortNthWeek':'cohortNthDay'}],
+    metrics:[{name:'cohortActiveUsers'},{name:'cohortTotalUsers'}],
+    cohortSpec:{cohorts,cohortsRange:{granularity,startOffset:0,endOffset}},
+    ...(extraFilter?{dimensionFilter:extraFilter}:{}),
+    limit:'500',
+   };
+  };
+  const parseCohort=(rep,nthDim:string,maxOffset:number)=>{
+   const by=new Map();
+   for(const r of rowsOf(rep)){
+    const name=String(r.cohort||''),nth=parseInt(r[nthDim],10);
+    if(!name||!Number.isFinite(nth)||nth<0||nth>maxOffset)continue;
+    let entry=by.get(name);
+    if(!entry){entry={cohort:name,total:0,offsets:Array(maxOffset+1).fill(null)};by.set(name,entry);}
+    if(r.cohortTotalUsers>entry.total)entry.total=r.cohortTotalUsers;
+    entry.offsets[nth]=r.cohortActiveUsers||0;
+   }
+   return [...by.values()].sort((a,b)=>a.cohort.localeCompare(b.cohort));
+  };
+  const safeCohort=async(req)=>{
+   try{return await this.post(id,property,'runReport',req);}
+   catch(e){
+    // Retry without extraFilter if GA4 refuses cohort + dimensionFilter combo.
+    if(req.dimensionFilter&&e?.status===400){const {dimensionFilter:_,...plain}=req;try{return await this.post(id,property,'runReport',plain);}catch{return null;}}
+    return null;
+   }
+  };
+  const [weeklyRep,dailyRep]=await Promise.all([
+   safeCohort(buildCohortReq('WEEKLY',6,5)),
+   safeCohort(buildCohortReq('DAILY',8,7)),
+  ]);
+  return {
+   stickiness,
+   heatmap,
+   weeklyCohort:parseCohort(weeklyRep,'cohortNthWeek',5),
+   dailyCohort:parseCohort(dailyRep,'cohortNthDay',7),
+   missing:[],
+   complete:Boolean(stickRep&&heatRep),
+  };}
+
+ // Audience demographics & interests (subject to Google Signals / privacy thresholding).
+ demographics(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[];trafficMode?:TrafficMode;hosts?:string[]}={}){
+  const trafficMode=normalizeTrafficMode(options.trafficMode),hosts=normalizeHosts(options.hosts);
+  const keyExtra=trafficMode==='all'&&!hosts.length?[]:[trafficMode,hosts];
+  return this.periodPart('demographics',id,property,w,{...options,keyExtra},async()=>{
+   const filter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:options.cutoff,settledThrough:options.settledThrough,view:options.view});
+   return this.readDemographics(id,property,w,filter);
+  });}
+ async readDemographics(id,property,w,extraFilter?){
+  const current=[range(w.start,w.end)];
+  const DEMO_METRICS=['activeUsers','newUsers','sessions','engagedSessions','userEngagementDuration','keyEvents'];
+  const [ageRep,genderRep,interestRep]=await this.batch(id,property,[
+   request(['userAgeBracket'],DEMO_METRICS,current,'sessions',20,extraFilter),
+   request(['userGender'],DEMO_METRICS,current,'sessions',10,extraFilter),
+   request(['brandingInterest'],DEMO_METRICS,current,'sessions',50,extraFilter),
+  ]);
+  const mapDemo=(rep,dim:string)=>rowsOf(rep).map(r=>({key:r[dim],dims:{[dim]:r[dim]},...values(r)}));
+  const thresholded=Boolean(ageRep?.metadata?.subjectToThresholding||genderRep?.metadata?.subjectToThresholding||interestRep?.metadata?.subjectToThresholding);
+  return {
+   tables:{age:mapDemo(ageRep,'userAgeBracket'),gender:mapDemo(genderRep,'userGender'),interest:mapDemo(interestRep,'brandingInterest')},
+   thresholded,
+   missing:[],
+   complete:Boolean(ageRep||genderRep||interestRep),
+  };}
+
+ // Google Ads spend/clicks/impressions/keywords + Revenue & channel ROI.
+ adsRevenue(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[];trafficMode?:TrafficMode;hosts?:string[]}={}){
+  const trafficMode=normalizeTrafficMode(options.trafficMode),hosts=normalizeHosts(options.hosts);
+  const keyExtra=trafficMode==='all'&&!hosts.length?[]:[trafficMode,hosts];
+  return this.periodPart('ads-revenue',id,property,w,{...options,keyExtra},async()=>{
+   const filter=await this.resolveTrafficFilter(id,property,w,{trafficMode,hosts,cutoff:options.cutoff,settledThrough:options.settledThrough,view:options.view});
+   return this.readAdsRevenue(id,property,w,filter);
+  });}
+ async readAdsRevenue(id,property,w,extraFilter?){
+  const current=[range(w.start,w.end)];
+  const ADS_METRICS=['advertiserAdCost','advertiserAdClicks','advertiserAdImpressions','sessions','engagedSessions','keyEvents','totalRevenue'];
+  const [sumRep,campRep,adGrpRep,kwRep,revChRep]=await this.batch(id,property,[
+   request([],['advertiserAdCost','advertiserAdClicks','advertiserAdImpressions','advertiserAdCostPerClick','returnOnAdSpend','totalRevenue','purchaseRevenue','transactions','sessions','keyEvents'],current,null,null,undefined),
+   request(['sessionGoogleAdsCampaignName'],ADS_METRICS,current,'advertiserAdCost',100,undefined),
+   request(['sessionGoogleAdsAdGroupName'],ADS_METRICS,current,'advertiserAdCost',100,undefined),
+   request(['sessionGoogleAdsKeyword'],ADS_METRICS,current,'advertiserAdCost',100,undefined),
+   request(['sessionDefaultChannelGroup'],['sessions','activeUsers','transactions','totalRevenue','purchaseRevenue','keyEvents'],current,'totalRevenue',50,extraFilter),
+  ]);
+  const sRow=rowsOf(sumRep)[0]||{};
+  const currencyCode=sumRep?.metadata?.currencyCode||'USD';
+  const mapAds=(rep,dim:string)=>rowsOf(rep).filter(r=>{const name=String(r[dim]||'').trim();return name&&name!=='(not set)'||(r.advertiserAdCost>0||r.advertiserAdClicks>0||r.advertiserAdImpressions>0);}).map(r=>{
+   const cost=r.advertiserAdCost||0,clicks=r.advertiserAdClicks||0,impressions=r.advertiserAdImpressions||0,revenue=r.totalRevenue||0;
+   return {
+    key:String(r[dim]||'(not set)'),
+    cost,clicks,impressions,
+    cpc:clicks?cost/clicks:null,
+    ctr:impressions?clicks/impressions:null,
+    sessions:r.sessions||0,
+    engaged:r.engagedSessions||0,
+    keyEvents:r.keyEvents||0,
+    revenue,
+    roas:cost>0?revenue/cost:null,
+   };
+  });
+  const revenueByChannel=rowsOf(revChRep).map(r=>({
+   channel:String(r.sessionDefaultChannelGroup||'(not set)'),
+   sessions:r.sessions||0,
+   users:r.activeUsers||0,
+   transactions:r.transactions||0,
+   revenue:r.totalRevenue||0,
+   purchaseRevenue:r.purchaseRevenue||0,
+   keyEvents:r.keyEvents||0,
+  }));
+  return {
+   currencyCode,
+   summary:{
+    cost:sRow.advertiserAdCost||0,
+    clicks:sRow.advertiserAdClicks||0,
+    impressions:sRow.advertiserAdImpressions||0,
+    cpc:sRow.advertiserAdClicks?(sRow.advertiserAdCost||0)/sRow.advertiserAdClicks:null,
+    ctr:sRow.advertiserAdImpressions?(sRow.advertiserAdClicks||0)/sRow.advertiserAdImpressions:null,
+    revenue:sRow.totalRevenue||0,
+    purchaseRevenue:sRow.purchaseRevenue||0,
+    transactions:sRow.transactions||0,
+    roas:(sRow.advertiserAdCost||0)>0?(sRow.totalRevenue||0)/sRow.advertiserAdCost:null,
+    keyEvents:sRow.keyEvents||0,
+   },
+   campaigns:mapAds(campRep,'sessionGoogleAdsCampaignName'),
+   adGroups:mapAds(adGrpRep,'sessionGoogleAdsAdGroupName'),
+   keywords:mapAds(kwRep,'sessionGoogleAdsKeyword'),
+   revenueByChannel,
+   missing:[],
+   complete:Boolean(sumRep||revChRep),
+  };}
+
+ // Strict sequential funnel via GA4 Data API v1alpha:runFunnelReport.
+ eventFunnel(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[];steps?:{name:string;events:string[]}[];breakdown?:string;openFunnel?:boolean;hosts?:string[]}={}){
+  const steps=(options.steps||[]).filter(s=>s&&s.name&&Array.isArray(s.events)&&s.events.length).slice(0,8);
+  const breakdown=['deviceCategory','country','sessionDefaultChannelGroup'].includes(String(options.breakdown||''))?String(options.breakdown):'';
+  const openFunnel=options.openFunnel===true;
+  const hosts=normalizeHosts(options.hosts);
+  const keyExtra=[steps,breakdown,openFunnel,hosts];
+  return this.periodPart('event-funnel',id,property,w,{...options,keyExtra},()=>this.readEventFunnel(id,property,w,{steps,breakdown,openFunnel,hosts}));}
+ async readEventFunnel(id,property,w,{steps,breakdown,openFunnel,hosts}:{steps:{name:string;events:string[]}[];breakdown:string;openFunnel:boolean;hosts:string[]}){
+  if(steps.length<2)return {steps:[],breakdowns:[],nextActions:{},missing:[],complete:true};
+  const funnelSteps=steps.map(s=>({
+   name:s.name,
+   isDirectlyFollowedBy:false,
+   filterExpression:s.events.length===1
+    ?{funnelEventFilter:{eventName:s.events[0]}}
+    :{orGroup:{expressions:s.events.map(eventName=>({funnelEventFilter:{eventName}}))}},
+  }));
+  const body:Record<string,unknown>={
+   dateRanges:[range(w.start,w.end)],
+   funnel:{isOpenFunnel:openFunnel,steps:funnelSteps},
+   funnelNextAction:{nextActionDimension:{name:'eventName'},limit:5},
+  };
+  if(breakdown)body.funnelBreakdown={breakdownDimension:{name:breakdown},limit:8};
+  if(hosts.length){
+   body.dimensionFilter={filter:{fieldName:'hostName',inListFilter:{values:hosts,caseSensitive:false}}};
+  }
+  const res=await this.post(id,property,'runFunnelReport',body,DATA_ALPHA);
+  const tableRowsRaw=res?.funnelTable?.rows||[];
+  const stepMap=new Map<string,{name:string;users:number;completionRate:number;abandonments:number;abandonmentRate:number;breakdown:Record<string,{users:number;completionRate:number}>}>();
+  const breakdownKeys=new Set<string>();
+  for(const r of tableRowsRaw){
+   const stepName=String(r.dimensionValues?.[0]?.value||'');
+   const bdVal=breakdown?String(r.dimensionValues?.[1]?.value||'RESERVED_TOTAL'):'RESERVED_TOTAL';
+   const users=num(r.metricValues?.[0]?.value);
+   const compRate=num(r.metricValues?.[1]?.value);
+   const aband=num(r.metricValues?.[2]?.value);
+   const abandRate=num(r.metricValues?.[3]?.value);
+   if(!stepMap.has(stepName))stepMap.set(stepName,{name:stepName,users:0,completionRate:0,abandonments:0,abandonmentRate:0,breakdown:{}});
+   const entry=stepMap.get(stepName)!;
+   if(bdVal==='RESERVED_TOTAL'){
+    entry.users=users;entry.completionRate=compRate;entry.abandonments=aband;entry.abandonmentRate=abandRate;
+   }else{
+    breakdownKeys.add(bdVal);
+    entry.breakdown[bdVal]={users,completionRate:compRate};
+   }
+  }
+  const nextActions:Record<string,{action:string;users:number}[]>={};
+  for(const r of (res?.funnelVisualization?.rows||[])){
+   const stepName=String(r.dimensionValues?.[0]?.value||'');
+   const action=String(r.dimensionValues?.[1]?.value||'');
+   const users=num(r.metricValues?.[0]?.value);
+   if(!stepName||!action||action==='RESERVED_TOTAL')continue;
+   if(!nextActions[stepName])nextActions[stepName]=[];
+   nextActions[stepName].push({action,users});
+  }
+  const parsedSteps=[...stepMap.values()];
+  const firstUsers=parsedSteps[0]?.users||0;
+  return {
+   steps:parsedSteps.map((s,idx)=>({...s,rateFromStart:firstUsers?s.users/firstUsers:0,nextActions:nextActions[s.name]||[],stepIndex:idx})),
+   breakdowns:[...breakdownKeys],
+   breakdownDimension:breakdown||null,
+   openFunnel,
+   missing:[],
+   complete:true,
+  };}
+
  // AI Search › AI traffic over the same window, with the same lifetime and its own family (ai-traffic.ts).
  aiTraffic(id:string|number,property:string,w:unknown,options:{cutoff?:string;settledThrough?:string;view?:unknown[];trafficMode?:TrafficMode;hosts?:string[]}={}){
   const trafficMode=normalizeTrafficMode(options.trafficMode),hosts=normalizeHosts(options.hosts);

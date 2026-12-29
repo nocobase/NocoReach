@@ -56,7 +56,11 @@ import {
   SavedReportNote,
 } from '#components/reach/states';
 import { savedCopyNote } from '../../../shared/google-cache.js';
+import { Segmented } from '#components/reach/segmented';
 import { Tag } from '#components/reach/tag';
+import { AdsRevenuePanel } from './ads-revenue';
+import { PageFlowExplorer } from './page-flow';
+import { RetentionTabPanel } from './retention';
 import { Delta } from '#components/reach/delta';
 import { formatDate, formatPercent } from '#lib/format';
 import { safeLink } from '../analytics';
@@ -85,6 +89,8 @@ import {
   show,
   special,
   trendPoints,
+  type AcquisitionExtraReport,
+  type DemographicsReport,
   type IntegrityHost,
   type IntegrityReport,
   type MetricKey,
@@ -101,20 +107,33 @@ type ViewId =
   | 'sourceMedium'
   | 'campaign'
   | 'ai'
+  | 'referrerUrl'
+  | 'utmContent'
+  | 'utmTerm'
   | 'landing'
   | 'page'
+  | 'flow'
   | 'event'
   | 'country'
   | 'city'
   | 'language'
+  | 'age'
+  | 'gender'
+  | 'interest'
   | 'device'
+  | 'resolution'
+  | 'deviceModel'
   | 'browser'
-  | 'os';
+  | 'browserVersion'
+  | 'os'
+  | 'osVersion';
 // `label` is a translation key.
 type View = {
   id: ViewId;
   label: string;
-  table: TableName;
+  table: TableName | 'extra';
+  extraKey?: string;
+  drawerDisabled?: boolean;
   text: (r: Row) => string;
   name?: (r: Row) => ReactNode;
 };
@@ -124,19 +143,24 @@ const VIEWS: Record<ViewId, View> = {
     id: 'channel',
     label: 'dataWebsite.channel',
     table: 'channel',
-    text: (r) => channelName(r.dims.sessionDefaultChannelGroup),
+    text: (r) =>
+      channelName(
+        r.dims.sessionDefaultChannelGroup ||
+          r.dims.firstUserDefaultChannelGroup ||
+          '',
+      ),
   },
   sourceMedium: {
     id: 'sourceMedium',
     label: 'dataWebsite.sourceMedium',
     table: 'sourceMedium',
     text: (r) =>
-      `${special(r.dims.sessionSource)} / ${special(r.dims.sessionMedium)}`,
+      `${special(r.dims.sessionSource || r.dims.firstUserSource || '')} / ${special(r.dims.sessionMedium || r.dims.firstUserMedium || '')}`,
     name: (r) => (
       <span className='flex items-center gap-1.5'>
-        {special(r.dims.sessionSource)}
+        {special(r.dims.sessionSource || r.dims.firstUserSource || '')}
         <span className='text-muted-foreground'>
-          / {special(r.dims.sessionMedium)}
+          / {special(r.dims.sessionMedium || r.dims.firstUserMedium || '')}
         </span>
         {r.ai ? <Tag tone='violet'>{aiName(r.ai)}</Tag> : null}
       </span>
@@ -146,7 +170,10 @@ const VIEWS: Record<ViewId, View> = {
     id: 'campaign',
     label: 'dataWebsite.campaign',
     table: 'campaign',
-    text: (r) => special(r.dims.sessionCampaignName),
+    text: (r) =>
+      special(
+        r.dims.sessionCampaignName || r.dims.firstUserCampaignName || '',
+      ),
   },
   ai: {
     id: 'ai',
@@ -163,6 +190,48 @@ const VIEWS: Record<ViewId, View> = {
         </span>
       </span>
     ),
+  },
+  referrerUrl: {
+    id: 'referrerUrl',
+    label: 'dataWebsite.referrerUrl',
+    table: 'extra',
+    extraKey: 'referrerUrl',
+    drawerDisabled: true,
+    text: (r) => special(r.dims.pageReferrer),
+    name: (r) => {
+      const url = r.dims.pageReferrer || '';
+      const href = safeLink(url);
+      return href ? (
+        <a
+          href={href}
+          target='_blank'
+          rel='noopener noreferrer'
+          className='inline-flex max-w-md items-center gap-1 truncate font-mono text-xs text-primary hover:underline'
+          title={url}
+        >
+          <span className='truncate'>{url.replace(/^https?:\/\//i, '')}</span>
+          <ArrowUpRight className='size-3 shrink-0' />
+        </a>
+      ) : (
+        special(url)
+      );
+    },
+  },
+  utmContent: {
+    id: 'utmContent',
+    label: 'dataWebsite.utmContent',
+    table: 'extra',
+    extraKey: 'utmContent',
+    drawerDisabled: true,
+    text: (r) => special(r.dims.sessionManualAdContent),
+  },
+  utmTerm: {
+    id: 'utmTerm',
+    label: 'dataWebsite.utmTerm',
+    table: 'extra',
+    extraKey: 'utmTerm',
+    drawerDisabled: true,
+    text: (r) => special(r.dims.sessionManualTerm),
   },
   landing: {
     id: 'landing',
@@ -185,6 +254,13 @@ const VIEWS: Record<ViewId, View> = {
         ) : null}
       </span>
     ),
+  },
+  flow: {
+    id: 'flow',
+    label: 'dataWebsite.pageFlow',
+    table: 'extra',
+    drawerDisabled: true,
+    text: () => '',
   },
   event: {
     id: 'event',
@@ -255,11 +331,86 @@ const VIEWS: Record<ViewId, View> = {
     table: 'language',
     text: (r) => languageName(r.dims.languageCode, r.dims.language),
   },
+  age: {
+    id: 'age',
+    label: 'dataWebsite.demoAge',
+    table: 'extra',
+    extraKey: 'age',
+    drawerDisabled: true,
+    text: (r) => special(r.dims.userAgeBracket),
+  },
+  gender: {
+    id: 'gender',
+    label: 'dataWebsite.demoGender',
+    table: 'extra',
+    extraKey: 'gender',
+    drawerDisabled: true,
+    text: (r) => special(r.dims.userGender),
+  },
+  interest: {
+    id: 'interest',
+    label: 'dataWebsite.demoInterest',
+    table: 'extra',
+    extraKey: 'interest',
+    drawerDisabled: true,
+    text: (r) => special(r.dims.brandingInterest),
+  },
   device: {
     id: 'device',
     label: 'dataWebsite.device',
     table: 'device',
     text: (r) => deviceName(r.dims.deviceCategory),
+  },
+  resolution: {
+    id: 'resolution',
+    label: 'dataWebsite.screenResolution',
+    table: 'resolution',
+    text: (r) =>
+      `${special(r.dims.screenResolution)} ${deviceName(r.dims.deviceCategory)}`,
+    name: (r) => (
+      <span className='inline-flex items-center gap-1.5'>
+        <span className='font-mono'>{special(r.dims.screenResolution)}</span>
+        <Tag tone='slate'>{deviceName(r.dims.deviceCategory)}</Tag>
+      </span>
+    ),
+  },
+  deviceModel: {
+    id: 'deviceModel',
+    label: 'dataWebsite.deviceModel',
+    table: 'deviceModel',
+    text: (r) => {
+      const brand = r.dims.mobileDeviceBranding;
+      const model = r.dims.mobileDeviceModel;
+      if (brand && model) return `${brand} · ${model}`;
+      if (model) return model;
+      if (brand) return `${brand} · ${$t('dataWebsite.desktopOrUnknownModel')}`;
+      return special('');
+    },
+    name: (r) => {
+      const brand = r.dims.mobileDeviceBranding;
+      const model = r.dims.mobileDeviceModel;
+      if (brand && model) {
+        return (
+          <span>
+            {brand}
+            <span className='text-muted-foreground'> · {model}</span>
+          </span>
+        );
+      }
+      if (model) return model;
+      if (brand) {
+        return (
+          <span>
+            {brand}
+            <span className='text-muted-foreground'>
+              {' '}
+              · {$t('dataWebsite.desktopOrUnknownModel')}
+            </span>
+          </span>
+        );
+      }
+      return special('');
+    },
   },
   browser: {
     id: 'browser',
@@ -267,11 +418,34 @@ const VIEWS: Record<ViewId, View> = {
     table: 'browser',
     text: (r) => special(r.dims.browser),
   },
+  browserVersion: {
+    id: 'browserVersion',
+    label: 'dataWebsite.browserVersion',
+    table: 'browserVersion',
+    text: (r) =>
+      `${special(r.dims.browser)} ${r.dims.browserVersion ? r.dims.browserVersion : ''}`.trim(),
+    name: (r) => (
+      <span>
+        {special(r.dims.browser)}
+        {r.dims.browserVersion ? (
+          <span className='ml-1.5 font-mono text-xs text-muted-foreground'>
+            {r.dims.browserVersion}
+          </span>
+        ) : null}
+      </span>
+    ),
+  },
   os: {
     id: 'os',
     label: 'dataWebsite.operatingSystem',
     table: 'os',
     text: (r) => special(r.dims.operatingSystem),
+  },
+  osVersion: {
+    id: 'osVersion',
+    label: 'dataWebsite.osVersion',
+    table: 'osVersion',
+    text: (r) => special(r.dims.operatingSystemWithVersion),
   },
 };
 const AUDIENCE: MetricKey[] = [
@@ -289,11 +463,20 @@ const TABS: {
   views: ViewId[];
   columns: MetricKey[];
   queries?: boolean;
+  customPanel?: 'ads' | 'retention';
 }[] = [
   {
     id: 'acquisition',
     label: 'dataWebsite.trafficAcquisition',
-    views: ['channel', 'sourceMedium', 'campaign', 'ai'],
+    views: [
+      'channel',
+      'sourceMedium',
+      'campaign',
+      'ai',
+      'referrerUrl',
+      'utmContent',
+      'utmTerm',
+    ],
     columns: [
       'sessions',
       'users',
@@ -305,22 +488,16 @@ const TABS: {
     ],
   },
   {
-    id: 'landing',
-    label: 'dataWebsite.landingPages',
-    views: ['landing'],
-    columns: [
-      'sessions',
-      'users',
-      'newUsers',
-      'engagementRate',
-      'sessionTime',
-      'keyEvents',
-    ],
+    id: 'ads',
+    label: 'dataWebsite.adsAndRevenue',
+    views: [],
+    columns: [],
+    customPanel: 'ads',
   },
   {
     id: 'pages',
     label: 'dataWebsite.pagesReport',
-    views: ['page'],
+    views: ['page', 'landing', 'flow'],
     columns: [
       'views',
       'users',
@@ -332,6 +509,13 @@ const TABS: {
     queries: true,
   },
   {
+    id: 'retention',
+    label: 'dataWebsite.retentionTab',
+    views: [],
+    columns: [],
+    customPanel: 'retention',
+  },
+  {
     id: 'events',
     label: 'dataWebsite.eventsReport',
     views: ['event'],
@@ -339,14 +523,22 @@ const TABS: {
   },
   {
     id: 'geo',
-    label: 'dataWebsite.geography',
-    views: ['country', 'city', 'language'],
+    label: 'dataWebsite.audience',
+    views: ['country', 'city', 'language', 'age', 'gender', 'interest'],
     columns: AUDIENCE,
   },
   {
     id: 'tech',
     label: 'dataWebsite.tech',
-    views: ['device', 'browser', 'os'],
+    views: [
+      'device',
+      'resolution',
+      'deviceModel',
+      'browser',
+      'browserVersion',
+      'os',
+      'osVersion',
+    ],
     columns: AUDIENCE,
   },
 ];
@@ -391,6 +583,8 @@ function metricShare(
 }
 
 type EventKindFilter = 'all' | 'custom' | 'key';
+type ResolutionDeviceFilter = 'all' | 'desktop' | 'mobile' | 'tablet';
+type DeviceModelFilter = 'models' | 'all';
 
 export function ReportCard({
   report,
@@ -426,6 +620,10 @@ export function ReportCard({
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [eventFilter, setEventFilter] = useState<EventKindFilter>('all');
+  const [acqScope, setAcqScope] = useState<'session' | 'firstUser'>('session');
+  const [resDeviceFilter, setResDeviceFilter] =
+    useState<ResolutionDeviceFilter>('all');
+  const [modelFilter, setModelFilter] = useState<DeviceModelFilter>('models');
   const prodHosts = useMemo(
     () => (integrity?.hosts ?? []).filter((h) => !h.isNonProd),
     [integrity],
@@ -435,15 +633,94 @@ export function ReportCard({
     [integrity],
   );
   const showSitesTab = prodHosts.length > 0;
-  const activeTabId = params.get('tab');
+  const rawTabId = params.get('tab');
+  // Preserve legacy `?tab=landing` deep links by routing them to Pages › Landing pages.
+  const activeTabId = rawTabId === 'landing' ? 'pages' : rawTabId;
   const isSitesTab = showSitesTab && activeTabId === 'sites';
   const tab = TABS.find((t) => t.id === activeTabId) ?? TABS[0];
+  const requestedBy =
+    rawTabId === 'landing' && !params.get('by') ? 'landing' : params.get('by');
   const view =
-    VIEWS[
-      (tab.views as string[]).includes(params.get('by') || '')
-        ? (params.get('by') as ViewId)
-        : tab.views[0]
-    ];
+    tab.views.length > 0
+      ? VIEWS[
+          (tab.views as string[]).includes(requestedBy || '')
+            ? (requestedBy as ViewId)
+            : tab.views[0]
+        ]
+      : VIEWS.channel;
+  const supportsFirstUser =
+    tab.id === 'acquisition' &&
+    (view.id === 'channel' ||
+      view.id === 'sourceMedium' ||
+      view.id === 'campaign');
+  const needsAcqExtra =
+    !isSitesTab &&
+    tab.id === 'acquisition' &&
+    (view.id === 'referrerUrl' ||
+      view.id === 'utmContent' ||
+      view.id === 'utmTerm' ||
+      (supportsFirstUser && acqScope === 'firstUser'));
+  const needsDemographics =
+    !isSitesTab &&
+    tab.id === 'geo' &&
+    (view.id === 'age' || view.id === 'gender' || view.id === 'interest');
+  const extraFilterKey = `${trafficMode}:${hosts.join(',')}`;
+  const {
+    data: acqExtra,
+    error: acqExtraError,
+    reload: reloadAcqExtra,
+  } = useFreshData<AcquisitionExtraReport>(
+    needsAcqExtra && projectId
+      ? `data-view:acq-extra:${projectId}:${propertyId}:${JSON.stringify(range)}:${extraFilterKey}:v1`
+      : null,
+    () =>
+      api.action<AcquisitionExtraReport>(
+        'nrDataViews',
+        'websiteAcquisitionExtra',
+        {
+          method: 'POST',
+          body: {
+            projectId,
+            ...range,
+            ...(trafficMode !== 'all' ? { trafficMode } : {}),
+            ...(hosts.length ? { hosts } : {}),
+            acceptSaved: true,
+          },
+          unwrap: 'data',
+        },
+      ),
+    {
+      staleTime: GA4_HISTORY_CACHE_MS,
+      retryDelay: GA4_PARTIAL_CACHE_MS,
+      expiresAt: ga4CacheExpiry,
+    },
+  );
+  const {
+    data: demoData,
+    error: demoError,
+    reload: reloadDemo,
+  } = useFreshData<DemographicsReport>(
+    needsDemographics && projectId
+      ? `data-view:demographics:${projectId}:${propertyId}:${JSON.stringify(range)}:${extraFilterKey}:v1`
+      : null,
+    () =>
+      api.action<DemographicsReport>('nrDataViews', 'websiteDemographics', {
+        method: 'POST',
+        body: {
+          projectId,
+          ...range,
+          ...(trafficMode !== 'all' ? { trafficMode } : {}),
+          ...(hosts.length ? { hosts } : {}),
+          acceptSaved: true,
+        },
+        unwrap: 'data',
+      }),
+    {
+      staleTime: GA4_HISTORY_CACHE_MS,
+      retryDelay: GA4_PARTIAL_CACHE_MS,
+      expiresAt: ga4CacheExpiry,
+    },
+  );
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Row | null>(null);
   const set = (next: { tab?: string; by?: string }) => {
@@ -464,21 +741,71 @@ export function ReportCard({
     rest?.window?.start === report.window?.start &&
     rest?.window?.end === report.window?.end;
   const holder =
-    report.tables?.[view.table] !== undefined ||
-    report.missing?.includes(view.table)
+    needsAcqExtra || needsDemographics
       ? report
-      : rest
-        ? {
-            ...report,
-            tables: rest.tables,
-            window: rest.window ?? report.window,
-            cutoff: rest.cutoff ?? report.cutoff,
-            settledThrough: rest.settledThrough ?? report.settledThrough,
-            queriesWindow: rest.queriesWindow ?? report.queriesWindow,
-            totals: sameDays ? report.totals : undefined,
-          }
+      : view.table !== 'extra' &&
+          (report.tables?.[view.table] !== undefined ||
+            report.missing?.includes(view.table))
+        ? report
+        : rest
+          ? {
+              ...report,
+              tables: rest.tables,
+              window: rest.window ?? report.window,
+              cutoff: rest.cutoff ?? report.cutoff,
+              settledThrough: rest.settledThrough ?? report.settledThrough,
+              queriesWindow: rest.queriesWindow ?? report.queriesWindow,
+              totals: sameDays ? report.totals : undefined,
+            }
+          : undefined;
+  const firstUserTableKey =
+    view.id === 'channel'
+      ? 'firstChannel'
+      : view.id === 'sourceMedium'
+        ? 'firstSourceMedium'
+        : 'firstCampaign';
+  const all = needsAcqExtra
+    ? acqExtra?.tables?.[
+        (view.extraKey ?? firstUserTableKey) as keyof NonNullable<
+          AcquisitionExtraReport['tables']
+        >
+      ]
+    : needsDemographics
+      ? demoData?.tables?.[
+          view.extraKey as keyof NonNullable<DemographicsReport['tables']>
+        ]
+      : view.table !== 'extra'
+        ? holder?.tables?.[view.table]
         : undefined;
-  const all = holder?.tables?.[view.table];
+  const activeColumns: MetricKey[] =
+    tab.id === 'pages' && view.id === 'landing'
+      ? [
+          'sessions',
+          'users',
+          'newUsers',
+          'engagementRate',
+          'sessionTime',
+          'keyEvents',
+        ]
+      : needsAcqExtra && supportsFirstUser && acqScope === 'firstUser'
+        ? [
+            'sessions',
+            'users',
+            'newUsers',
+            'engagementRate',
+            'sessionTime',
+            'keyEvents',
+          ]
+        : tab.columns;
+  const rowDrawerDisabled =
+    Boolean(view.drawerDisabled) ||
+    (supportsFirstUser && acqScope === 'firstUser');
+  const hasSpecificModels = useMemo(
+    () =>
+      view.id === 'deviceModel' &&
+      (all ?? []).some((r) => Boolean(r.dims.mobileDeviceModel)),
+    [all, view.id],
+  );
   const rows = useMemo(
     () =>
       (all ?? [])
@@ -489,10 +816,31 @@ export function ReportCard({
           if (eventFilter === 'key') return (r.keyEvents ?? 0) > 0;
           return true;
         })
+        .filter((r) => {
+          if (view.id !== 'resolution' || resDeviceFilter === 'all') return true;
+          return r.dims.deviceCategory === resDeviceFilter;
+        })
+        .filter((r) => {
+          if (
+            view.id !== 'deviceModel' ||
+            modelFilter === 'all' ||
+            !hasSpecificModels
+          )
+            return true;
+          return Boolean(r.dims.mobileDeviceModel);
+        })
         .filter((r) =>
           view.text(r).toLowerCase().includes(query.toLowerCase()),
         ),
-    [all, view, query, eventFilter],
+    [
+      all,
+      view,
+      query,
+      eventFilter,
+      resDeviceFilter,
+      modelFilter,
+      hasSpecificModels,
+    ],
   );
   const filteredHosts = useMemo(
     () =>
@@ -513,6 +861,18 @@ export function ReportCard({
         onValueChange={(v) => set({ tab: v })}
         tools={
           <>
+            {/* Session vs First-User attribution toggle on Acquisition channel/source/campaign */}
+            {!isSitesTab && supportsFirstUser ? (
+              <Segmented
+                label={$t('dataWebsite.attributionScope')}
+                value={acqScope}
+                onChange={(v) => setAcqScope(v as 'session' | 'firstUser')}
+                options={[
+                  { id: 'session', label: $t('dataWebsite.scopeSession') },
+                  { id: 'firstUser', label: $t('dataWebsite.scopeFirstUser') },
+                ]}
+              />
+            ) : null}
             {/* Event filter pills for separating custom & key events from GA4 automatic events. */}
             {!isSitesTab && tab.id === 'events' ? (
               <div
@@ -553,6 +913,69 @@ export function ReportCard({
                 </Button>
               </div>
             ) : null}
+            {/* Screen resolution device filter pills */}
+            {!isSitesTab && tab.id === 'tech' && view.id === 'resolution' ? (
+              <div
+                className='flex items-center gap-1'
+                role='group'
+                aria-label={$t('dataWebsite.device')}
+              >
+                {(
+                  [
+                    ['all', 'dataWebsite.eventFilterAll'],
+                    ['desktop', 'dataWebsite.deviceDesktop'],
+                    ['mobile', 'dataWebsite.deviceMobile'],
+                    ['tablet', 'dataWebsite.deviceTablet'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type='button'
+                    aria-pressed={resDeviceFilter === id}
+                    onClick={() => setResDeviceFilter(id)}
+                    className={`h-8 rounded-md border px-2 text-xs transition-colors ${
+                      resDeviceFilter === id
+                        ? 'border-primary bg-muted font-medium text-foreground'
+                        : 'border-border text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {$t(label)}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {/* Device model filter pills (mobile models vs all including desktop) */}
+            {!isSitesTab &&
+            tab.id === 'tech' &&
+            view.id === 'deviceModel' &&
+            hasSpecificModels ? (
+              <div
+                className='flex items-center gap-1'
+                role='group'
+                aria-label={$t('dataWebsite.deviceModel')}
+              >
+                {(
+                  [
+                    ['models', 'dataWebsite.deviceModelsOnly'],
+                    ['all', 'dataWebsite.eventFilterAll'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type='button'
+                    aria-pressed={modelFilter === id}
+                    onClick={() => setModelFilter(id)}
+                    className={`h-8 rounded-md border px-2 text-xs transition-colors ${
+                      modelFilter === id
+                        ? 'border-primary bg-muted font-medium text-foreground'
+                        : 'border-border text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {$t(label)}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             {/* One row of tabs; how a tab's table is broken down is a dropdown in its toolbar, not a second row of
             buttons (UI review 2026-10-22). */}
             {!isSitesTab && tab.views.length > 1 ? (
@@ -583,8 +1006,10 @@ export function ReportCard({
                 </SelectContent>
               </Select>
             ) : null}
-            {/* Nothing to search while the table is still being read or failed to arrive. */}
-            {isSitesTab || holder ? (
+            {/* Nothing to search while the table is still being read, on custom panels, or failed to arrive. */}
+            {!tab.customPanel &&
+            view.id !== 'flow' &&
+            (isSitesTab || holder) ? (
               <label className='relative flex items-center'>
                 <Search className='pointer-events-none absolute left-2.5 size-4 text-muted-foreground' />
                 <Input
@@ -617,9 +1042,10 @@ export function ReportCard({
           </TabsTrigger>
         ))}
       </DataTableTabs>
-      {/* Multi-site aggregation notice on Landing pages and Pages tabs when all production sites are merged. */}
+      {/* Multi-site aggregation notice on Landing pages and Pages views when all production sites are merged. */}
       {!isSitesTab &&
-      (tab.id === 'landing' || tab.id === 'pages') &&
+      tab.id === 'pages' &&
+      view.id !== 'flow' &&
       prodHosts.length > 1 &&
       hosts.length === 0 ? (
         <p className='border-b border-border bg-muted/20 px-4 py-2 text-xs text-muted-foreground'>
@@ -627,7 +1053,11 @@ export function ReportCard({
         </p>
       ) : null}
       {/* A table of `rest` says when it is a saved copy, here rather than above the figures, which may be newer. */}
-      {!isSitesTab && holder && holder !== report ? (
+      {!isSitesTab &&
+      !tab.customPanel &&
+      view.id !== 'flow' &&
+      holder &&
+      holder !== report ? (
         <div className='px-4 pt-3 empty:hidden'>
           <SavedReportNote {...savedCopyNote(rest)} />
         </div>
@@ -641,6 +1071,74 @@ export function ReportCard({
           onToggleHost={onToggleHost}
           onClearHosts={onClearHosts}
         />
+      ) : tab.customPanel === 'ads' ? (
+        <AdsRevenuePanel
+          projectId={projectId}
+          propertyId={propertyId}
+          range={range}
+          trafficMode={trafficMode}
+          hosts={hosts}
+        />
+      ) : tab.customPanel === 'retention' ? (
+        <RetentionTabPanel
+          projectId={projectId}
+          propertyId={propertyId}
+          range={range}
+          trafficMode={trafficMode}
+          hosts={hosts}
+        />
+      ) : tab.id === 'pages' && view.id === 'flow' ? (
+        <PageFlowExplorer
+          projectId={projectId}
+          propertyId={propertyId}
+          range={range}
+          trafficMode={trafficMode}
+          hosts={hosts}
+          toUrl={toUrl}
+        />
+      ) : needsAcqExtra && !acqExtra ? (
+        <div className='px-4 py-6'>
+          {acqExtraError ? (
+            <InlineError
+              action={
+                <Button variant='outline' size='sm' onClick={reloadAcqExtra}>
+                  {$t('common.retry')}
+                </Button>
+              }
+            >
+              {$t('dataWebsite.notLoadTrafficData')}
+            </InlineError>
+          ) : (
+            <ListSkeleton rows={6} />
+          )}
+        </div>
+      ) : needsDemographics && !demoData ? (
+        <div className='px-4 py-6'>
+          {demoError ? (
+            <InlineError
+              action={
+                <Button variant='outline' size='sm' onClick={reloadDemo}>
+                  {$t('common.retry')}
+                </Button>
+              }
+            >
+              {$t('dataWebsite.notLoadTrafficData')}
+            </InlineError>
+          ) : (
+            <ListSkeleton rows={6} />
+          )}
+        </div>
+      ) : needsDemographics &&
+        demoData?.thresholded &&
+        (all?.length ?? 0) === 0 ? (
+        <div className='px-4 py-8 text-center'>
+          <p className='text-sm font-medium text-foreground'>
+            {$t('dataWebsite.demoThresholdTitle')}
+          </p>
+          <p className='mx-auto mt-1 max-w-lg text-xs text-muted-foreground'>
+            {$t('dataWebsite.demoThresholdDesc')}
+          </p>
+        </div>
       ) : !holder ? (
         <div className='px-4 py-6' data-tables-loading=''>
           {restError ? (
@@ -667,9 +1165,11 @@ export function ReportCard({
         </div>
       ) : (
         <ReportTable
-          key={`${tab.id}:${view.id}`}
+          key={`${tab.id}:${view.id}:${acqScope}`}
           tab={tab}
           view={view}
+          columns={activeColumns}
+          drawerDisabled={rowDrawerDisabled}
           rows={rows}
           report={holder}
           filtered={Boolean(query)}
@@ -680,11 +1180,11 @@ export function ReportCard({
           toUrl={toUrl}
         />
       )}
-      {open && holder ? (
+      {open && holder && !rowDrawerDisabled ? (
         <RowDrawer
           row={open}
           view={view}
-          columns={tab.columns}
+          columns={activeColumns}
           report={holder}
           range={range}
           projectId={projectId}
@@ -703,6 +1203,8 @@ export function ReportCard({
 function ReportTable({
   tab,
   view,
+  columns: metricCols,
+  drawerDisabled = false,
   rows,
   report,
   filtered,
@@ -714,6 +1216,8 @@ function ReportTable({
 }: {
   tab: (typeof TABS)[number];
   view: View;
+  columns: MetricKey[];
+  drawerDisabled?: boolean;
   rows: Row[];
   report: Report;
   filtered: boolean;
@@ -731,9 +1235,10 @@ function ReportTable({
   const handOff =
     tab.id === 'acquisition'
       ? 'sources'
-      : tab.id === 'pages' || tab.id === 'landing'
+      : tab.id === 'pages' && (view.id === 'page' || view.id === 'landing')
         ? 'pages'
         : null;
+  const showQueries = Boolean(tab.queries && view.id === 'page');
   const pageOf = (r: Row) =>
     view.id === 'landing'
       ? r.dims.landingPagePlusQueryString.split('?')[0]
@@ -744,18 +1249,23 @@ function ReportTable({
       helper.display({
         id: 'name',
         header: () => $t(view.label),
-        cell: ({ row }) => (
-          <button
-            type='button'
-            className={linkClass}
-            title={view.text(row.original)}
-            onClick={() => onOpen(row.original)}
-          >
-            {view.name ? view.name(row.original) : view.text(row.original)}
-          </button>
-        ),
+        cell: ({ row }) =>
+          drawerDisabled ? (
+            <div className='max-w-md truncate text-left' title={view.text(row.original)}>
+              {view.name ? view.name(row.original) : view.text(row.original)}
+            </div>
+          ) : (
+            <button
+              type='button'
+              className={linkClass}
+              title={view.text(row.original)}
+              onClick={() => onOpen(row.original)}
+            >
+              {view.name ? view.name(row.original) : view.text(row.original)}
+            </button>
+          ),
       }),
-      ...tab.columns.map(
+      ...metricCols.map(
         (key) =>
           helper.accessor((r) => METRICS[key].of(r) ?? -Infinity, {
             id: key,
@@ -786,7 +1296,7 @@ function ReportTable({
             meta: right,
           }) as ColumnDef<Row>,
       ),
-      ...(tab.queries
+      ...(showQueries
         ? [
             helper.accessor((r) => r.queries?.length ?? 0, {
               id: 'queries',
@@ -803,7 +1313,7 @@ function ReportTable({
           ]
         : []),
     ],
-    [tab, view, onOpen, anchorRef, handOff, total],
+    [tab, view, metricCols, drawerDisabled, showQueries, onOpen, anchorRef, handOff, total],
   );
   const table = useDataTable({
     data: rows,
@@ -815,7 +1325,7 @@ function ReportTable({
     onPaginationChange: setPagination,
     onRowSelectionChange: setRowSelection,
     getRowId: (x) => x.key,
-    initialState: { sorting: [{ id: tab.columns[0], desc: true }] },
+    initialState: { sorting: [{ id: metricCols[0], desc: true }] },
   });
   const ticked = table.getSelectedRowModel().rows.map((r) => r.original);
   const share = (r: Row) =>
@@ -1292,6 +1802,19 @@ function RowDrawer({
               {$t('dataWebsite.noQueriesManyImpressionsSelected')}
             </p>
           )}
+          <h3 className='mt-5 mb-2 text-sm font-semibold'>
+            {$t('dataWebsite.pageFlow')}
+          </h3>
+          <PageFlowExplorer
+            compact
+            projectId={projectId}
+            propertyId={propertyId}
+            range={range}
+            trafficMode={trafficMode}
+            hosts={hosts}
+            initialPath={row.key}
+            toUrl={toUrl}
+          />
         </>
       ) : null}
     </DetailDrawer>

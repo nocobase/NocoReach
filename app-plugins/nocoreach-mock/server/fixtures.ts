@@ -560,6 +560,60 @@ function google(
     });
   if (
     u.hostname === 'analyticsdata.googleapis.com' &&
+    p === `/v1alpha/properties/${propertyId}:runFunnelReport`
+  ) {
+    const funnel = object(b.funnel);
+    const steps = list(funnel.steps).map(object);
+    const breakdownDim = String(
+      object(object(b.funnelBreakdown).breakdownDimension).name ?? '',
+    );
+    const rows = steps.flatMap((s, idx) => {
+      const name = `${idx + 1}. ${String(s.name ?? '') || `Step ${idx + 1}`}`;
+      const baseUsers = Math.max(10, Math.round(500 / Math.pow(2.1, idx)));
+      const nextUsers = idx < steps.length - 1 ? Math.max(5, Math.round(500 / Math.pow(2.1, idx + 1))) : baseUsers;
+      const compRate = idx < steps.length - 1 ? nextUsers / baseUsers : 1;
+      const aband = idx < steps.length - 1 ? baseUsers - nextUsers : 0;
+      const abandRate = idx < steps.length - 1 ? aband / baseUsers : 0;
+      const totalRow = {
+        dimensionValues: breakdownDim ? [{ value: name }, { value: 'RESERVED_TOTAL' }] : [{ value: name }],
+        metricValues: [
+          { value: String(baseUsers) },
+          { value: String(compRate) },
+          { value: String(aband) },
+          { value: String(abandRate) },
+        ],
+      };
+      if (!breakdownDim) return [totalRow];
+      const desktopUsers = Math.round(baseUsers * 0.72);
+      const mobileUsers = baseUsers - desktopUsers;
+      return [
+        totalRow,
+        {
+          dimensionValues: [{ value: name }, { value: 'desktop' }],
+          metricValues: [{ value: String(desktopUsers) }, { value: String(compRate) }, { value: String(Math.round(aband * 0.72)) }, { value: String(abandRate) }],
+        },
+        {
+          dimensionValues: [{ value: name }, { value: 'mobile' }],
+          metricValues: [{ value: String(mobileUsers) }, { value: String(compRate) }, { value: String(aband - Math.round(aband * 0.72)) }, { value: String(abandRate) }],
+        },
+      ];
+    });
+    return json({
+      funnelTable: { rows },
+      funnelVisualization: {
+        rows: steps.flatMap((s, idx) => {
+          const name = `${idx + 1}. ${String(s.name ?? '') || `Step ${idx + 1}`}`;
+          return [
+            { dimensionValues: [{ value: name }, { value: 'page_view' }], metricValues: [{ value: String(Math.max(5, 120 - idx * 30)) }] },
+            { dimensionValues: [{ value: name }, { value: 'scroll' }], metricValues: [{ value: String(Math.max(3, 60 - idx * 15)) }] },
+          ];
+        }),
+      },
+      kind: 'analyticsData#runFunnelReport',
+    });
+  }
+  if (
+    u.hostname === 'analyticsdata.googleapis.com' &&
     p === `/v1beta/properties/${propertyId}:runReport`
   )
     return ga4(b, c);
@@ -840,18 +894,36 @@ function ga4Response(
 const GA4_DIMENSIONS = [
   'date',
   'hour',
+  'dayOfWeek',
   'sessionDefaultChannelGroup',
   'sessionSource',
   'sessionMedium',
   'sessionCampaignName',
+  'sessionManualAdContent',
+  'sessionManualTerm',
+  'firstUserDefaultChannelGroup',
+  'firstUserSource',
+  'firstUserMedium',
+  'firstUserCampaignName',
+  'sessionGoogleAdsCampaignName',
+  'sessionGoogleAdsAdGroupName',
+  'sessionGoogleAdsKeyword',
   'country',
   'countryId',
   'city',
   'deviceCategory',
   'browser',
+  'browserVersion',
   'operatingSystem',
+  'operatingSystemWithVersion',
+  'screenResolution',
+  'mobileDeviceBranding',
+  'mobileDeviceModel',
   'language',
   'languageCode',
+  'userAgeBracket',
+  'userGender',
+  'brandingInterest',
   'newVsReturning',
   'eventName',
   'hostName',
@@ -859,6 +931,9 @@ const GA4_DIMENSIONS = [
   'pageTitle',
   'pageReferrer',
   'landingPagePlusQueryString',
+  'cohort',
+  'cohortNthWeek',
+  'cohortNthDay',
 ];
 const GA4_METRICS = [
   'sessions',
@@ -875,6 +950,22 @@ const GA4_METRICS = [
   'averageSessionDuration',
   'bounceRate',
   'sessionKeyEventRate',
+  'active1DayUsers',
+  'active7DayUsers',
+  'active28DayUsers',
+  'dauPerMau',
+  'wauPerMau',
+  'dauPerWau',
+  'cohortActiveUsers',
+  'cohortTotalUsers',
+  'advertiserAdCost',
+  'advertiserAdClicks',
+  'advertiserAdImpressions',
+  'advertiserAdCostPerClick',
+  'returnOnAdSpend',
+  'totalRevenue',
+  'purchaseRevenue',
+  'transactions',
 ];
 // What visitors searched on the site (Opportunities › Site search with no results): searchTerm with its searches and
 // searchers, the only report that asks for it; the empty scenario has site search off and answers no rows.
@@ -939,18 +1030,36 @@ function ga4Report(b: ObjectValue, c: FixtureContext): ObjectValue {
           return {
             dimensions: {
               date: date.replaceAll('-', ''),
+              dayOfWeek: String(new Date(`${date}T00:00:00Z`).getUTCDay()),
               sessionDefaultChannelGroup: j ? 'Referral' : 'Organic Search',
               sessionSource: source,
               sessionMedium: j ? 'referral' : 'organic',
               sessionCampaignName: '(organic)',
+              sessionManualAdContent: j ? 'community_post' : '(not set)',
+              sessionManualTerm: j ? '(not set)' : 'open_source_crm',
+              firstUserDefaultChannelGroup: j ? 'Referral' : 'Organic Search',
+              firstUserSource: source,
+              firstUserMedium: j ? 'referral' : 'organic',
+              firstUserCampaignName: '(organic)',
+              sessionGoogleAdsCampaignName: '(not set)',
+              sessionGoogleAdsAdGroupName: '(not set)',
+              sessionGoogleAdsKeyword: '(not set)',
               country: j ? 'Canada' : 'United States',
               countryId: j ? 'CA' : 'US',
               city: j ? 'Toronto' : 'Portland',
               deviceCategory: i % 2 ? 'mobile' : 'desktop',
               browser: 'Chrome',
+              browserVersion: '132.0.0.0',
               operatingSystem: i % 2 ? 'Android' : 'Linux',
+              operatingSystemWithVersion: i % 2 ? 'Android 14' : 'Linux',
+              screenResolution: i % 2 ? '393x852' : '1920x1080',
+              mobileDeviceBranding: i % 2 ? 'Apple' : 'Google',
+              mobileDeviceModel: i % 2 ? 'iPhone' : '',
               language: 'en',
               languageCode: 'en-us',
+              userAgeBracket: '25-34',
+              userGender: 'male',
+              brandingInterest: 'Technology',
               newVsReturning: (i + j) % 3 ? 'returning' : 'new',
               hostName: fixtureProduct(c).domain,
               pagePath: p.path,
@@ -959,6 +1068,9 @@ function ga4Report(b: ObjectValue, c: FixtureContext): ObjectValue {
                 ? `https://www.reddit.com/r/${c.project ? fixtureSlug(c) : 'NocoBloom'}/comments/mockdemo/`
                 : 'https://www.google.com/',
               landingPagePlusQueryString: p.path,
+              cohort: date,
+              cohortNthWeek: '0',
+              cohortNthDay: '0',
             },
             metrics: {
               sessions,
@@ -975,6 +1087,22 @@ function ga4Report(b: ObjectValue, c: FixtureContext): ObjectValue {
               engagementRate: 0.7,
               averageSessionDuration: 92,
               bounceRate: 0.3,
+              active1DayUsers: Math.floor(sessions * 0.82),
+              active7DayUsers: Math.floor(sessions * 3.1),
+              active28DayUsers: Math.floor(sessions * 9.5),
+              dauPerMau: 0.086,
+              wauPerMau: 0.326,
+              dauPerWau: 0.264,
+              cohortActiveUsers: Math.floor(sessions * 0.5),
+              cohortTotalUsers: Math.floor(sessions * 0.8),
+              advertiserAdCost: 0,
+              advertiserAdClicks: 0,
+              advertiserAdImpressions: 0,
+              advertiserAdCostPerClick: 0,
+              returnOnAdSpend: 0,
+              totalRevenue: 0,
+              purchaseRevenue: 0,
+              transactions: 0,
             },
           };
         }),
