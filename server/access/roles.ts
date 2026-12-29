@@ -42,12 +42,13 @@ export function pageGrants(capabilities: readonly string[]): PermissionGrant[] {
     // The demo data plugin's own settings item, which its routes check.
     ...(has('app.settings')
       ? [
+          page('settings.demoMode'),
           {
-            resource: { type: 'settings', id: 'demoMode.configuration' },
-            actions: [{ action: 'read' }, { action: 'configure' }],
+            resource: { type: 'resource', id: 'demoMode.configuration' },
+            actions: [{ action: 'read' }, { action: 'manage' }],
           },
           {
-            resource: { type: 'settings', id: 'demoMode.data' },
+            resource: { type: 'resource', id: 'demoMode.data' },
             actions: [{ action: 'read' }, { action: 'manage' }],
           },
         ]
@@ -55,13 +56,22 @@ export function pageGrants(capabilities: readonly string[]): PermissionGrant[] {
     ...(has('app.agents')
       ? [
           page('usage'),
+          page('settings.schedules'),
+          page('nocoreach.runnerAgents'),
+          page('nocoreach.models'),
+          page('nocoreach.usage'),
+          page('settings.agents'),
+          page('settings.models'),
+          page('settings.runtimes'),
+          page('settings.skills'),
+          page('settings.usage'),
           page('scheduler.schedules'),
           ...TEAM_SETTINGS.map((id) => ({
-            resource: { type: 'settings', id },
+            resource: { type: 'resource', id },
             actions: [{ action: 'read' }, { action: 'manage' }],
           })),
           {
-            resource: { type: 'settings', id: 'scheduler.schedules' },
+            resource: { type: 'resource', id: 'scheduler.schedules' },
             actions: [{ action: 'read' }],
           },
         ]

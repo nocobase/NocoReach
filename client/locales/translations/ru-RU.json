@@ -1,4 +1,278 @@
 {
+  "fileUi": {
+    "files.ooxmlLoadFailed": "Unable to render this Office Open XML file.",
+    "files.ooxmlLoadTimedOut": "The preview did not finish loading within {{minutes}} minutes.",
+    "files.previewRequestFailed": "Preview request failed ({{status}}).",
+    "uploadFailed": "File upload failed.",
+    "fileLimitReached": "The maximum number of files has been reached.",
+    "fileTooLarge": "File exceeds the maximum size.",
+    "fileTypeNotAllowed": "File type is not allowed.",
+    "removalFailed": "File removal failed.",
+    "urlNotAllowed": "File URL is not allowed.",
+    "downloadFailed": "File download failed.",
+    "invalidUrl": "File URL is missing or not allowed.",
+    "pdfPreviewFailed": "Unable to load the PDF preview.",
+    "pdfPreviewMarkup": "The file URL returned HTML or XML instead of a PDF.",
+    "previewFailed": "Unable to load the file preview.",
+    "files.empty": "No files.",
+    "files.preview": "Preview",
+    "files.download": "Download",
+    "files.remove": "Remove",
+    "files.chooseMany": "Choose files",
+    "files.chooseOne": "Choose file",
+    "files.retry": "Retry",
+    "files.done": "Done",
+    "files.uploading": "Uploading",
+    "files.longWait": "Still uploading. Keep waiting or cancel.",
+    "files.failed": "Failed",
+    "files.pending": "Pending",
+    "files.previous": "Previous file",
+    "files.next": "Next file",
+    "files.loadingPreview": "Loading preview...",
+    "files.downloadFile": "Download file",
+    "files.previewUnavailable": "Preview is unavailable for this file type.",
+    "files.imageFailed": "This image could not be displayed. It may be corrupted or in an unsupported format.",
+    "files.officeFailed": "Office Online could not load this file.",
+    "files.officeUrl": "Office Online requires an internet-accessible absolute file URL.",
+    "files.cancelFile": "Cancel {{filename}}",
+    "files.status.uploading": "Uploading",
+    "files.status.pending": "Pending",
+    "files.status.error": "Failed"
+  },
+  "status.refreshing": "Обновление",
+  "settings": {
+    "title": "Системные настройки",
+    "back": "Назад",
+    "navigation": "Меню настроек",
+    "open": "Открыть системные настройки",
+    "leave": "Выйти из системных настроек",
+    "search": "Поиск настроек",
+    "clearSearch": "Очистить поиск",
+    "noMatches": "Настройки не найдены",
+    "personal": {
+      "title": "Личные настройки",
+      "navigation": "Меню личных настроек",
+      "empty": "Личных настроек пока нет.",
+      "appearance": {
+        "title": "Параметры",
+        "description": "Выберите язык интерфейса, цветовую схему и тему.",
+        "pageDescription": "Выберите язык, цветовую схему и тему только для своей учётной записи.",
+        "languageSection": "Язык",
+        "language": "Язык интерфейса",
+        "appearanceSection": "Цветовая схема и тема",
+        "preset": "Тема"
+      }
+    },
+    "home": {
+      "empty": "Нет доступных настроек."
+    },
+    "cancel": "Отмена",
+    "saving": "Сохранение…",
+    "confirm": "Подтвердить",
+    "discardTitle": "Отменить изменения?",
+    "discardHint": "Несохранённые изменения будут потеряны."
+  },
+  "network.offline": "Нет сети. Проверьте подключение.",
+  "network.unstable": "Связь нестабильна. Автообновление приостановлено. Восстанавливаем связь…",
+  "network.retry": "Повторить сейчас",
+  "network.showMore": "Показать уведомление полностью",
+  "network.showLess": "Свернуть",
+  "status.deniedPage": "У вас нет доступа к этой странице.",
+  "status.reloadPage": "Обновить страницу",
+  "status.retryFailedDescription": "Ошибка загрузки. При обновлении страницы несохранённые изменения могут быть потеряны.",
+  "navigation.contentFailed": "Не удалось загрузить меню.",
+  "databaseExplorer": {
+    "title": "Database",
+    "description": "Browse database connections, table structures, indexes and constraints, read-only.",
+    "refresh": "Refresh",
+    "connection": "Connection",
+    "chooseConnection": "Choose a connection",
+    "defaultConnection": "Default",
+    "schemaManagement": {
+      "managed": "Managed by the application",
+      "external": "Managed externally"
+    },
+    "tables": "Tables",
+    "tablesIn": "Tables in {{connection}}",
+    "searchTables": "Search by table name or title",
+    "clearSearch": "Clear search",
+    "tableCount_one": "{{count}} table",
+    "tableCount_other": "{{count}} tables",
+    "tablesMatched_one": "{{count}} matching table of {{total}}",
+    "tablesMatched_other": "{{count}} matching tables of {{total}}",
+    "loadingTables_one": "Loading tables… {{count}} read so far",
+    "loadingTables_other": "Loading tables… {{count}} read so far",
+    "truncated_one": "Only the first {{count}} table is listed; search covers only that table.",
+    "truncated_other": "Only the first {{count}} tables are listed; search covers these tables only.",
+    "partial_one": "Loading stopped after {{count}} table; search covers only that table.",
+    "partial_other": "Loading stopped after {{count}} tables; search covers these tables only.",
+    "selectedHidden": "The open table “{{table}}” does not match the search.",
+    "kind": {
+      "table": "Table",
+      "view": "View",
+      "materializedView": "Materialized view"
+    },
+    "kindLabel": "Kind",
+    "collectionName": "Name",
+    "tableName": "Table",
+    "schema": "Schema",
+    "tableComment": "Comment:",
+    "structureView": "Structure view",
+    "view": {
+      "logical": "Logical definition",
+      "physical": "Physical structure"
+    },
+    "fields": "Fields",
+    "fieldsOf": "Fields of {{table}}",
+    "searchFields": "Search by field name, title, description or type",
+    "fieldCount_one": "{{count}} field",
+    "fieldCount_other": "{{count}} fields",
+    "fieldsMatched_one": "{{count}} matching field of {{total}}",
+    "fieldsMatched_other": "{{count}} matching fields of {{total}}",
+    "column": {
+      "field": "Field",
+      "type": "Type and attributes",
+      "nullable": "Nullable",
+      "references": "References"
+    },
+    "primaryKey": "Primary key",
+    "attribute": {
+      "default": "Default {{value}}",
+      "autoIncrement": "Auto-increment",
+      "unique": "Unique",
+      "length": "Length {{value}}",
+      "precision": "Precision {{value}}",
+      "values_one": "{{count}} option",
+      "values_other": "{{count}} options"
+    },
+    "relation": {
+      "belongsTo": "Many to one",
+      "hasOne": "One to one",
+      "hasMany": "One to many",
+      "belongsToMany": "Many to many"
+    },
+    "indexes": "Indexes",
+    "constraints": "Constraints",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items",
+    "index": {
+      "partial": "Partial",
+      "valid": "Valid",
+      "invalid": "Invalid"
+    },
+    "sql": {
+      "viewDefinition": "View definition (read-only SQL)",
+      "copy": "Copy SQL",
+      "copied": "SQL copied",
+      "copyFailed": "Could not copy the SQL",
+      "expand": "Show all",
+      "collapse": "Show less"
+    },
+    "physical": {
+      "loading": "Reading the physical structure",
+      "columns": "Columns",
+      "foreignKeys": "Foreign keys",
+      "indexes": "Indexes",
+      "constraints": "Unique and check constraints",
+      "noDefault": "No default"
+    },
+    "yes": "Yes",
+    "no": "No",
+    "notReported": "Not reported",
+    "notApplicable": "Not applicable",
+    "relationNullable": "Relation, not a column",
+    "nullableTag": {
+      "yes": "Nullable",
+      "no": "Not null",
+      "unknown": "Nullability not reported"
+    },
+    "none": "None",
+    "warnings_one": "{{count}} inspection note",
+    "warnings_other": "{{count}} inspection notes",
+    "warningDescription": "Some details may be incomplete.",
+    "warning": {
+      "partial": "Only part of the {{aspect}} could be read.",
+      "incomplete": "Only part of the {{aspect}} could be read.",
+      "unsupported": "This database does not report {{aspect}}.",
+      "jsonDefault": "A JSON field’s default is not valid JSON; it is shown as the database wrote it."
+    },
+    "aspect": {
+      "columns": "columns",
+      "primaryKey": "primary key",
+      "uniqueConstraints": "unique constraints",
+      "indexes": "indexes",
+      "foreignKeys": "foreign keys",
+      "checkConstraints": "check constraints",
+      "comments": "comments",
+      "viewDefinition": "view definition",
+      "unknown": "structure"
+    },
+    "backToTables": "All tables",
+    "selectTable": "Select a table to view its fields.",
+    "loading": "Loading",
+    "signIn": "Sign in",
+    "retry": "Retry",
+    "notice": {
+      "unauthenticated": "Session expired",
+      "forbidden": "You do not have permission to browse databases",
+      "connectionNotFound": "This connection does not exist",
+      "tableNotFound": "This table does not exist on the connection",
+      "unresolvable": "This table’s stored definition does not match the database, so it cannot be shown. Ask an administrator to reconcile them.",
+      "nameConflict": "A table’s name does not fit the connection’s naming rules, or two tables get the same name under them, so the tables cannot be listed. Rename the table or change the connection’s naming settings.",
+      "tableNameConflict": "This table’s name does not fit the connection’s naming rules or gives the same name as another table, so its details cannot be shown. Rename the table or change the connection’s naming settings.",
+      "readDenied": "The database account is not allowed to read this schema",
+      "invalidRequest": "The database refused this request",
+      "timeout": "The database did not answer in time",
+      "unavailable": "The database is unavailable right now",
+      "failed": "Unable to load database information",
+      "noConnections": "No database connections are configured",
+      "noTables": "This connection has no tables",
+      "noFields": "This table has no fields",
+      "noResults": "No results"
+    }
+  },
+  "pendingFeedback": {
+    "working": "Working…",
+    "longWait": "This is taking longer than usual. You can keep waiting."
+  },
+  "taskProgress": {
+    "queued": "Waiting to start",
+    "running": "In progress",
+    "completed": "Completed",
+    "failed": "Failed",
+    "canceled": "Canceled",
+    "count": "{{processed}} of {{total}}",
+    "processed": "{{processed}} processed",
+    "background": "It keeps running if you leave this page."
+  },
+  "listFeedback": {
+    "loading": "Loading",
+    "empty": "No data yet",
+    "noResults": "No results",
+    "forbidden": "Access denied",
+    "unauthenticated": "Session expired",
+    "failed": "Unable to load list",
+    "refreshFailed": "Refresh failed; showing previous data",
+    "retry": "Retry",
+    "retrying": "Retrying…",
+    "clear": "Clear filters",
+    "signIn": "Sign in"
+  },
+  "formFeedback": {
+    "required": "Fill in this field.",
+    "invalidValue": "Check this value.",
+    "field": "This value was rejected. Check it and try again.",
+    "invalid": "Check the highlighted fields and try again.",
+    "failed": "Unable to save. Your input has been kept. Try again.",
+    "network": "Unable to connect. Check your connection and try again. Your input has been kept.",
+    "denied": "You cannot submit this form with your current access. Your input has been kept."
+  },
+  "routeOverlay.discardTitle": "Discard changes?",
+  "routeOverlay.discardDescription": "Your changes have not been saved and will be lost.",
+  "routeOverlay.keepEditing": "Keep editing",
+  "routeOverlay.discard": "Discard",
+  "auth.registrationAccepted": "Registration request submitted",
+  "auth.registrationGuidance": "Try signing in with the username and password you submitted. If this email already has an account, the new details will not take effect. Sign in with your original account or recover your password. Follow any verification instructions provided by the application before signing in.",
   "nocoreach.nav.apiKeys": "API-ключи",
   "schedules": {
     "title": "Автоматические запуски",
@@ -476,7 +750,8 @@
     "themes": {
       "default": "Просторная",
       "compact": "Компактная"
-    }
+    },
+    "saveFailed": "Не удалось сохранить настройку. Повторите попытку."
   },
   "app": {
     "title": "NocoReach"
@@ -511,7 +786,8 @@
     "breadcrumb": "Навигационная цепочка",
     "breadcrumbMore": "Показать промежуточные уровни",
     "back": "Назад",
-    "backTo": "Назад — {{label}}"
+    "backTo": "Назад — {{label}}",
+    "moreActions": "Другие действия"
   },
   "dataTable": {
     "noResults": "Нет результатов.",
@@ -837,5 +1113,6 @@
   "nocoreach.nav.connections": "Источники данных",
   "nocoreach.nav.proxyProfiles": "Сеть",
   "nocoreach.nav.demoData": "Управление деморежимом",
-  "nocoreach.nav.members": "Участники и роли"
+  "nocoreach.nav.members": "Участники и роли",
+  "nocoreach.nav.events": "События"
 }

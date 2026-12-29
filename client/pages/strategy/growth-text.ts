@@ -4,6 +4,7 @@ import {
   formatCount,
   formatDate,
   formatPercent,
+  formatRelative,
 } from '#lib/format';
 import type { GrowthFigure, GrowthText } from '../../../shared/growth.js';
 
@@ -14,12 +15,14 @@ import type { GrowthFigure, GrowthText } from '../../../shared/growth.js';
 export const say = (text?: GrowthText) =>
   text ? $t(text.key, text.params) : '';
 
-/** A figure's value as its format says: a count, a percentage, a change, a position or a day. */
+/** A figure's value as its format says: a count, a percentage, a change, a position, a day or how long ago. */
 export const figureValue = (f: GrowthFigure): string =>
   typeof f.value !== 'number'
     ? f.format === 'date'
       ? formatDate(f.value)
-      : f.value
+      : f.format === 'ago'
+        ? formatRelative(f.value)
+        : f.value
     : f.format === 'percent'
       ? formatPercent(f.value)
       : f.format === 'change'

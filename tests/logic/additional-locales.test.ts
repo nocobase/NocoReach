@@ -225,7 +225,7 @@ describe('additional interface languages', () => {
         );
         let checked = 0;
         for (const plugin of plugins) {
-          const file = `${root}node_modules/${plugin}/dist/${side}/locales/en-US.js`;
+          const file = `${root}node_modules/${plugin}/${side === 'client' ? 'client' : 'dist/server'}/locales/en-US.${side === 'client' ? 'ts' : 'js'}`;
           if (!fs.existsSync(file)) continue;
           const englishResource = (
             await import(/* @vite-ignore */ pathToFileURL(file).href)
@@ -245,7 +245,7 @@ describe('additional interface languages', () => {
           // and Russian since the releases beside Agents 2.0.0-beta.7 (Mail does not yet). Together they must cover
           // every English key, and the supplement must not keep keys the plugin no longer has.
           const supplement = leaves(resources[plugin] ?? {});
-          const ownFile = `${root}node_modules/${plugin}/dist/${side}/locales/${locale}.js`;
+          const ownFile = `${root}node_modules/${plugin}/${side === 'client' ? 'client' : 'dist/server'}/locales/${locale}.${side === 'client' ? 'ts' : 'js'}`;
           const own = fs.existsSync(ownFile)
             ? leaves(
                 (await import(/* @vite-ignore */ pathToFileURL(ownFile).href))

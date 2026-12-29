@@ -1,3 +1,8 @@
+import {
+  badgeCount,
+  type AppClientBadge,
+  type AppClientRouteIcon,
+} from '@nocobase/app-client';
 import { useTranslation } from '@nocobase/i18n/client';
 import { ChevronRight } from 'lucide-react';
 import {
@@ -6,6 +11,7 @@ import {
   useRef,
   useState,
   type ReactElement,
+  type ReactNode,
 } from 'react';
 import { Link } from 'react-router';
 
@@ -40,11 +46,6 @@ import {
   type RouteNavigationItem,
 } from '../../routing/route-navigation.js';
 
-// The selected entry uses the theme's `--sidebar-primary` pair (`theme.md`), where shadcn's menu buttons use the
-// hover color; the class is passed in, the primitive stays unchanged.
-const SELECTED =
-  'data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground data-active:hover:bg-sidebar-primary data-active:hover:text-sidebar-primary-foreground';
-
 // NocoReach: `navigation.tag` is a short word after an entry's label, a key translated like its title. Search & market
 // tags Keywords "SEO" and AI search "GEO", the hands-on tools among the pages that show data. The tag sits on a pale
 // violet ground, apart from the orange counts, and takes the selected colors with its entry. Where only the icon shows
@@ -60,34 +61,39 @@ declare module '@nocobase/app-client/plugins' {
 const TAG =
   'ml-auto shrink-0 rounded-sm bg-nr-tint-violet px-1.5 text-[10.5px] leading-4 font-semibold tracking-wide text-nr-ink-violet group-data-[collapsible=icon]:hidden in-data-active:bg-sidebar-primary-foreground/10 in-data-active:text-sidebar-primary-foreground';
 
-/** An entry's icon, label and tag, as every form of entry draws them. The tag's words are in the entry's name. */
-function EntryContent({
-  item,
+function useItemTag(item: RouteNavigationItem): string | undefined {
+  const { t } = useTranslation(item.route.packageName);
+  const tag = item.route.navigation?.tag;
+  return tag ? t(tag, { defaultValue: tag }) : undefined;
+}
+
+function EntryLabel({
   label,
   tag,
 }: {
-  readonly item: RouteNavigationItem;
-  readonly label: string;
-  readonly tag?: string;
+  label: string;
+  tag?: string;
 }): ReactElement {
-  const Icon = item.route.navigation?.icon;
+  if (!tag) return <span>{label}</span>;
   return (
     <>
-      {Icon ? <Icon /> : null}
-      <span className={tag ? 'min-w-0 truncate' : undefined}>{label}</span>
-      {tag ? (
-        <span aria-hidden className={TAG}>
-          {tag}
-        </span>
-      ) : null}
+      <span className='min-w-0 truncate'>{label}</span>
+      <span aria-hidden className={TAG}>
+        {tag}
+      </span>
     </>
   );
 }
 
+// The selected entry uses the theme's `--sidebar-primary` pair (`theme.md`), where shadcn's menu buttons use the
+// hover color; the class is passed in, the primitive stays unchanged.
+const SELECTED =
+  'data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground data-active:hover:bg-sidebar-primary data-active:hover:text-sidebar-primary-foreground';
+
 /**
- * A count beside a menu entry. A number is what waits on the viewer, such as unread messages or requests to decide;
- * `live` is work under way, such as runs in progress, with `hint` as its words for the tooltip and screen readers. Zero
- * shows nothing.
+ * A count the layout passes for a menu entry, in place of the one its route declares (`navigation.badge`). A number is
+ * what waits on the viewer, such as unread messages or requests to decide; `live` is work under way, such as runs in
+ * progress, with `hint` as its words for the tooltip and screen readers. Zero shows nothing.
  */
 export type NavigationBadge =
   | number
@@ -98,16 +104,77 @@ export type NavigationBadges = Readonly<Record<string, NavigationBadge>>;
 
 const NavigationBadgesContext = createContext<NavigationBadges>({});
 
+export interface NavigationItemOverride {
+  readonly label?: string;
+  readonly icon?: AppClientRouteIcon;
+}
+
+export type NavigationItemOverrides = ReadonlyMap<
+  string,
+  NavigationItemOverride
+>;
+
+const NavigationItemOverridesContext = createContext<
+  NavigationItemOverrides | undefined
+>(undefined);
+
+export function NavigationItemOverridesProvider({
+  value,
+  children,
+}: {
+  readonly value: NavigationItemOverrides | undefined;
+  readonly children: ReactNode;
+}): ReactElement {
+  return (
+    <NavigationItemOverridesContext value={value}>
+      {children}
+    </NavigationItemOverridesContext>
+  );
+}
+
+export function NavigationBadgesProvider({
+  value,
+  children,
+}: {
+  readonly value: NavigationBadges;
+  readonly children: ReactNode;
+}): ReactElement {
+  return (
+    <NavigationBadgesContext value={value}>{children}</NavigationBadgesContext>
+  );
+}
+
+const noBadge = (): AppClientBadge | undefined => undefined;
+
+type DeclaredTone = NonNullable<AppClientBadge['tone']>;
+
+/**
+ * The entry's count: the one the layout passes for it, else the one its route declares. The declared hook is called on
+ * every render either way, so the hooks of an entry stay the same while the layout's counts come and go.
+ */
 function useNavigationBadge(item: RouteNavigationItem): {
   readonly count: number;
   readonly live: boolean;
+  readonly tone: DeclaredTone;
   readonly text: string;
 } {
+  const useDeclaredBadge = item.route.navigation?.badge ?? noBadge;
+  const declared = useDeclaredBadge();
   const badge = useContext(NavigationBadgesContext)[item.route.name];
   if (typeof badge === 'object')
-    return { count: badge.count, live: true, text: badge.hint };
-  const count = badge ?? 0;
-  return { count, live: false, text: String(count) };
+    return {
+      count: badge.count,
+      live: true,
+      tone: 'default',
+      text: badge.hint,
+    };
+  const count = badge ?? badgeCount(declared);
+  return {
+    count,
+    live: false,
+    tone: (badge === undefined && declared?.tone) || 'default',
+    text: String(count),
+  };
 }
 
 /**
@@ -129,8 +196,8 @@ export function NavigationMenu({
   /** `false` draws top-level groups as collapsible sub-menus too. */
   readonly sections?: boolean;
   /**
-   * Counts beside entries, keyed by route name, for a page entry that is not a sub-menu's: a top-level entry or a
-   * section's. They change while the page is open, so the layout passes them rather than the route declaring them.
+   * Counts beside page entries, keyed by route name, at any depth. A route usually declares its own
+   * (`navigation.badge`); a count given here, 0 included, replaces it.
    */
   readonly badges?: NavigationBadges;
 }): ReactElement {
@@ -145,7 +212,7 @@ export function NavigationMenu({
   for (const item of items) {
     const last = runs.at(-1);
     if (isSection(item)) runs.push(item);
-    else if (Array.isArray(last)) last.push(item);
+    else if (Array.isArray(last) && !item.startGroup) last.push(item);
     else runs.push([item]);
   }
   return (
@@ -216,7 +283,10 @@ function NavigationSection({
   onNavigate,
   inPopover = false,
 }: ItemProps): ReactElement {
-  const label = useItemLabel(item);
+  const contextOverride = useContext(NavigationItemOverridesContext)?.get(
+    routeKey(item.route),
+  );
+  const label = useItemLabel(item, contextOverride?.label);
   return (
     <SidebarMenuItem>
       <SidebarGroup role='group' aria-label={label} className='p-0'>
@@ -246,16 +316,11 @@ function NavigationSection({
   );
 }
 
-function useItemLabel(item: RouteNavigationItem): string {
-  const { t } = useTranslation(item.route.packageName);
+function useItemLabel(item: RouteNavigationItem, override?: string): string {
+  const { t } = useTranslation(item.route.packageName || undefined);
+  if (override !== undefined) return override;
   const title = item.route.navigation?.title ?? '';
   return t(title, { defaultValue: title });
-}
-
-function useItemTag(item: RouteNavigationItem): string | undefined {
-  const { t } = useTranslation(item.route.packageName);
-  const tag = item.route.navigation?.tag;
-  return tag ? t(tag, { defaultValue: tag }) : undefined;
 }
 
 /** Closes the phone's sheet once an entry is chosen; the desktop sidebar stays as it is. */
@@ -266,33 +331,44 @@ function useCloseOnNavigate(): () => void {
   };
 }
 
-interface ItemProps {
+export interface ItemProps {
   readonly item: RouteNavigationItem;
   readonly selectedKey: string | undefined;
   /** Rendered inside the icon mode's popover, where tooltips and the icon mode's popovers do not apply. */
   readonly inPopover?: boolean;
   readonly onNavigate?: () => void;
+  /** Optional display label overriding the route's own `navigation.title`. */
+  readonly labelOverride?: string;
+  /** Optional icon overriding the route's own `navigation.icon`. */
+  readonly iconOverride?: AppClientRouteIcon;
 }
 
 /** One top-level entry of a menu: a link, a collapsible sub-menu, or in the icon mode a popover of its children. */
-function NavigationItem({
+export function NavigationItem({
   item,
   selectedKey,
   inPopover = false,
   onNavigate,
+  labelOverride,
+  iconOverride,
 }: ItemProps): ReactElement | null {
   const { state, isMobile } = useSidebar();
   const closeSheet = useCloseOnNavigate();
   const navigate = onNavigate ?? closeSheet;
-  const label = useItemLabel(item);
+  const contextOverride = useContext(NavigationItemOverridesContext)?.get(
+    routeKey(item.route),
+  );
+  const label = useItemLabel(item, labelOverride ?? contextOverride?.label);
   const tag = useItemTag(item);
+  const named = tag ? `${label} · ${tag}` : label;
+  const Icon =
+    iconOverride ?? contextOverride?.icon ?? item.route.navigation?.icon;
   const isSelected = routeKey(item.route) === selectedKey;
   const children = item.children;
   const disclosure = useDisclosure(item, selectedKey);
   const badge = useNavigationBadge(item);
-  const named = [label, tag, badge.count > 0 ? badge.text : undefined]
-    .filter(Boolean)
-    .join(' · ');
+  const counted =
+    badge.count > 0 ? `${named} · ${badge.text}` : tag ? named : null;
   const tooltip = inPopover
     ? undefined
     : { children: label, role: 'tooltip', sideOffset: 8 };
@@ -313,8 +389,11 @@ function NavigationItem({
         <NavigationPopover
           item={item}
           label={label}
+          name={counted ?? label}
+          iconOverride={Icon}
           selectedKey={selectedKey}
         />
+        {badge.count > 0 && <EntryBadge {...badge} dot />}
       </SidebarMenuItem>
     );
 
@@ -334,12 +413,15 @@ function NavigationItem({
         <SidebarMenuButton
           render={link}
           isActive={isSelected}
-          // A tagged or counted entry is named with its tag and count, as its tooltip shows them.
-          aria-label={named === label ? undefined : named}
-          tooltip={tooltip ? { ...tooltip, children: named } : tooltip}
+          // A counted entry is named with its count, as its tooltip shows it.
+          aria-label={counted ?? undefined}
+          tooltip={
+            tooltip && counted ? { ...tooltip, children: counted } : tooltip
+          }
           className={SELECTED}
         >
-          <EntryContent item={item} label={label} tag={tag} />
+          {Icon ? <Icon /> : null}
+          <EntryLabel label={label} tag={tag} />
         </SidebarMenuButton>
         {badge.count > 0 && (
           <EntryBadge
@@ -361,11 +443,19 @@ function NavigationItem({
           <SidebarMenuButton
             render={link}
             isActive={isSelected}
-            tooltip={tooltip}
+            aria-label={counted ?? undefined}
+            tooltip={
+              tooltip && counted ? { ...tooltip, children: counted } : tooltip
+            }
+            // `styles.css` leaves room for the count left of the disclosure arrow.
             className={SELECTED}
           >
-            <EntryContent item={item} label={label} />
+            {Icon ? <Icon /> : null}
+            <span>{label}</span>
           </SidebarMenuButton>
+          {badge.count > 0 ? (
+            <EntryBadge {...badge} dot={false} beside />
+          ) : null}
           <SidebarMenuAction
             render={<CollapsibleTrigger />}
             aria-label={label}
@@ -376,7 +466,8 @@ function NavigationItem({
         </>
       ) : (
         <SidebarMenuButton render={<CollapsibleTrigger />} tooltip={tooltip}>
-          <EntryContent item={item} label={label} />
+          {Icon ? <Icon /> : null}
+          <span>{label}</span>
           <ChevronRight className='ml-auto transition-transform group-data-panel-open/menu-button:rotate-90' />
         </SidebarMenuButton>
       )}
@@ -404,52 +495,120 @@ function NavigationItem({
 function EntryBadge({
   count,
   live,
+  tone,
   text,
   dot,
+  beside = false,
 }: {
   readonly count: number;
   readonly live: boolean;
+  /** A declared badge's tone: `attention` on the primary color, `danger` in red. */
+  readonly tone: DeclaredTone;
   readonly text: string;
   readonly dot: boolean;
+  /** The row also has a disclosure arrow at its end, so the count sits left of it. */
+  readonly beside?: boolean;
 }): ReactElement {
-  const pulse = 'animate-pulse motion-reduce:animate-none';
   return (
     <>
       <SidebarMenuBadge
         aria-hidden
         title={live ? text : undefined}
-        className={
-          live
-            ? 'gap-1 rounded-full bg-primary/10 px-1.5 text-primary dark:bg-primary/20'
-            : 'rounded-full bg-foreground/8 px-1.5 dark:bg-foreground/15'
-        }
+        className={`${badgeTone({ live, tone })}${beside ? ' right-8' : ''}`}
       >
-        {live && (
-          <span className={`size-1.5 rounded-full bg-primary ${pulse}`} />
-        )}
-        {count > 99 ? '99+' : count}
+        <BadgeCount count={count} live={live} />
       </SidebarMenuBadge>
       {dot && (
         <span
           aria-hidden
           data-slot='navigation-badge-dot'
-          className={`pointer-events-none absolute top-1 right-1 size-2 rounded-full bg-primary ${live ? pulse : ''}`}
+          className={`pointer-events-none absolute top-1 right-1 size-2 rounded-full ${tone === 'danger' && !live ? 'bg-destructive' : 'bg-primary'} ${live ? PULSE : ''}`}
         />
       )}
     </>
   );
 }
 
+/**
+ * A sub-menu entry's count, at the end of its row inside the link, in the same colors as a top-level entry's. The
+ * words are the entry's, so this is hidden from screen readers.
+ */
+function SubEntryBadge({
+  count,
+  live,
+  tone,
+  text,
+}: {
+  readonly count: number;
+  readonly live: boolean;
+  readonly tone: DeclaredTone;
+  readonly text: string;
+}): ReactElement {
+  return (
+    <span
+      aria-hidden
+      data-slot='navigation-sub-badge'
+      title={live ? text : undefined}
+      className={`ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center px-1 text-xs font-medium tabular-nums ${badgeTone({ live, tone })}`}
+    >
+      <BadgeCount count={count} live={live} />
+    </span>
+  );
+}
+
+const PULSE = 'animate-pulse motion-reduce:animate-none';
+
+/** The colors of an entry's count: work under way, a declared `attention` or `danger` tone, or a neutral count. */
+function badgeTone({
+  live,
+  tone,
+}: {
+  readonly live: boolean;
+  readonly tone: DeclaredTone;
+}): string {
+  if (live)
+    return 'gap-1 rounded-full bg-primary/10 px-1.5 text-primary dark:bg-primary/20';
+  if (tone === 'danger')
+    return 'rounded-full bg-destructive/10 px-1.5 text-destructive peer-hover/menu-button:text-destructive peer-data-active/menu-button:text-destructive dark:bg-destructive/20';
+  if (tone === 'attention')
+    return 'rounded-full bg-primary px-1.5 text-primary-foreground peer-hover/menu-button:text-primary-foreground peer-data-active/menu-button:text-primary-foreground';
+  return 'rounded-full bg-foreground/8 px-1.5 dark:bg-foreground/15';
+}
+
+function BadgeCount({
+  count,
+  live,
+}: {
+  readonly count: number;
+  readonly live: boolean;
+}): ReactElement {
+  return (
+    <>
+      {live && <span className={`size-1.5 rounded-full bg-primary ${PULSE}`} />}
+      {count > 99 ? '99+' : count}
+    </>
+  );
+}
+
 /** An entry inside a sub-menu: a link, or a collapsible sub-menu of its own. */
-function NavigationSubItem({
+export function NavigationSubItem({
   item,
   selectedKey,
   onNavigate,
+  labelOverride,
+  iconOverride,
 }: ItemProps): ReactElement | null {
-  const label = useItemLabel(item);
+  const contextOverride = useContext(NavigationItemOverridesContext)?.get(
+    routeKey(item.route),
+  );
+  const label = useItemLabel(item, labelOverride ?? contextOverride?.label);
   const tag = useItemTag(item);
+  const named = tag ? `${label} · ${tag}` : label;
+  const Icon =
+    iconOverride ?? contextOverride?.icon ?? item.route.navigation?.icon;
   const isSelected = routeKey(item.route) === selectedKey;
   const disclosure = useDisclosure(item, selectedKey);
+  const badge = useNavigationBadge(item);
   const children = item.children;
   if (item.section)
     return (
@@ -468,7 +627,22 @@ function NavigationSubItem({
       aria-current={isSelected ? 'page' : undefined}
     />
   ) : undefined;
-  const content = <EntryContent item={item} label={label} />;
+  // A page entry, with or without a sub-menu of its own, carries its count at the end of the link.
+  const counted =
+    link && badge.count > 0 ? `${named} · ${badge.text}` : tag ? named : null;
+  const content = (
+    <>
+      {Icon ? <Icon /> : null}
+      {badge.count > 0 ? (
+        <>
+          <span className='min-w-0 truncate'>{label}</span>
+          <SubEntryBadge {...badge} />
+        </>
+      ) : (
+        <EntryLabel label={label} tag={tag} />
+      )}
+    </>
+  );
 
   if (children.length === 0)
     return (
@@ -476,10 +650,11 @@ function NavigationSubItem({
         <SidebarMenuSubButton
           render={link}
           isActive={isSelected}
-          aria-label={tag ? `${label} · ${tag}` : undefined}
+          // A counted entry is named with its count, as a top-level entry is.
+          aria-label={counted ?? undefined}
           className={SELECTED}
         >
-          <EntryContent item={item} label={label} tag={tag} />
+          {content}
         </SidebarMenuSubButton>
       </SidebarMenuSubItem>
     );
@@ -495,7 +670,8 @@ function NavigationSubItem({
           <SidebarMenuSubButton
             render={link}
             isActive={isSelected}
-            className={`${SELECTED} pr-8`}
+            aria-label={counted ?? undefined}
+            className={`${SELECTED} pr-8!`}
           >
             {content}
           </SidebarMenuSubButton>
@@ -509,7 +685,8 @@ function NavigationSubItem({
         </>
       ) : (
         <SidebarMenuSubButton render={<CollapsibleTrigger />}>
-          {content}
+          {Icon ? <Icon /> : null}
+          <span>{label}</span>
           <ChevronRight className='ml-auto transition-transform in-data-panel-open:rotate-90' />
         </SidebarMenuSubButton>
       )}
@@ -571,15 +748,20 @@ function containsSelection(
 function NavigationPopover({
   item,
   label,
+  name,
+  iconOverride,
   selectedKey,
 }: {
   readonly item: RouteNavigationItem;
   readonly label: string;
+  /** The entry's accessible name: its label, with its count when it has one. */
+  readonly name: string;
+  readonly iconOverride?: AppClientRouteIcon;
   readonly selectedKey: string | undefined;
 }): ReactElement {
   const [open, setOpen] = useState(false);
   const restoringFocusRef = useRef(false);
-  const Icon = item.route.navigation?.icon;
+  const Icon = iconOverride ?? item.route.navigation?.icon;
   const page = Boolean(item.route.componentLoader);
   const close = () => setOpen(false);
   return (
@@ -623,7 +805,7 @@ function NavigationPopover({
             }
           />
         }
-        aria-label={label}
+        aria-label={name}
       >
         {Icon ? <Icon /> : <span>{label}</span>}
       </SidebarMenuButton>
@@ -637,7 +819,8 @@ function NavigationPopover({
           restoringFocusRef.current = interaction === 'keyboard';
           return interaction === 'keyboard';
         }}
-        className='max-h-(--available-height) w-max min-w-40 max-w-sm gap-0.5 overflow-y-auto border border-sidebar-border bg-sidebar p-1.5 text-sidebar-foreground shadow-lg'
+        // `styles.css` lines up the rows of its sub-menus as it does in the sidebar.
+        className='app-navigation-popover max-h-(--available-height) w-max min-w-40 max-w-sm gap-0.5 overflow-y-auto border border-sidebar-border bg-sidebar p-1.5 text-sidebar-foreground shadow-lg'
       >
         <PopoverTitle className='px-2 pt-1 pb-0.5 text-xs font-medium whitespace-nowrap text-muted-foreground'>
           {label}

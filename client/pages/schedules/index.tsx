@@ -21,7 +21,9 @@ import {
   type Schedule,
   type ScheduleList,
 } from './data.js';
-import { RefreshButton, Failure, Loading, EmptyState } from './shared.js';
+import { resolveListState } from '@nocobase/app-client';
+import { ListFeedback } from '#components/list-feedback';
+import { RefreshButton, Failure, EmptyState } from './shared.js';
 
 /** What the time dialog and the run history read from the page they open over. */
 export interface SchedulesOutletContext {
@@ -42,7 +44,7 @@ export default function SchedulesPage() {
   const format = useScheduleFormatting();
   const { data, error, refreshing, replace } =
     useScheduleResource<ScheduleList>(
-      `scheduler/schedules?page=${page}&pageSize=20`,
+      `scheduler/schedules?page=${page}&pageSize=20&visibility=business`,
       stamp,
     );
   // Reads the list and each row's last run again; stable, so the overlays' context does not change.
@@ -91,59 +93,65 @@ export default function SchedulesPage() {
           actions={<RefreshButton busy={refreshing} refresh={refresh} />}
         />
         {error ? <Failure error={error} retry={refresh} /> : null}
-        {!data && !error ? <Loading /> : null}
-        {data?.data.length === 0 ? <EmptyState /> : null}
-        {/* In a card like every other table, Members and Network included (UI review 2026-10-23). */}
-        {data?.data.length && !wide ? (
-          <ul className='flex flex-col gap-3'>
-            {data.data.map((schedule) => (
-              <ScheduleRow
-                key={schedule.id}
-                card
-                otherZone={otherZone}
-                schedule={schedule}
-                stamp={stamp}
-                invalidated={refresh}
-                changed={changed}
-              />
-            ))}
-          </ul>
-        ) : null}
-        {data?.data.length && wide ? (
-          <div className='rounded-lg border bg-card'>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('schedules.columns.name')}</TableHead>
-                  <TableHead>{t('schedules.columns.time')}</TableHead>
-                  <TableHead>
-                    <LastRunLabel otherZone={otherZone} />
-                  </TableHead>
-                  {/* Secondary: left out where the table would otherwise scroll sideways. */}
-                  <TableHead className='hidden xl:table-cell'>
-                    {t('schedules.columns.next')}
-                  </TableHead>
-                  <TableHead>{t('schedules.columns.status')}</TableHead>
-                  <TableHead>
-                    <span className='sr-only'>
-                      {t('schedules.columns.actions')}
-                    </span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+        {data || !error ? (
+          <ListFeedback
+            state={resolveListState({ data }, data?.data.length ?? 0)}
+            identity={page}
+            emptyAction={<EmptyState />}
+          >
+            {/* In a card like every other table, Members and Network included (UI review 2026-10-23). */}
+            {data?.data.length && !wide ? (
+              <ul className='flex flex-col gap-3'>
                 {data.data.map((schedule) => (
                   <ScheduleRow
                     key={schedule.id}
+                    card
+                    otherZone={otherZone}
                     schedule={schedule}
                     stamp={stamp}
                     invalidated={refresh}
                     changed={changed}
                   />
                 ))}
-              </TableBody>
-            </Table>
-          </div>
+              </ul>
+            ) : null}
+            {data?.data.length && wide ? (
+              <div className='rounded-lg border bg-card'>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t('schedules.columns.name')}</TableHead>
+                      <TableHead>{t('schedules.columns.time')}</TableHead>
+                      <TableHead>
+                        <LastRunLabel otherZone={otherZone} />
+                      </TableHead>
+                      {/* Secondary: left out where the table would otherwise scroll sideways. */}
+                      <TableHead className='hidden xl:table-cell'>
+                        {t('schedules.columns.next')}
+                      </TableHead>
+                      <TableHead>{t('schedules.columns.status')}</TableHead>
+                      <TableHead>
+                        <span className='sr-only'>
+                          {t('schedules.columns.actions')}
+                        </span>
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.data.map((schedule) => (
+                      <ScheduleRow
+                        key={schedule.id}
+                        schedule={schedule}
+                        stamp={stamp}
+                        invalidated={refresh}
+                        changed={changed}
+                      />
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            ) : null}
+          </ListFeedback>
         ) : null}
         {data && (page > 1 || data.meta.total > data.meta.pageSize) ? (
           <nav

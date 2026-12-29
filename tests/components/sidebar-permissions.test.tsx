@@ -62,7 +62,7 @@ describe.each(['expanded', 'collapsed', 'mobile'])(
     it('hides pending and denied entries, removes empty groups, and refreshes open menus', async () => {
       if (mode === 'mobile') vi.stubGlobal('innerWidth', 390);
       if (mode === 'collapsed')
-        localStorage.setItem('nocobase:sidebar:collapsed', 'true');
+        localStorage.setItem('nocobase:sidebar:collapsed:app:/main', 'true');
       const resolve: ((allowed: boolean) => void)[] = [];
       auth.client.can.mockImplementation(
         () => new Promise<boolean>((done) => resolve.push(done)),

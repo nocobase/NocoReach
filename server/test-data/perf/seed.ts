@@ -122,7 +122,10 @@ type Host = DemoHost & {
   taskExecution: { playbooks: { list(project: string): Promise<unknown> } };
   articleTargets: {
     list(project: string): { revision: number };
-    save(project: string, values: Record<string, unknown>): Promise<unknown>;
+    saveFixture(
+      project: string,
+      values: Record<string, unknown>,
+    ): Promise<unknown>;
   };
   proxyProfiles: { save(input: unknown): Promise<{ id: string }> };
 };
@@ -573,7 +576,7 @@ async function generate(
   await host.skills.list();
   await access.as(actor.id, async () => {
     await access.require('nrArticles', 'saveTarget', projects[0]);
-    await host.articleTargets.save(projects[0], {
+    await host.articleTargets.saveFixture(projects[0], {
       revision: host.articleTargets.list(projects[0]).revision,
       // A placeholder credential the target is never called with.
       secret: `perf-${PERF_SEED}-placeholder`,

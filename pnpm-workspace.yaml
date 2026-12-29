@@ -3,7 +3,7 @@ packages:
 
 # Keep the host and local plugins on one i18n context and App Client type identity.
 overrides:
-  react-i18next: '17.1.2'
+  react-i18next: '17.1.13'
 
 # Which dependencies may run install scripts: true compiles a native addon, false skips a script
 # the project does not need. A package left out here stops the install with ERR_PNPM_IGNORED_BUILDS.
@@ -316,9 +316,9 @@ minimumReleaseAgeExclude:
   # Agents 2.0.0-beta.20 and the Default Template 2.0.0-beta.3 framework releases it requires.
   - '@nocobase/app-cli@1.0.0-beta.40'
   - '@nocobase/app-skills@0.1.0-beta.73'
-# NocoReach-owned patches of published packages; docs/DEVELOPMENT.md, Template and dependencies, says why each exists.
-# Scheduler: upgrade this pin, the patch and the version in cli/build-scheduler-patch.mjs together.
-# Authorization: its client is bundled into the page; a new version needs the patch re-applied and reviewed.
+# NocoReach extensions to the published authorization client and scheduler.
 patchedDependencies:
-  '@nocobase/app-plugin-authorization@1.0.0-beta.40': patches/@nocobase__app-plugin-authorization@1.0.0-beta.40.patch
-  '@nocobase/app-plugin-scheduler@1.0.0-beta.27': patches/@nocobase__app-plugin-scheduler@1.0.0-beta.27.patch
+  '@nocobase/app-plugin-authorization@3.0.0-beta.5': patches/@nocobase__app-plugin-authorization@3.0.0-beta.5.patch
+  '@nocobase/app-plugin-scheduler@3.0.0-beta.5': patches/@nocobase__app-plugin-scheduler@3.0.0-beta.5.patch
+  '@nocobase/app-cli@3.0.0-beta.5': patches/@nocobase__app-cli@3.0.0-beta.5.patch
+  '@nocobase/app-plugin-demo-mode@3.0.0-beta.5': patches/@nocobase__app-plugin-demo-mode@3.0.0-beta.5.patch

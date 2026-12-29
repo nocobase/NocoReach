@@ -20,6 +20,8 @@ const resetState = vi.hoisted(() => ({
 }));
 
 vi.mock('@nocobase/app-plugin-authentication/client', () => ({
+  useAuthenticatorSignInMethods: (methods: unknown[]) => methods,
+  useAuthenticatorSignInButtons: () => [],
   useSignUpAvailable: () => true,
   usePasswordResetCapability: () => ({
     data: { passwordResetAvailable: resetState.available },
@@ -116,11 +118,20 @@ describe('authentication translations', () => {
   it('retranslates an existing password mismatch', async () => {
     const value = await runtime();
     const { container } = renderPage(value, <RegisterPage />);
+    for (const [label, input] of [
+      ['Name', 'Test User'],
+      ['Username', 'testuser'],
+      ['Email', 'test@example.com'],
+    ]) {
+      fireEvent.change(screen.getByLabelText(new RegExp('^' + label)), {
+        target: { value: input },
+      });
+    }
     fireEvent.change(screen.getByLabelText(/^Password/), {
-      target: { value: 'one' },
+      target: { value: 'secureExample1' },
     });
     fireEvent.change(screen.getByLabelText(/^Confirm password/), {
-      target: { value: 'two' },
+      target: { value: 'secureExample2' },
     });
     fireEvent.submit(container.querySelector('form')!);
     expect(screen.getByText("Passwords don't match.")).toBeVisible();
@@ -161,6 +172,6 @@ describe('authentication translations', () => {
     await act(() => value.changeLanguage('zh-CN'));
     expect(screen.getByText('此密码重置链接无效或已过期。')).toBeVisible();
     expect(screen.getByText('如果账户存在，重置链接已发送。')).toBeVisible();
-    expect(screen.getByRole('status', { name: '加载中' })).toBeVisible();
+    expect(await screen.findByRole('status', { name: '加载中' })).toBeVisible();
   });
 });

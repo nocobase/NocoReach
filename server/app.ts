@@ -1,3 +1,6 @@
+import { AuditProvider } from '@nocobase/audit/runtime';
+import { MessageBrokerServiceProvider } from '@nocobase/app-server/message-broker';
+import { RuntimeModulesProvider } from '@nocobase/app-server/runtime-modules';
 import type { Application } from '@nocobase/app-server/application';
 import { DatabaseProvider } from '@nocobase/app-server/database';
 import { I18nProvider, i18nHttpMiddleware } from '@nocobase/app-server/i18n';
@@ -23,6 +26,7 @@ import {
 } from '@nocobase/app-server/runtime';
 import { spaRootRoutes } from '@nocobase/app-server/spa';
 import { taskAgentRetryGuard } from './routes/agent-retry-guard';
+import { responseCompression } from './routes/response-compression.js';
 import { accessGuard } from './routes/access-guard.js';
 import { MockDatasetSafetyProvider } from './providers/mock-dataset.js';
 import {
@@ -67,7 +71,10 @@ export function createApp(runtime: AppRuntimeContext): Application {
   app.addServiceProvider(JobExecutorServiceProvider, {
     nodeEnv: runtime.env.NODE_ENV,
   });
+  app.addServiceProvider(MessageBrokerServiceProvider);
+  app.addServiceProvider(RuntimeModulesProvider);
   app.addServiceProvider(MockDatasetSafetyProvider);
+  app.addHttpMiddleware(responseCompression);
   app.addHttpMiddleware(requestLoggingMiddleware);
   app.addHttpMiddleware(sessionHttpMiddleware);
   app.addHttpMiddleware(i18nHttpMiddleware);
@@ -80,6 +87,7 @@ export function createApp(runtime: AppRuntimeContext): Application {
         '/api/agents/checkConnection',
         '/api/agents/checkModel',
         '/api/mail/*',
+        '/api/me/mail/*',
       ],
     }),
   );
@@ -91,6 +99,7 @@ export function createApp(runtime: AppRuntimeContext): Application {
   app.addRoutes(taskAgentRetryGuard);
   app.addRuntimeContributions(isolateMockMailRuntime(runtime));
   app.addRoutes(spaRootRoutes);
+  app.addServiceProvider(AuditProvider);
 
   return app;
 }

@@ -1,5 +1,4 @@
-/**
- * The project's task list in the workspace cache, shared by Insights, Opportunities, Tasks and Pages: a page opened
- * after another shows the list that one read while it reads it again.
- */
+// The strategy projection must never populate the full list used for task actions and page details.
 export const taskListKey = (projectId: number) => `tasks:${projectId}`;
+export const strategyTasksKey = (projectId: number) =>
+  `strategy-tasks:${projectId}`;

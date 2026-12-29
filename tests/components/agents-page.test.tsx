@@ -19,8 +19,8 @@ vi.mock('../../client/pages/agents/roles', () => ({
 }));
 
 const access = vi.hoisted(() => ({ can: true, isPending: false }));
-// Resource ids denied on top of `access` guard the tabs: `agents.agents` (the Local agents tab), the `runtimes` page
-// (Runtimes), and the `agents.services` (Model services) and `agents.prices` (Usage) settings items.
+// Resource ids denied on top of `access` guard the tabs: `nocoreach.runnerAgents` (the Local agents tab), the `runtimes` page
+// (Runtimes), and the `nocoreach.models` (Model services) and `nocoreach.usage` (Usage) settings items.
 const denied = vi.hoisted(() => new Set<string>());
 vi.mock('@nocobase/app-plugin-authorization/client', () => ({
   useCan: (request?: { resource: { id: string } }) =>
@@ -128,8 +128,8 @@ test('switches tabs in the URL and keeps the usage filters to the usage tab', as
 });
 
 test('shows only the tabs the reader may open, and opens the first of them', async () => {
-  denied.add('agents.agents');
-  denied.add('agents.prices');
+  denied.add('nocoreach.runnerAgents');
+  denied.add('nocoreach.usage');
   const router = mount();
   expect(await screen.findByText('Models page')).toBeInTheDocument();
   expect(router.state.location.pathname).toBe('/agents/models');

@@ -9,6 +9,11 @@ import { UserMenu } from '../../client/layouts/components/user-menu.js';
 import locales from '../../client/locales/index.js';
 
 const fixture = vi.hoisted(() => ({ authenticated: true, prefersDark: false }));
+vi.mock('@nocobase/app-client', async (original) => ({
+  ...(await original<typeof import('@nocobase/app-client')>()),
+  useClientApplication: () => ({ config: { get: () => 'page' } }),
+  useApiClient: () => ({ request: vi.fn() }),
+}));
 vi.mock('@nocobase/app-plugin-authentication/client', () => ({
   useAuthentication: () => ({
     session: fixture.authenticated

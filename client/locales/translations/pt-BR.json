@@ -1,4 +1,278 @@
 {
+  "fileUi": {
+    "files.ooxmlLoadFailed": "Não é possível renderizar este arquivo Office Open XML.",
+    "files.ooxmlLoadTimedOut": "A visualização não terminou de carregar em {{minutes}} minutos.",
+    "files.previewRequestFailed": "Falha na solicitação de visualização ({{status}}).",
+    "uploadFailed": "Falha no upload do arquivo.",
+    "fileLimitReached": "O número máximo de arquivos foi atingido.",
+    "fileTooLarge": "O arquivo excede o tamanho máximo.",
+    "fileTypeNotAllowed": "O tipo de arquivo não é permitido.",
+    "removalFailed": "Falha na remoção do arquivo.",
+    "urlNotAllowed": "O arquivo URL não é permitido.",
+    "downloadFailed": "Falha no download do arquivo.",
+    "invalidUrl": "O arquivo URL está ausente ou não é permitido.",
+    "pdfPreviewFailed": "Não é possível carregar a visualização do PDF.",
+    "pdfPreviewMarkup": "O arquivo URL retornou HTML ou XML em vez de PDF.",
+    "previewFailed": "Não foi possível carregar a visualização do arquivo.",
+    "files.empty": "Nenhum arquivo.",
+    "files.preview": "Visualização",
+    "files.download": "Baixar",
+    "files.remove": "Remover",
+    "files.chooseMany": "Escolha arquivos",
+    "files.chooseOne": "Escolha o arquivo",
+    "files.retry": "Tentar novamente",
+    "files.done": "Concluído",
+    "files.uploading": "Carregando",
+    "files.longWait": "Ainda enviando. Continue aguardando ou cancele.",
+    "files.failed": "Falha",
+    "files.pending": "Pendente",
+    "files.previous": "Arquivo anterior",
+    "files.next": "Próximo arquivo",
+    "files.loadingPreview": "Carregando visualização...",
+    "files.downloadFile": "Baixar arquivo",
+    "files.previewUnavailable": "A visualização não está disponível para este tipo de arquivo.",
+    "files.imageFailed": "Esta imagem não pôde ser exibida. Ele pode estar corrompido ou em um formato não compatível.",
+    "files.officeFailed": "O Office Online não pôde carregar este arquivo.",
+    "files.officeUrl": "O Office Online requer um arquivo absoluto URL acessível pela Internet.",
+    "files.cancelFile": "Cancelar {{filename}}",
+    "files.status.uploading": "Carregando",
+    "files.status.pending": "Pendente",
+    "files.status.error": "Falha"
+  },
+  "status.refreshing": "Atualizando",
+  "settings": {
+    "title": "Configurações do sistema",
+    "back": "Voltar",
+    "navigation": "Menu de configurações",
+    "open": "Abrir configurações do sistema",
+    "leave": "Sair das configurações do sistema",
+    "search": "Buscar configurações",
+    "clearSearch": "Limpar busca",
+    "noMatches": "Nenhuma configuração encontrada",
+    "personal": {
+      "title": "Configurações pessoais",
+      "navigation": "Menu de configurações pessoais",
+      "empty": "Ainda não há configurações pessoais.",
+      "appearance": {
+        "title": "Preferências",
+        "description": "Escolha o idioma, as cores e o tema.",
+        "pageDescription": "Escolha o idioma, as cores e o tema apenas para sua conta.",
+        "languageSection": "Idioma",
+        "language": "Idioma da interface",
+        "appearanceSection": "Cores e tema",
+        "preset": "Tema"
+      }
+    },
+    "home": {
+      "empty": "Nenhuma configuração disponível."
+    },
+    "cancel": "Cancelar",
+    "saving": "Salvando…",
+    "confirm": "Confirmar",
+    "discardTitle": "Descartar alterações?",
+    "discardHint": "As alterações não salvas serão perdidas."
+  },
+  "network.offline": "Você está offline. Verifique a conexão.",
+  "network.unstable": "A conexão está instável. Atualizações automáticas pausadas. Reconectando…",
+  "network.retry": "Tentar novamente agora",
+  "network.showMore": "Mostrar aviso completo",
+  "network.showLess": "Mostrar menos",
+  "status.deniedPage": "Você não tem acesso a esta página.",
+  "status.reloadPage": "Recarregar página",
+  "status.retryFailedDescription": "Falha ao carregar. Ao recarregar, você pode perder alterações não salvas.",
+  "navigation.contentFailed": "Não foi possível carregar o menu.",
+  "databaseExplorer": {
+    "title": "Database",
+    "description": "Browse database connections, table structures, indexes and constraints, read-only.",
+    "refresh": "Refresh",
+    "connection": "Connection",
+    "chooseConnection": "Choose a connection",
+    "defaultConnection": "Default",
+    "schemaManagement": {
+      "managed": "Managed by the application",
+      "external": "Managed externally"
+    },
+    "tables": "Tables",
+    "tablesIn": "Tables in {{connection}}",
+    "searchTables": "Search by table name or title",
+    "clearSearch": "Clear search",
+    "tableCount_one": "{{count}} table",
+    "tableCount_other": "{{count}} tables",
+    "tablesMatched_one": "{{count}} matching table of {{total}}",
+    "tablesMatched_other": "{{count}} matching tables of {{total}}",
+    "loadingTables_one": "Loading tables… {{count}} read so far",
+    "loadingTables_other": "Loading tables… {{count}} read so far",
+    "truncated_one": "Only the first {{count}} table is listed; search covers only that table.",
+    "truncated_other": "Only the first {{count}} tables are listed; search covers these tables only.",
+    "partial_one": "Loading stopped after {{count}} table; search covers only that table.",
+    "partial_other": "Loading stopped after {{count}} tables; search covers these tables only.",
+    "selectedHidden": "The open table “{{table}}” does not match the search.",
+    "kind": {
+      "table": "Table",
+      "view": "View",
+      "materializedView": "Materialized view"
+    },
+    "kindLabel": "Kind",
+    "collectionName": "Name",
+    "tableName": "Table",
+    "schema": "Schema",
+    "tableComment": "Comment:",
+    "structureView": "Structure view",
+    "view": {
+      "logical": "Logical definition",
+      "physical": "Physical structure"
+    },
+    "fields": "Fields",
+    "fieldsOf": "Fields of {{table}}",
+    "searchFields": "Search by field name, title, description or type",
+    "fieldCount_one": "{{count}} field",
+    "fieldCount_other": "{{count}} fields",
+    "fieldsMatched_one": "{{count}} matching field of {{total}}",
+    "fieldsMatched_other": "{{count}} matching fields of {{total}}",
+    "column": {
+      "field": "Field",
+      "type": "Type and attributes",
+      "nullable": "Nullable",
+      "references": "References"
+    },
+    "primaryKey": "Primary key",
+    "attribute": {
+      "default": "Default {{value}}",
+      "autoIncrement": "Auto-increment",
+      "unique": "Unique",
+      "length": "Length {{value}}",
+      "precision": "Precision {{value}}",
+      "values_one": "{{count}} option",
+      "values_other": "{{count}} options"
+    },
+    "relation": {
+      "belongsTo": "Many to one",
+      "hasOne": "One to one",
+      "hasMany": "One to many",
+      "belongsToMany": "Many to many"
+    },
+    "indexes": "Indexes",
+    "constraints": "Constraints",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items",
+    "index": {
+      "partial": "Partial",
+      "valid": "Valid",
+      "invalid": "Invalid"
+    },
+    "sql": {
+      "viewDefinition": "View definition (read-only SQL)",
+      "copy": "Copy SQL",
+      "copied": "SQL copied",
+      "copyFailed": "Could not copy the SQL",
+      "expand": "Show all",
+      "collapse": "Show less"
+    },
+    "physical": {
+      "loading": "Reading the physical structure",
+      "columns": "Columns",
+      "foreignKeys": "Foreign keys",
+      "indexes": "Indexes",
+      "constraints": "Unique and check constraints",
+      "noDefault": "No default"
+    },
+    "yes": "Yes",
+    "no": "No",
+    "notReported": "Not reported",
+    "notApplicable": "Not applicable",
+    "relationNullable": "Relation, not a column",
+    "nullableTag": {
+      "yes": "Nullable",
+      "no": "Not null",
+      "unknown": "Nullability not reported"
+    },
+    "none": "None",
+    "warnings_one": "{{count}} inspection note",
+    "warnings_other": "{{count}} inspection notes",
+    "warningDescription": "Some details may be incomplete.",
+    "warning": {
+      "partial": "Only part of the {{aspect}} could be read.",
+      "incomplete": "Only part of the {{aspect}} could be read.",
+      "unsupported": "This database does not report {{aspect}}.",
+      "jsonDefault": "A JSON field’s default is not valid JSON; it is shown as the database wrote it."
+    },
+    "aspect": {
+      "columns": "columns",
+      "primaryKey": "primary key",
+      "uniqueConstraints": "unique constraints",
+      "indexes": "indexes",
+      "foreignKeys": "foreign keys",
+      "checkConstraints": "check constraints",
+      "comments": "comments",
+      "viewDefinition": "view definition",
+      "unknown": "structure"
+    },
+    "backToTables": "All tables",
+    "selectTable": "Select a table to view its fields.",
+    "loading": "Loading",
+    "signIn": "Sign in",
+    "retry": "Retry",
+    "notice": {
+      "unauthenticated": "Session expired",
+      "forbidden": "You do not have permission to browse databases",
+      "connectionNotFound": "This connection does not exist",
+      "tableNotFound": "This table does not exist on the connection",
+      "unresolvable": "This table’s stored definition does not match the database, so it cannot be shown. Ask an administrator to reconcile them.",
+      "nameConflict": "A table’s name does not fit the connection’s naming rules, or two tables get the same name under them, so the tables cannot be listed. Rename the table or change the connection’s naming settings.",
+      "tableNameConflict": "This table’s name does not fit the connection’s naming rules or gives the same name as another table, so its details cannot be shown. Rename the table or change the connection’s naming settings.",
+      "readDenied": "The database account is not allowed to read this schema",
+      "invalidRequest": "The database refused this request",
+      "timeout": "The database did not answer in time",
+      "unavailable": "The database is unavailable right now",
+      "failed": "Unable to load database information",
+      "noConnections": "No database connections are configured",
+      "noTables": "This connection has no tables",
+      "noFields": "This table has no fields",
+      "noResults": "No results"
+    }
+  },
+  "pendingFeedback": {
+    "working": "Working…",
+    "longWait": "This is taking longer than usual. You can keep waiting."
+  },
+  "taskProgress": {
+    "queued": "Waiting to start",
+    "running": "In progress",
+    "completed": "Completed",
+    "failed": "Failed",
+    "canceled": "Canceled",
+    "count": "{{processed}} of {{total}}",
+    "processed": "{{processed}} processed",
+    "background": "It keeps running if you leave this page."
+  },
+  "listFeedback": {
+    "loading": "Loading",
+    "empty": "No data yet",
+    "noResults": "No results",
+    "forbidden": "Access denied",
+    "unauthenticated": "Session expired",
+    "failed": "Unable to load list",
+    "refreshFailed": "Refresh failed; showing previous data",
+    "retry": "Retry",
+    "retrying": "Retrying…",
+    "clear": "Clear filters",
+    "signIn": "Sign in"
+  },
+  "formFeedback": {
+    "required": "Fill in this field.",
+    "invalidValue": "Check this value.",
+    "field": "This value was rejected. Check it and try again.",
+    "invalid": "Check the highlighted fields and try again.",
+    "failed": "Unable to save. Your input has been kept. Try again.",
+    "network": "Unable to connect. Check your connection and try again. Your input has been kept.",
+    "denied": "You cannot submit this form with your current access. Your input has been kept."
+  },
+  "routeOverlay.discardTitle": "Discard changes?",
+  "routeOverlay.discardDescription": "Your changes have not been saved and will be lost.",
+  "routeOverlay.keepEditing": "Keep editing",
+  "routeOverlay.discard": "Discard",
+  "auth.registrationAccepted": "Registration request submitted",
+  "auth.registrationGuidance": "Try signing in with the username and password you submitted. If this email already has an account, the new details will not take effect. Sign in with your original account or recover your password. Follow any verification instructions provided by the application before signing in.",
   "nocoreach.nav.demoData": "Gerenciamento da demo",
   "nocoreach.nav.apiKeys": "Chaves de API",
   "schedules": {
@@ -471,7 +745,8 @@
     "themes": {
       "default": "Espaçoso",
       "compact": "Compacto"
-    }
+    },
+    "saveFailed": "Não foi possível salvar a preferência. Tente de novo."
   },
   "app": {
     "title": "NocoReach"
@@ -506,7 +781,8 @@
     "breadcrumb": "Trilha de navegação",
     "breadcrumbMore": "Mostrar níveis intermediários",
     "back": "Voltar",
-    "backTo": "Voltar para {{label}}"
+    "backTo": "Voltar para {{label}}",
+    "moreActions": "Mais ações"
   },
   "dataTable": {
     "noResults": "Nenhum resultado.",
@@ -864,5 +1140,6 @@
   },
   "agentSetup.connectionsTitle": "Conectar fontes de dados com seu agente",
   "agentSetup.connectionsDescription": "Copie estas instruções no Claude Code, no Codex ou em outro agente de programação. Ele instalará a CLI do NocoReach, entrará com a sua conta e conectará as fontes de dados deste projeto depois que você confirmar o plano.",
-  "agentSetup.connectionsPrompt": "Ajude-me a conectar as fontes de dados do projeto do NocoReach \"{{project}}\" (ID {{projectId}}).\n\n1. Instale a CLI do NocoReach:\n{{install}}\n\n2. Inicie o login pelo navegador:\n{{login}}\nMostre-me a URL de verificação e o código. Aguarde até que eu confira e aprove o código no meu navegador; não o aprove por mim.\n\n3. Depois que eu aprovar, execute `nocoreach whoami` para verificar a conta conectada. Em seguida, execute `nocoreach connect guide --json` e siga as etapas para o projeto {{projectId}}. Mostre-me seu plano e aguarde minha confirmação antes de conectar qualquer fonte. Não peça minha senha, tokens ou chaves de API, nem use o token de download como chave de API. Se uma fonte precisar de credenciais, envie o link para que eu as informe no navegador."
+  "agentSetup.connectionsPrompt": "Ajude-me a conectar as fontes de dados do projeto do NocoReach \"{{project}}\" (ID {{projectId}}).\n\n1. Instale a CLI do NocoReach:\n{{install}}\n\n2. Inicie o login pelo navegador:\n{{login}}\nMostre-me a URL de verificação e o código. Aguarde até que eu confira e aprove o código no meu navegador; não o aprove por mim.\n\n3. Depois que eu aprovar, execute `nocoreach whoami` para verificar a conta conectada. Em seguida, execute `nocoreach connect guide --json` e siga as etapas para o projeto {{projectId}}. Mostre-me seu plano e aguarde minha confirmação antes de conectar qualquer fonte. Não peça minha senha, tokens ou chaves de API, nem use o token de download como chave de API. Se uma fonte precisar de credenciais, envie o link para que eu as informe no navegador.",
+  "nocoreach.nav.events": "Eventos"
 }

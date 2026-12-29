@@ -19,7 +19,9 @@ import {useBusinessAccess} from '#hooks/use-business-access';
 export function ProjectSwitcher():ReactElement{
  useNocoReachLocale();
  const {project,error}=useProject(),{projects}=useProjects(),{can:canCreate}=useBusinessAccess('nrProjects.create');const [adding,setAdding]=useState(false);
- const label=<><ProjectIcon projectId={project?.id} name={project?.name}/><span className="sr-only min-w-0 text-left sm:not-sr-only"><span className="block truncate text-sm font-semibold">{project?.name||(projects?.length===0?$t('projectSwitcher.noProjectsYet'):error?$t('common.notLoadProject'):$t('common.loadingProject'))}</span><span className="block truncate text-xs text-muted-foreground">{project?.domains.join(', ')||(projects?.length===0?'':$t('common.currentProject'))}</span></span></>;
+ const domains=project?.domains??[];
+ const domainSummary=domains.length>1?`${domains[0]} +${domains.length-1}`:(domains[0]||(projects?.length===0?'':$t('common.currentProject')));
+ const label=<><ProjectIcon projectId={project?.id} name={project?.name}/><span className="sr-only min-w-0 max-w-44 text-left sm:not-sr-only"><span className="block truncate text-sm font-semibold">{project?.name||(projects?.length===0?$t('projectSwitcher.noProjectsYet'):error?$t('common.notLoadProject'):$t('common.loadingProject'))}</span><span className="block truncate text-xs text-muted-foreground" title={domains.join(', ')||undefined}>{domainSummary}</span></span></>;
  return <>
   <DropdownMenu>
    <DropdownMenuTrigger render={<button type="button" aria-label={$t('projectSwitcher.switchProject')} data-project-switcher className="flex min-w-0 items-center gap-3 rounded-lg px-1.5 py-1 hover:bg-muted"/>} title={error||$t('projectSwitcher.switchProject')}>

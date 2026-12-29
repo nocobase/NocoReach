@@ -1,9 +1,10 @@
+import {TablePagination} from '#components/seo/table-pagination';
 import {useMe} from './me';
 import {isWaitingTask} from './task-waiting';
 import {onBoard} from './board-done';
 import {latestActivityFirst} from '../../shared/task-activity.js';
 import { renderMessage, type Message, useMessageState, $t, $legacyText } from "#i18n";
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {Outlet,useLocation,useNavigate} from 'react-router';
 import {useUrlSearch} from '#hooks/use-url-search';
 import {BotIcon,KanbanIcon,ListIcon,SearchIcon} from 'lucide-react';
@@ -50,7 +51,7 @@ function FilterSelect({label,value,options,onChange}:{label:string;value:string;
 // keeps its 已完成 column.
 export default function OptimizationWork(){
  const {project,error:projectError}=useProject(),navigate=useNavigate();
- const {searchParams:params,search:q,inputProps,updateParams}=useUrlSearch();
+ const {searchParams:params,search:q,inputProps,updateParams}=useUrlSearch(true);
  const cache=useOptionalWorkspaceCache(),cached=project?cache?.peek<Task[]>(taskListKey(project.id)):undefined;
  // The list another page read shows at once while it is read again.
  const [tasks,setTasks]=useState<Task[]>(()=>cached??[]),[loading,setLoading]=useState(!cached),[error,setError]=useMessageState(''),[notice,setNotice]=useState<{text:Message;undo?:Task}>(),[busy,setBusy]=useState(false);
@@ -68,7 +69,7 @@ export default function OptimizationWork(){
  useEffect(()=>{void load();return()=>{generation.current++;};},[project?.id]);
  useEffect(()=>{if(!project)return;const c=new AbortController();void Promise.resolve().then(()=>api.action<AgentStatus>('nrAgent','status',{method:'POST',body:{projectId:String(project.id)},signal:c.signal})).then(a=>{if(!c.signal.aborted)setAgents(a);},()=>undefined);return()=>c.abort();},[project?.id]);
  useEffect(()=>{const task=params.get('task');if(task)navigate('/actions/'+encodeURIComponent(task),{replace:true});},[params.get('task')]);
- function param(key:string,value:string){updateParams(p=>{if(p.get('status')==='closed')p.delete('status');if(p.get('scope')==='archived')p.set('scope','closed');if(key==='playbookName')p.delete('playbook');if(key==='scope'&&value==='waiting'){p.delete('status');p.delete('owner');}
+ function param(key:string,value:string){updateParams(p=>{p.delete('page');if(p.get('status')==='closed')p.delete('status');if(p.get('scope')==='archived')p.set('scope','closed');if(key==='playbookName')p.delete('playbook');if(key==='scope'&&value==='waiting'){p.delete('status');p.delete('owner');}
   // Each scope has its own columns and default order (task-sort.ts), so a sort chosen on one does not follow to another.
   if(key==='scope'){p.delete('sort');p.delete('order');}
   value?p.set(key,value):p.delete(key);},key==='q');}
@@ -98,7 +99,7 @@ export default function OptimizationWork(){
  }
  async function undo(t:Task){const fresh=tasks.find(x=>x.id===t.id)||t;if(await command(fresh,'unarchiveTask'))setNotice({text:() => $t('optimizationWork.closeUndone',{0:t.title})});}
  // Newest activity first (shared/task-activity.ts): the board's columns and By Agent show tasks in this order.
- const ordered=latestActivityFirst(tasks);
+ const ordered=useMemo(()=>board||byAgent?latestActivityFirst(tasks):tasks,[tasks,board,byAgent]);
  const isDone=(t:Task)=>!isClosed(t.evidence?.work)&&workState(t.evidence?.work,t.status)==='done';
  const isAside=(t:Task)=>isSnoozed(t.evidence?.work);
  const closedCount=tasks.filter(t=>isClosed(t.evidence?.work)).length,doneCount=tasks.filter(isDone).length,snoozedCount=tasks.filter(isAside).length;
@@ -116,7 +117,11 @@ export default function OptimizationWork(){
  // board's columns run newest activity first (2026-11-02 user decision), as the status groups of Current do.
  const scope:TaskScope=waiting?'waiting':closed?'closed':done?'done':snoozed?'snoozed':'current',sorting=taskSort(scope,params.get('sort'),params.get('order'));
  const rows=board||byAgent?visible:sortTasks(visible,sorting,scope,agents);
- const sortBy=(key:TaskSortKey)=>{const next=nextSort(scope,sorting,key);updateParams(p=>{p.set('sort',next.sort);p.set('order',next.order);},true);};
+ // Keep the page in history when opening a task. Count and sort across the entire filtered result.
+ const size=50,requested=Number(params.get('page'));
+ const page=Number.isSafeInteger(requested)&&requested>0?Math.min(requested,Math.max(1,Math.ceil(rows.length/size))):1;
+ const changePage=(next:number)=>updateParams(p=>{if(next>1)p.set('page',String(next));else p.delete('page');});
+ const sortBy=(key:TaskSortKey)=>{const next=nextSort(scope,sorting,key);updateParams(p=>{p.delete('page');p.set('sort',next.sort);p.set('order',next.order);},true);};
  const uniq=(xs:string[])=>[...new Set(xs.filter(Boolean))].sort();
  const location=useLocation();
  const newTask=()=>navigate({pathname:'/actions/new',search:location.search});
@@ -137,7 +142,7 @@ export default function OptimizationWork(){
   {!closed&&!done&&!snoozed&&tasks.length>0&&<RuntimeNotice/>}
   {waiting&&<p role='status' className='text-sm text-muted-foreground'>{$t(isAdmin?'optimizationWork.waitingAdminScope':'optimizationWork.waitingMemberScope')}</p>}
   {loading&&!tasks.length?<ListSkeleton rows={6} label={$t('common.loadingTasks')}/>:byAgent?<AgentBoard tasks={rows} agents={agents} onOpen={id=>navigate('/actions/'+id)}/>:board?<WorkBoard tasks={rows} busy={busy} list={false} agents={agents} olderDone={olderDone} onOlderDone={()=>param('scope','done')} onMove={(t,s)=>void move(t as Task,s)} onOpen={id=>navigate('/actions/'+id)} onAction={(t,c)=>void act(t as Task,c)}/>
-   :rows.length?<TaskTable tasks={rows} closed={closed} snoozed={snoozed} agents={agents} sort={sorting} onSort={sortBy} onOpen={id=>navigate('/actions/'+id)} onAction={(t,c)=>void act(t as Task,c)}/>:null}
+   :rows.length?<><TaskTable tasks={rows.slice((page-1)*size,page*size)} closed={closed} snoozed={snoozed} agents={agents} sort={sorting} onSort={sortBy} onOpen={id=>navigate('/actions/'+id)} onAction={(t,c)=>void act(t as Task,c)}/><TablePagination page={page} pageSize={size} totalCount={rows.length} onPageChange={changePage}/></>:null}
   {!loading&&!tasks.length?<Empty className="min-h-48 border"><EmptyHeader><EmptyTitle>{$t('manualTask.emptyTitle')}</EmptyTitle><EmptyDescription>{$t('manualTask.createHint')}</EmptyDescription></EmptyHeader><EmptyContent><Button onClick={()=>void newTask()}>{$t('manualTask.newTask')}</Button></EmptyContent></Empty>:!loading&&!rows.length&&!board&&!byAgent&&<p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{closed?$t('optimizationWork.noClosedTasks'):done?$t('optimizationWork.noFinishedTasksYet'):snoozed&&!q&&!playbook&&!owner&&!agentFilter?$t('optimizationWork.noSnoozedTasks'):q||playbook||(!waiting&&owner)||agentFilter?$t('optimizationWork.noMatchingTasksTryAdjusting'):waiting?$t('optimizationWork.noWaitingTasks'):$t('optimizationWork.noTasksYetTasksCreated')}</p>}
   <Outlet/>
  </PageContainer>;

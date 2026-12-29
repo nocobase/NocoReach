@@ -309,7 +309,7 @@ class StrategyService{
  // Project menu counts reuse the page predicates; personal tasks use the same raw-record owner fallback as home and the
  // rule of Tasks › Waiting for me (taskWaiting).
  async badges(id,ctx){
-  const rows=await this.p.taskExecution.tasks(id) as import('../../shared/task-pending.js').PendingTask[];
+  const rows=await this.p.taskExecution.pageTasks(id) as import('../../shared/task-pending.js').PendingTask[];
   const me=ctx?.auth?.user?.id!=null?String(ctx.auth.user.id):null;
   const tasks=rows.filter(t=>{const owner=taskOwner(t);return me!==null&&(owner?String(owner)===me:ctx?.state?.nrRole==='admin')&&taskWaiting(t.evidence?.work,t.status);}).length;
   const state=await this.state(id) as import('../../shared/strategy-model.js').StrategyState;

@@ -1,3 +1,5 @@
+import { taskState, taskWaiting } from '../../shared/task-pending.js';
+
 // What the pages are sent of two large reads, when they ask for it with `view: 'page'` (docs/DEVELOPMENT.md, Backend
 // and data). The task list and the strategy state carry copies of each analysis's evidence that only the server reads
 // (task starts, the online agent's daily_analysis tool); on 2026-11-05 a project with 69 tasks and 31 analyses sent
@@ -62,6 +64,36 @@ const pick = (o: Obj | undefined, keys: string[]): Obj | undefined =>
   o
     ? Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]))
     : undefined;
+
+/** Insights and Opportunities need ownership, activity order, source and standing.
+ * Only waiting flows show localized step labels and need their complete snapshots. */
+export function strategyTaskRow(task: Obj): Obj {
+  const evidence = obj(task.evidence);
+  const work = obj(evidence?.work);
+  const status = typeof task.status === 'string' ? task.status : undefined;
+  if (work?.flow && taskWaiting(work, status)) return taskListRow(task);
+  const history = list(work?.history);
+  const source = obj(work?.repurpose)?.source;
+  return {
+    ...pick(task, ['id', 'title', 'status', 'createdAt', 'updatedAt']),
+    evidence: {
+      no: evidence?.no,
+      createdBy: pick(obj(evidence?.createdBy), ['id']),
+      work: work && {
+        ...pick(work, [
+          'humanOwnerId',
+          'stage',
+          'cancelledAt',
+          'archivedAt',
+          'snooze',
+        ]),
+        boardState: taskState(work, status),
+        history: history?.map((e) => pick(obj(e), ['action', 'at'])),
+        ...(source ? { repurpose: { source } } : {}),
+      },
+    },
+  };
+}
 
 /** An earlier analysis as its cards read it (client/pages/strategy, shared/strategy-pending.ts). */
 function earlierAnalysis(batch: unknown): unknown {

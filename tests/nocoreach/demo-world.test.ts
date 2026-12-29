@@ -5,6 +5,7 @@ import {
   acmeGrowthBriefs,
   crmGrowthBriefs,
 } from '../../server/nocoreach/demo-data/growth-briefs';
+import { opportunityHistory } from '../../server/nocoreach/demo-data/opportunities';
 import { GROWTH_CATEGORIES, GROWTH_KINDS } from '../../shared/growth';
 import { worldResponse } from '../../server/nocoreach/demo-data/world';
 import { World } from '../../server/nocoreach/demo-data/world/world';
@@ -28,6 +29,29 @@ describe.each(['zh-CN', 'en-US'])(
   'the complete %s demo edition',
   (language) => {
     const content = demoContent(language);
+
+    it('gives every hot discussion and video opportunity the post its Sources link opens', () => {
+      for (const which of ['main', 'second'] as const) {
+        const { insights } = opportunityHistory(
+          { language, clock: { now: new Date(now) } } as never,
+          content,
+          which,
+          [],
+          [],
+        );
+        const hot = insights!.items.filter((c) =>
+          ['hot-discussion', 'hot-video'].includes(c.growth?.kind ?? ''),
+        );
+        expect(hot.length).toBeGreaterThan(0);
+        for (const card of hot) {
+          const signal = insights!.evidence.signals!.items.find((s) =>
+            card.signalIds!.includes(s.key),
+          )!;
+          expect(signal.url).toMatch(/reddit|youtube|ycombinator/u);
+          expect(signal.title).not.toBe(card.title);
+        }
+      }
+    });
     it('gives both projects distinct, linked stories and every result state without real product branding', () => {
       expect(JSON.stringify(content)).not.toMatch(/nocobase|nococrm/i);
       for (const which of ['main', 'second'] as const) {

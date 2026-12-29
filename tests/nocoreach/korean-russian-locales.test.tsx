@@ -166,10 +166,10 @@ describe('Korean and Russian application languages', () => {
       const pluginText = runtime.getFixedT(
         '@nocobase/app-plugin-agents',
         'ru-RU',
-      )('agents.available.group', { count, tool: 'Codex', runners: 'local' });
+      )('agents.available.runners', { count });
       expect(pluginText).toMatch(/[а-яё]/iu);
       expect(pluginText).toContain(String(count));
-      expect(pluginText).not.toMatch(/models|\{\{/);
+      expect(pluginText).not.toMatch(/runners|\{\{/);
       const delivered = runtime.getFixedT(
         '@nocobase/app-plugin-agents',
         'ru-RU',

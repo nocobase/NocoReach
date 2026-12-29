@@ -11,13 +11,8 @@
     },
     "pagination": {
       "label": "페이지 매기기",
-      "page": "{{page}}페이지 · 페이지당 {{pageSize}}개",
-      "total": "레코드 {{count}}건",
       "pageSize": "페이지당 행 수",
-      "perPage": "페이지당 {{count}}개",
-      "selectPage": "페이지 {{page}}",
-      "jumpTo": "페이지로 이동",
-      "go": "이동"
+      "selectPage": "페이지 {{page}}"
     },
     "logs": {
       "pagination": "로그 페이지 매김",
@@ -26,11 +21,9 @@
     "nav": {
       "myAccounts": "내 편지함",
       "mail": "메일",
-      "unread": "읽지 않은 메시지 {{count}}개",
       "syncLogs": "동기화 로그",
       "sendLogs": "발송 로그",
-      "devAccounts": "메일 계정",
-      "devBulkSend": "대량 발송"
+      "devAccounts": "메일 계정"
     },
     "actions": {
       "refresh": "새로고침"
@@ -70,7 +63,6 @@
       "keepEditing": "계속 편집",
       "closeDraftTitle": "이 메시지를 닫으시겠습니까?",
       "discardChanges": "저장되지 않은 변경사항 취소",
-      "dismiss": "닫기",
       "accepted": "메시지가 배달 대기 중입니다.",
       "loadedCount": "{{count}}개 불러옴",
       "mailboxNavigation": "사서함 및 폴더",
@@ -84,7 +76,6 @@
       "allMail": "모든 메일",
       "search": "메일 검색",
       "participant": "참가자",
-      "participantHint": "전체 이메일 주소 또는 @domain을 입력하세요. 보낸 사람, 받는 사람, 참조 필드에서만 검색합니다.",
       "participantInvalid": "유효한 전체 이메일 주소 또는 @domain을 입력하세요.",
       "unreadOnly": "읽지 않음",
       "starredOnly": "별표 표시됨",
@@ -113,12 +104,9 @@
       "noAccounts": "메일 계정 페이지에서 메일 계정을 연결하면 동기화된 메시지를 볼 수 있습니다.",
       "empty": "이 편지함 보기와 일치하는 메시지가 없습니다.",
       "selectMessage": "메시지를 선택하여 읽으세요.",
-      "conversation": "이 대화의 메시지 {{count}}개",
       "subjectCount": "이 대화의 메시지 {{count}}개",
-      "attachmentCount": "첨부파일 {{count}}개",
       "unknownSender": "알 수 없는 발신자",
       "noSubject": "(제목 없음)",
-      "loadMore": "더 불러오기",
       "loadEarlier": "이전 메시지 로드",
       "loading": "메일 로드 중…",
       "syncAll": "모든 사서함 동기화",
@@ -247,7 +235,6 @@
       "loading": "템플릿 로드 중…",
       "empty": "아직 템플릿이 없습니다.",
       "emptyHint": "메일 작성 시 다시 사용할 템플릿을 만들어 보세요.",
-      "formEyebrow": "템플릿 설정",
       "new": "새 템플릿",
       "edit": "템플릿 편집",
       "name": "템플릿 이름",
@@ -255,8 +242,6 @@
       "deleteTitle": "템플릿을 삭제하시겠습니까?",
       "deleteDescription": "그러면 템플릿이 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
       "deleting": "삭제 중…",
-      "close": "닫기",
-      "deleteAction": "{{name}} 삭제",
       "add": "템플릿 추가",
       "save": "템플릿 저장",
       "cancel": "취소",
@@ -268,7 +253,6 @@
       "loading": "라벨 로드 중…",
       "empty": "아직 라벨이 없습니다.",
       "emptyHint": "메시지를 구분하기 위한 라벨을 만들어 보세요.",
-      "formEyebrow": "라벨 설정",
       "new": "새 라벨",
       "edit": "라벨 수정",
       "name": "라벨 이름",
@@ -285,10 +269,8 @@
       "deleting": "삭제 중…",
       "delete": "라벨 삭제",
       "editAction": "{{name}} 편집",
-      "deleteAction": "{{name}} 삭제",
       "deleteTitle": "라벨을 삭제하시겠습니까?",
       "deleteDescription": "라벨이 삭제되고 모든 메시지에서 제거됩니다. 메시지는 삭제되지 않습니다.",
-      "close": "닫기",
       "colors": {
         "slate": "회청색",
         "red": "빨간색",
@@ -307,8 +289,6 @@
       "authorizationSuccess": "계정이 성공적으로 연결되었습니다. 새로 연결된 사서함은 백그라운드에서 자동으로 동기화됩니다. 초기 동기화에는 다소 시간이 걸릴 수 있습니다. 동기화 로그에서 진행 상황을 확인하세요. 다른 동기화를 시작할 필요가 없습니다.",
       "authorizationFailure": "메일 계정을 연결할 수 없습니다. 다시 시도해 보세요.",
       "initialSync": {
-        "title": "최초 동기화 날짜",
-        "description": "새 계정의 초기 동기화 시작 날짜를 선택하세요. 각 계정의 저장된 날짜가 계정 목록에 표시됩니다.",
         "receivedAfter": "다음 날짜 이후에 받은 메시지 가져오기",
         "pickDate": "날짜 선택"
       },
@@ -345,7 +325,6 @@
         "removing": "삭제 중…",
         "removeTitle": "메일 계정을 삭제하시겠습니까?",
         "removeDescription": "이 앱에 저장된 동기화된 메일, 폴더, 서명, 동기화 기록, 인증 데이터가 삭제됩니다. 제공업체의 메일은 삭제되지 않습니다.",
-        "removeLocalDataNotice": "이 애플리케이션의 로컬 계정 데이터만 제거됩니다.",
         "removeCancel": "취소",
         "removeConfirm": "계정 삭제"
       },
@@ -355,7 +334,6 @@
         "loading": "서명 로드 중…",
         "empty": "아직 서명이 없습니다.",
         "emptyHint": "연결된 메일 계정에 대해 하나를 만듭니다.",
-        "formEyebrow": "서명 설정",
         "new": "새로운 서명",
         "edit": "서명 편집",
         "cancel": "취소",
@@ -373,8 +351,7 @@
         "delete": "서명 삭제",
         "deleteTitle": "서명을 삭제하시겠습니까?",
         "deleteDescription": "그러면 서명이 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
-        "deleting": "삭제 중…",
-        "close": "닫기"
+        "deleting": "삭제 중…"
       },
       "sendLogs": {
         "eyebrow": "메일",
@@ -400,7 +377,6 @@
         "emptySelection": "폴더를 하나 이상 선택하세요.",
         "sentHint": "보낸편지함이 선택되지 않아 대화에 내가 보낸 답장이 빠질 수 있습니다. 메일 발송은 계속 가능합니다.",
         "removeTitle": "범위 밖의 로컬 메시지를 삭제할까요?",
-        "removeDescription": "이 변경으로 로컬 메시지 {{count}}개와 해당 로컬 데이터가 삭제됩니다. 메일 서버의 메시지는 삭제되지 않으며, 선택한 폴더에 남아 있는 메시지는 유지됩니다.",
         "back": "뒤로",
         "confirm": "로컬 메시지 삭제 후 동기화",
         "saving": "저장 중…",
@@ -416,18 +392,10 @@
       "sendHub": {
         "sendSeparately": "별도로 보내기",
         "bulkNoCopies": "별도 발송에서는 참조와 숨은참조를 지원하지 않습니다. 별도로 보내려면 참조와 숨은참조 주소를 모두 지우세요.",
-        "bulkHelp": "별도로 보내기는 각 수신자(최대 100명)에 대해 독립적인 메시지를 생성합니다. 중복된 주소는 제거됩니다.",
-        "compose": "작성",
-        "bulk": "대량 발송",
-        "bulkSubmitted": "배치가 제출되었습니다. 메일 로그에서 전송 진행 상황을 확인하세요."
+        "bulkHelp": "별도로 보내기는 각 수신자(최대 100명)에 대해 독립적인 메시지를 생성합니다. 중복된 주소는 제거됩니다."
       },
-      "eyebrow": "개발 도구",
-      "title": "메일 테스트 환경",
-      "description": "연결된 계정에 대해 전송 및 동기화 API를 실행합니다. 이 경로는 프로덕션 빌드에서 제외됩니다.",
-      "accountsTitle": "메일 계정",
       "accountsDescription": "메일 계정을 연결 및 관리하고 메시지 동기화 시작 시기를 선택하세요.",
       "connectedAccountsTitle": "연결된 계정",
-      "connectedAccountsDescription": "메일 계정과 저장된 초기 동기화 날짜를 관리합니다.",
       "connectedAccountsEmptyDescription": "첫 번째 사서함을 연결하려면 계정 연결을 선택하세요.",
       "associateAccount": "계정 연결",
       "templateManagement": "템플릿",
@@ -441,86 +409,13 @@
       "providerColumn": "공급자",
       "statusColumn": "상태",
       "initialSyncColumn": "초기 동기화 시작 날짜",
-      "actionsColumn": "작업",
       "signatureManagement": "서명",
       "signatureManagementTitle": "서명 관리",
       "signatureManagementDescription": "연결된 각 계정의 서명을 관리합니다.",
-      "syncLogsCategory": "실행 기록",
-      "sendLogsCategory": "발송 기록",
-      "management": {
-        "pageSize": "페이지당 메시지",
-        "perPage": "페이지당 {{count}}개",
-        "providerMessageId": "제공업체 메시지 ID",
-        "loadMore": "더 많은 메시지 로드"
-      },
       "bulkSend": {
-        "previousLogs": "이전 페이지",
-        "nextLogs": "다음 페이지",
-        "category": "운영",
-        "description": "수신자마다 개별 발송을 요청하고 전체 결과를 확인합니다.",
-        "title": "대량 발송",
-        "sender": "보내는 사람 주소",
-        "noSenders": "발신자 주소가 없습니다.",
-        "recipients": "수신자",
-        "clearRecipients": "지우기",
-        "recipientPlaceholder": "한 줄에 하나의 주소 또는 쉼표나 세미콜론으로 구분",
-        "duplicatesRemoved": "중복 항목이 제거되었습니다.",
-        "removeRecipient": "수신자 삭제",
-        "body": "메시지 본문",
-        "bodyPlaceholder": "모든 수신자에게 메시지를 작성하세요.",
-        "review": "수신자 검토",
-        "signatureSelected": "서명: {{name}}",
-        "accountRequired": "계정과 보내는 사람 주소를 선택하세요.",
-        "recipientRequired": "유효한 수신자를 한 명 이상 추가하세요.",
-        "invalidRecipient": "잘못된 수신자 주소를 먼저 제거하거나 수정하세요.",
-        "tooManyRecipients": "대량 전송은 최대 100명의 수신자를 지원합니다.",
-        "contentRequired": "먼저 제목과 메시지 본문을 추가하세요.",
-        "templateConfirm": "기존 제목과 본문을 바꿉니다. 계속할까요?",
-        "reviewTitle": "대량 전송 검토",
-        "attachments": "첨부 파일",
-        "sendNow": "지금 보내기",
-        "back": "편집으로 돌아가기",
-        "confirm": "확인 후 발송",
-        "sending": "제출 중…",
-        "resultsTitle": "발송 결과",
-        "recipient": "수신자"
+        "tooManyRecipients": "대량 전송은 최대 100명의 수신자를 지원합니다."
       },
-      "sendPageTitle": "메일 보내기",
-      "sendCategory": "운영",
-      "sendPageDescription": "연결된 계정과 기본 주소로 메일 발송 API를 테스트하세요.",
-      "account": "계정",
-      "send": {
-        "title": "메시지 보내기",
-        "description": "각 제출은 새로운 멱등성 키를 받고 메일 보내기 작업을 통해 실행됩니다.",
-        "to": "받는 사람",
-        "toPlaceholder": "alice@example.com, bob@example.com",
-        "from": "보내는 사람 주소",
-        "noSenders": "발신자 주소가 없습니다.",
-        "subject": "제목",
-        "subjectPlaceholder": "NocoBase 메일 테스트",
-        "body": "일반 텍스트 본문",
-        "bodyPlaceholder": "이 메시지는 NocoBase 메일 개발 페이지에서 전송되었습니다.",
-        "sending": "제출 중…",
-        "submit": "메시지 제출",
-        "accepted": "발송 요청",
-        "templateConfirm": "기존 제목과 본문을 바꿉니다. 계속할까요?"
-      },
-      "sync": {
-        "title": "사서함 동기화",
-        "description": "새 계정에는 범위를 제한한 초기 동기화를 사용하세요. 기준 커서가 있으면 증분 동기화를 사용하세요.",
-        "mode": "모드",
-        "initial": "초기 동기화",
-        "incremental": "증분",
-        "receivedAfter": "다음 날짜 이후에 받은 메시지 가져오기",
-        "start": "동기화 시작",
-        "run": "동기화 실행"
-      },
-      "messages": {
-        "title": "동기화된 메시지",
-        "empty": "사용할 수 있는 로컬 메시지가 없습니다. 먼저 동기화를 실행하세요.",
-        "noSubject": "(제목 없음)",
-        "unknownSender": "알 수 없는 발신자"
-      }
+      "account": "계정"
     },
     "capabilities": {
       "receive": "수신",
@@ -657,7 +552,6 @@
         "allResults": "모든 결과",
         "detail": "세부정보",
         "reason": "사유",
-        "processed": "메시지 {{count}}개",
         "subject": "제목",
         "recipients": "수신자",
         "recipientCount": "수신자",
@@ -685,7 +579,6 @@
         "keyword": "제목 키워드",
         "memberAccount": "구성원 · 계정",
         "counterpart": "상대방",
-        "view": "보기",
         "selectAll": "이 페이지 모두 선택",
         "empty": "일치하는 동기화된 메일이 없습니다.",
         "readOnly": "읽기 전용입니다. 열어도 읽음으로 표시되지 않습니다.",
@@ -706,29 +599,9 @@
           "submissions": "발송 로그",
           "runtime": "런타임 구성"
         },
-        "sources": {
-          "environment": "환경 변수",
-          "config": "config.yml",
-          "default": "기본값",
-          "code": "코드",
-          "unknown": "알 수 없음"
-        },
-        "providers": {
-          "name": "이름",
-          "type": "유형",
-          "capabilities": "기능",
-          "accounts": "계정",
-          "source": "출처",
-          "attention": "재승인 필요 {{count}}개",
-          "howTo": "제공업체 추가 방법",
-          "howToDescription": "애플리케이션 구성의 mail.providers 아래에 항목을 추가하고 비밀 값은 환경 변수에 보관하세요. 적용하려면 애플리케이션을 다시 시작하세요.",
-          "callbackHint": "Google 또는 Microsoft에 다음 OAuth 리디렉션 URL을 등록하세요:"
-        },
         "accounts": {
           "filter": {
-            "all": "전체",
-            "attention": "재승인 필요",
-            "suspended": "비활성화됨"
+            "all": "전체"
           },
           "provider": "제공업체",
           "allProviders": "모든 제공업체",
@@ -739,9 +612,6 @@
           "note": "관리자는 구성원의 계정을 승인하거나 삭제할 수 없습니다. 구성원이 개인 설정 › 메일 계정에서 직접 다시 연결해야 합니다."
         },
         "runtime": {
-          "setting": "설정",
-          "value": "현재 값",
-          "effect": "영향",
           "automaticSyncInterval": "자동 동기화 간격",
           "automaticSyncIntervalEffect": "푸시 알림이 없는 계정에서 새 메일을 확인하는 주기입니다.",
           "syncBatchSize": "동기화 배치당 메시지 수",
@@ -750,26 +620,9 @@
           "oauthCallbackUrlEffect": "Google 또는 Microsoft 개발자 콘솔에 등록하세요.",
           "oauthReturnUrl": "승인 후 페이지",
           "oauthReturnUrlEffect": "OAuth 계정을 연결한 뒤 돌아갈 페이지입니다.",
-          "pushWebhook": "푸시 웹훅",
-          "pushWebhookEffect": "설정하지 않으면 Gmail과 Microsoft 365도 동기화 간격마다 확인합니다.",
-          "jobs": "백그라운드 작업",
-          "jobsEffect": "인스턴스가 여러 개인 배포에는 공유 큐가 필요합니다.",
           "logRetention": "로그 보존 기간",
           "logRetentionEffect": "이 기간이 지난 완료된 동기화 실행과 발송 기록은 자동으로 삭제됩니다.",
-          "credentialVault": "자격 증명 저장소",
-          "credentialVaultEffect": "연결된 계정의 OAuth 토큰과 비밀번호를 보관하는 곳입니다.",
-          "minutes": "{{count}}분",
-          "days": "{{count}}일",
-          "keepForever": "영구 보존",
-          "notConfigured": "구성되지 않음",
-          "secretConfigured": "비밀 값 구성됨",
-          "secretMissing": "비밀 값 없음",
-          "jobsDefault": "jobs.default를 따름",
-          "vaultBuiltin": "기본 제공(애플리케이션 데이터베이스)",
-          "vaultApplication": "애플리케이션에서 등록",
-          "copy": "복사",
-          "copied": "복사됨",
-          "readOnly": "읽기 전용: 이 설정은 config.yml과 MAIL_* 환경 변수에서 가져오며 다시 시작한 후 적용됩니다."
+          "keepForever": "영구 보존"
         }
       }
     }
@@ -864,8 +717,6 @@
     "agents": {
       "unavailableNow": "지금은 이용할 수 없습니다",
       "title": "에이전트",
-      "description": "실행 환경이 보고한 모델에서 에이전트를 추가하세요. 프로젝트 관리자는 각 작업 단계에 적합한 설명을 가진 에이전트에게 작업을 배정합니다.",
-      "fromRunners": "실행 환경에서 보고한 로컬 에이전트",
       "filterLabel": "에이전트 표시",
       "filters": {
         "all": "전체 {{count}}개",
@@ -877,8 +728,6 @@
       "emptyTitle": "아직 에이전트가 없습니다",
       "emptyDescription": "코딩 도구에 로그인된 실행 환경을 연결한 다음 사용 가능한 모델에서 에이전트를 추가하세요.",
       "noneInFilter": "여기에는 에이전트가 없습니다.",
-      "howToAdd": "로컬 에이전트를 추가하려면 실행 환경에 코딩 도구를 설치하고 사용할 수 있는 모델에 로그인하세요. 실행 환경이 모델을 보고하면 사용 가능한 모델에서 잘하는 작업을 작성하여 에이전트를 추가하세요. 개인 실행 환경에서만 사용할 수 있는 에이전트는 해당 소유자가 시작한 작업만 처리합니다.",
-      "goodAtMissing": "아직 작성되지 않았습니다.",
       "columns": {
         "agent": "에이전트",
         "goodAt": "잘하는 작업",
@@ -918,64 +767,35 @@
         "reportedBy_one": "온라인 Runner {{count}}개에서 보고됨: {{names}}.",
         "reportedBy_other": "온라인 Runner {{count}}개에서 보고됨: {{names}}.",
         "noRunnerNow": "이 에이전트가 있는 Runner 중 현재 온라인 상태인 Runner가 없습니다.",
-        "goodAtHint": "프로젝트 관리자는 이 설명을 보고 에이전트에게 맡길 작업을 결정합니다. 어떤 작업에 적합하고 어떤 작업에는 적합하지 않은지 작성하세요.",
-        "goodAtRequired": "활성화하기 전에 잘하는 작업을 작성하세요.",
         "effortHint": "프로젝트 관리자는 작업을 인계할 때 이를 변경할 수 없습니다.",
         "personalOnly": "개인 Runner에만 있는 에이전트입니다. 프로젝트 관리자는 해당 Runner 소유자가 시작한 이슈의 작업만 이 에이전트에게 맡깁니다."
       },
       "edit": {
-        "button": "편집",
-        "buttonFor": "{{name}} 편집",
         "title": "{{name}} 편집",
         "enabled": "사용",
         "done": "{{name}} 에이전트를 저장했습니다."
       },
       "available": {
         "open": "에이전트 추가",
-        "title": "사용 가능한 모델",
-        "description": "실행 환경에서 확인한 도구만 감지되어 여기에 표시됩니다. 앱에서 권장하는 도구와 모델 조합은 Runner가 보고하는 즉시 에이전트가 자동으로 생성되고 활성화됩니다. 그 외의 조합은 직접 에이전트로 추가할 수 있습니다.",
-        "recommended": "보고되면 자동 활성화",
-        "added": "추가됨",
-        "add": "추가",
         "status": {
           "available": "가능",
           "needsSetup": "설정 필요",
           "versionTooOld": "버전이 너무 낮습니다.",
           "failed": "감지 실패"
         },
-        "details": "도구 세부정보",
-        "setupCommand": "설정이 필요합니다. 실행 환경에서 {{command}} 명령을 실행하세요.",
         "setupUnknown": "이 도구는 설정이 필요하지만 이에 대한 명령을 모릅니다.",
         "upgradeAdvice": "실행 환경의 도구와 ACP 어댑터를 최신 버전으로 업그레이드한 후 다시 감지하세요.",
-        "minimumVersionUnknown": "최소 지원 도구 릴리스: 알 수 없음. 도구의 호환성 문서를 참조하세요.",
         "noDetail": "도구에서 추가 상세 정보를 제공하지 않았습니다.",
-        "showMore": "더 보기",
-        "showLess": "간단히 보기",
-        "groupSearchPlaceholder": "이 도구의 모델 검색",
-        "group_one": "{{tool}} · 모델 {{count}}개 · {{runners}}",
-        "group_other": "{{tool}} · 모델 {{count}}개 · {{runners}}",
         "runners_one": "실행 환경 {{count}}개",
-        "runners_other": "실행 환경 {{count}}개",
-        "noModels": "여기에는 모델이 없습니다.",
-        "selectedCount_one": "{{count}}개 선택됨",
-        "selectedCount_other": "{{count}}개 선택됨",
-        "addSelected": "{{count}}개 추가",
-        "confirmTitle_one": "에이전트 {{count}}개 추가",
-        "confirmTitle_other": "에이전트 {{count}}개 추가",
-        "confirmAction_one": "{{count}}개 추가",
-        "confirmAction_other": "{{count}}개 추가",
-        "goodAtNeeded": "잘하는 작업",
-        "addedCount_one": "에이전트 {{count}}개를 추가했습니다.",
-        "addedCount_other": "에이전트 {{count}}개를 추가했습니다.",
-        "addedPartial": "{{succeeded}}개를 추가했으며 {{failed}}개는 추가하지 못했습니다. 각 항목 아래에서 이유를 확인하세요.",
-        "addFailed": "{{failed}}개를 추가하지 못했습니다. 각 항목 아래에서 이유를 확인하고 다시 시도하세요."
+        "runners_other": "실행 환경 {{count}}개"
       },
       "display": {
         "search": "모델 또는 공급자 검색",
         "select": "{{name}} 선택",
         "showDisabled": "비활성화 항목 표시",
         "hideDisabled": "비활성화 항목 숨기기"
-      }
+      },
+      "fromRunners": "실행 환경이 보고한 로컬 에이전트"
     },
     "goodAtTemplates": {
       "fill": "템플릿으로 채우기",
@@ -987,18 +807,6 @@
       "explanation": "설명 및 제안",
       "undo": "실행 취소"
     },
-    "agentTypes": {
-      "label": "에이전트 유형",
-      "question": "어떤 유형의 에이전트인가요?",
-      "online": "온라인",
-      "runner": "Runner",
-      "onlineHint": "서버에서 모델 서비스를 통해 몇 초 안에 답합니다. 실행 환경이 필요하지 않으며 코드를 다룰 수 없습니다.",
-      "runnerHint": "실행 환경의 코딩 도구를 사용해 작업 디렉터리에서 코드, 파일, 명령을 다룹니다.",
-      "immutable": "에이전트 유형은 변경할 수 없습니다. 다른 유형이 필요하면 새 에이전트를 만드세요.",
-      "onServer": "서버에서",
-      "filterAll": "모든 유형",
-      "noneOfType": "이 유형의 에이전트가 없습니다."
-    },
     "agentSkills": {
       "title": "스킬",
       "description": "작업이 설명과 일치할 때 에이전트가 읽는 매뉴얼입니다. 매 실행 전에 작업 디렉터리에 배치됩니다.",
@@ -1007,7 +815,7 @@
       "empty": "아직 스킬이 없습니다.",
       "save": "스킬 저장",
       "descriptionOnline": "서버의 읽기 전용 샌드박스에서 작업이 설명과 일치할 때 에이전트가 읽는 매뉴얼입니다.",
-      "onlineScripts": "채팅 에이전트에 대해서는 스크립트가 실행되지 않습니다. 에이전트는 스크립트를 읽을 수는 있지만 실행할 수는 없습니다."
+      "onlineScripts": "채팅 에이전트는 스크립트를 읽을 수만 있고 실행할 수는 없습니다."
     },
     "brief": {
       "preview": "전체 프롬프트 미리보기",
@@ -1616,7 +1424,6 @@
       "promptHide": "프롬프트 숨기기"
     },
     "chat": {
-      "executionFailed": "실행에 실패했습니다. 다시 시도하기 전에 저장된 대화를 검토하세요.",
       "untitled": "제목 없는 대화",
       "renamed": "이름이 변경됨",
       "archivedNamed": "“{{title}}” 대화를 보관했습니다.",
@@ -1684,6 +1491,12 @@
         "placeholder": "에이전트 선택",
         "myDefault": "내 기본값",
         "systemDefault": "시스템 기본값"
+      },
+      "process": {
+        "counts": {
+          "think_one": "추론함",
+          "search_one": "검색함"
+        }
       }
     },
     "chatProfile": {
@@ -1814,9 +1627,6 @@
         "state": "가격 소스 및 작업",
         "input": "입력 / 1M",
         "output": "출력 / 1M",
-        "inputOf": "백만 토큰당 {{model}}의 입력 가격",
-        "outputOf": "백만 토큰당 {{model}}의 출력 가격",
-        "save": "{{model}} 가격 저장",
         "saved": "{{model}} 가격을 저장했습니다.",
         "remove": "{{model}} 가격 삭제",
         "removed": "{{model}} 가격이 제거되었습니다.",
@@ -1896,7 +1706,6 @@
       "binaryFile": "바이너리 파일, {{size}}. 여기서는 편집할 수 없습니다.",
       "executable": "실행 가능",
       "scriptBadge": "스크립트",
-      "scriptsNote": "스크립트 있음: 채팅 에이전트가 스크립트를 읽을 수는 있지만 실행할 수는 없습니다.",
       "compatibility": "호환성: {{value}}",
       "fileContent": "{{path}}의 내용",
       "export": "내보내기",
@@ -1992,7 +1801,8 @@
         "restoreTitle": "버전 {{version}}의 내용을 복원하시겠습니까?",
         "restoreDescription": "해당 버전의 내용을 새 최신 버전으로 저장합니다. 에이전트는 다음 실행부터 복원된 내용을 사용합니다. 현재 버전도 기록에 남으므로 손실되는 내용은 없습니다.",
         "restored": "버전 {{version}}의 내용을 복원하여 새 버전 {{current}}에 저장했습니다."
-      }
+      },
+      "scriptsNote": "스크립트 포함. 채팅 에이전트는 읽기만 가능합니다."
     },
     "runWait": {
       "capacity": "여기서 사용 중인 슬롯 {{used}}/{{limit}} · {{detail}} · 모든 앱에서 보고된 여유 슬롯 {{reportedFree}}",
@@ -2261,7 +2071,6 @@
     },
     "templates": {
       "title": "알림 템플릿",
-      "coverage": "등록된 시나리오만 표시됩니다. 동적 발송, 사용자 지정 콜백 및 비공개 메일 템플릿은 이 목록에 포함되지 않습니다. 정의와 미리보기는 읽기 전용입니다.",
       "search": "시나리오 검색",
       "category": "업무 분류",
       "channel": "채널",
@@ -2273,7 +2082,6 @@
       "businessRule": "업무 활성화 조건",
       "languagePolicy": "언어 동작",
       "status": "채널 구성",
-      "statusHelp": "정의가 등록되어 있어도 발송이 활성화된 것은 아닙니다. 구성이 있어도 연결이 확인된 것은 아닙니다.",
       "configured": "구성됨",
       "unconfigured": "구성되지 않음",
       "enabled": "사용",
@@ -2281,9 +2089,7 @@
       "variables": "사용 가능한 변수",
       "language": "콘텐츠 언어",
       "synthetic": "합성 예시 데이터만 사용합니다. 미리보기는 알림을 보내지 않으며 구성을 변경하지 않습니다.",
-      "definition": "템플릿 정의",
       "preview": "합성 미리보기",
-      "html": "HTML 소스(실행되지 않는 텍스트)",
       "loading": "로드 중…",
       "failed": "템플릿을 불러올 수 없습니다.",
       "forbidden": "알림 템플릿을 볼 권한이 없습니다.",

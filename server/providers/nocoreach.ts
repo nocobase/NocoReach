@@ -12,7 +12,6 @@ import type {
   JsonObject,
   ScheduleExecutionCompletion,
   ScheduleTargetHandle,
-  ScheduleTargetObservation,
 } from '@nocobase/app-plugin-scheduler/server';
 import { schedulerServiceToken } from '@nocobase/app-plugin-scheduler/server/tokens';
 import type { Application } from '@nocobase/app-server/application';
@@ -108,6 +107,7 @@ const ANALYSIS_TARGET = 'app.nocoreach.daily-analysis';
 const ANALYSIS_JOB = 'nocoreach.daily-analysis';
 
 interface AnalysisPayload {
+  readonly jobId?: string;
   readonly occurrenceId: string;
 }
 
@@ -146,6 +146,11 @@ export function analysisCompletion(status: number, result: unknown): ScheduleExe
         result: { projects },
       };
 }
+
+type ScheduleTargetObservation =
+  | { state: 'completed'; completion: ScheduleExecutionCompletion }
+  | { state: 'unknown'; reason: string }
+  | { state: 'pending' | 'running' };
 
 export function analysisObservation(run: ScheduledRun | null): ScheduleTargetObservation {
   if (!run) return { state: 'unknown', reason: 'no-run-record' };
@@ -244,11 +249,13 @@ export default class NocoReachProvider extends ServiceProvider<Application> {
         config !== null && typeof config === 'object' && !Array.isArray(config)
           ? { valid: true }
           : { valid: false, reason: 'config-must-be-an-object' },
-      start: async (_config, { occurrenceId }) => {
+      start: async (_config, { occurrenceId: jobId, recordedId }) => {
+        // Keep the durable snapshot keyed by the public occurrence ID. The governor expects the backend job ID.
+        const occurrenceId = recordedId ?? jobId;
         // A recovered start of the same firing returns the same reference and submits nothing new.
         if (!(await runtime().analysisRuns.get(occurrenceId))) {
           await runtime().analysisRuns.put(occurrenceId, { status: 'pending' });
-          await (await this.analysisJobs()).addJob(new this.analysisJob!({ occurrenceId }));
+          await (await this.analysisJobs()).addJob(new this.analysisJob!({ occurrenceId, jobId }));
         }
         return { state: 'accepted', reference: analysisReference(occurrenceId) };
       },
@@ -265,14 +272,14 @@ export default class NocoReachProvider extends ServiceProvider<Application> {
       public static readonly jobName = ANALYSIS_JOB;
 
       public async execute({ signal }: JobExecutionContext): Promise<void> {
-        const { occurrenceId } = this.payload;
+        const { occurrenceId, jobId = occurrenceId } = this.payload;
         const nr = runtime();
         await nr.ready;
         const reference = analysisReference(occurrenceId);
         const done = await nr.analysisRuns.get(occurrenceId);
         if (done && (done.status === 'succeeded' || done.status === 'failed' || done.status === 'cancelled')) {
           const observed = analysisObservation(done);
-          if (observed.state === 'completed') await handle.reportCompletion(occurrenceId, reference, observed.completion);
+          if (observed.state === 'completed') await handle.reportCompletion(jobId, reference, observed.completion);
           return;
         }
         await nr.analysisRuns.put(occurrenceId, { status: 'running' });
@@ -299,7 +306,7 @@ export default class NocoReachProvider extends ServiceProvider<Application> {
           ...(completion.reason ? { reason: completion.reason } : {}),
           ...(completion.result ? { result: completion.result } : {}),
         });
-        await handle.reportCompletion(occurrenceId, reference, schedulerCompletion(completion));
+        await handle.reportCompletion(jobId, reference, schedulerCompletion(completion));
       }
     };
 
@@ -369,7 +376,7 @@ export default class NocoReachProvider extends ServiceProvider<Application> {
     scopes.mapAccess((item) => item.kind === 'business'
       ? { resource: { type: BUSINESS_TYPE, id: '*' }, action: `${item.id}.${item.action}` }
       : item.kind === 'page' ? { resource: { type: 'page', id: item.id }, action: 'access' }
-      : { resource: { type: 'settings', id: item.id }, action: item.action });
+      : { resource: { type: 'resource', id: item.id }, action: item.action });
     scopes.groups.add({
       id: 'nocoreach.business', title: 'NocoReach', category: 'business',
       levels: {

@@ -13,6 +13,7 @@ const GOOGLE_ENDPOINTS = {
   userInfo: "https://openidconnect.googleapis.com/v1/userinfo",
   analyticsAdmin: "https://analyticsadmin.googleapis.com/v1beta",
   analyticsData: "https://analyticsdata.googleapis.com/v1beta",
+  analyticsDataAlpha: "https://analyticsdata.googleapis.com/v1alpha",
   searchConsole: "https://www.googleapis.com/webmasters/v3"
 };
 class GoogleConnectorError extends Error {

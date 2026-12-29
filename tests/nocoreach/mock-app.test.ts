@@ -207,6 +207,43 @@ async function setup(testApp: any, target?: { name: string; domain: string }) {
   };
 }
 
+test('article target settings reject local endpoints and keep simulated targets offline', async ({
+  testApp,
+}) => {
+  const { call } = await setup(testApp);
+  const before = await data(call('nrArticles', 'targets'));
+  const response = await call('nrArticles', 'saveTarget', {
+    revision: before.revision,
+    target: {
+      kind: 'http',
+      id: 'blog',
+      name: 'Blog',
+      locales: ['en'],
+      baseUrl: 'https://localhost',
+    },
+    secret: 'fixture',
+  });
+  expect(response.status).toBe(400);
+  expect(await data(call('nrArticles', 'targets'))).toEqual(before);
+  const verifyNetwork = denyNetwork();
+  const saved = await data(
+    call('nrArticles', 'saveTarget', {
+      revision: before.revision,
+      target: {
+        kind: 'http',
+        id: 'blog',
+        name: 'Blog',
+        locales: ['en'],
+        baseUrl: 'https://cms.mock.example.test',
+      },
+      secret: 'fixture',
+    }),
+  );
+  expect(saved.targets[0].baseUrl).toBe('https://cms.mock.example.test');
+  await data(call('nrArticles', 'testTarget', { targetId: 'blog' }));
+  verifyNetwork();
+});
+
 test('canonical repository status names remain failing HTTP responses through classic actions', async ({
   testApp,
 }) => {
@@ -385,12 +422,14 @@ test('Google local OAuth consent, resource selection and frozen background sync 
   );
   const queued = await data(call('nrGoogle', 'syncNow', { days: 7 }));
   expect(queued.jobs).toHaveLength(2);
-  expect(
-    queued.jobs.every(
-      (job: any) =>
-        job.startDate === '2026-08-23' && job.endDate === '2026-08-29',
-    ),
-  ).toBe(true);
+  expect(queued.jobs.find((job: any) => job.source === 'ga4')).toMatchObject({
+    startDate: '2026-08-25',
+    endDate: '2026-08-31',
+  });
+  expect(queued.jobs.find((job: any) => job.source === 'gsc')).toMatchObject({
+    startDate: '2026-08-23',
+    endDate: '2026-08-29',
+  });
   const frozen = await connection
     .repository('nrSnapshots')
     .findMany({ filter: { key: `mock-google-run:${queued.jobs[0].id}` } });

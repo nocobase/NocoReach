@@ -1,10 +1,11 @@
 import type { TaskPart } from './opportunity-parts.js';
-import { categoryOf } from './growth.js';
+import { categoryOf, HN_EXPIRE_HOURS } from './growth.js';
 import { pageKey } from './page-identity.js';
 import type {
   StrategyState,
   InsightBatch,
   Opportunity,
+  Signal,
 } from './strategy-model.js';
 export type OpportunityState = 'pending' | 'task' | 'archived';
 export const priorityRank: Record<string, number> = {
@@ -48,10 +49,10 @@ export function leadPriority(
     : undefined;
 }
 export function citedSignals(row: Row) {
-  const ids = new Set(row.card.signalIds || []);
-  return (row.batch.evidence.signals?.items || []).filter((s) =>
-    ids.has(s.key),
-  );
+  const ids = new Set(row.card.signalIds || []),
+    // A classic import can hold an analysis stored without its evidence.
+    evidence = row.batch.evidence as InsightBatch['evidence'] | undefined;
+  return (evidence?.signals?.items || []).filter((s) => ids.has(s.key));
 }
 export type Row = {
   card: Opportunity;
@@ -319,15 +320,49 @@ const replaces = (
 // longer expires it). Days count from the latest analysis, not the clock, as watching does.
 export const opportunityKeepDays = 14;
 const day = (iso?: string) => Date.parse(String(iso || '').slice(0, 10));
+const HOUR = 3600000;
+/**
+ * When a cited change is no longer worth acting on, whatever later analyses say; Infinity when it lasts. Hacker News
+ * stories saved before their growth carried `expiresAt` keep only the day they were posted: counted from its end.
+ */
+function changeExpiry(s: Pick<Signal, 'key' | 'growth'>): number {
+  const at = Date.parse(s.growth?.expiresAt || '');
+  if (Number.isFinite(at)) return at;
+  if (s.key.startsWith('topic-hot:hackernews:')) {
+    const posted = s.growth?.figures?.find(
+        (f) => f.label.key === 'growth.figure.posted',
+      )?.value,
+      from = day(String(posted ?? ''));
+    if (Number.isFinite(from)) return from + (24 + HN_EXPIRE_HOURS) * HOUR;
+  }
+  return Infinity;
+}
+/** Whether every change an opportunity rests on has passed its time; one lasting change keeps it. */
+function cooledDown(row: Row, now: number): boolean {
+  const cited = citedSignals(row);
+  return cited.length > 0 && cited.every((s) => changeExpiry(s) <= now);
+}
+/**
+ * Where an opportunity stands. An archived one was ignored, raised again later under another card (`replaced`), rests
+ * on discussions that have cooled down (`cooled`, by the clock), or was not raised for opportunityKeepDays (`expired`).
+ */
 export function opportunityState(
   row: Row,
   state: StrategyState,
-): { state: OpportunityState; reason?: 'ignored' | 'expired' | 'replaced' } {
+  now = Date.now(),
+): {
+  state: OpportunityState;
+  reason?: 'ignored' | 'expired' | 'replaced' | 'cooled';
+} {
   if (row.taskId) return { state: 'task' };
   const m = state.opportunityMeta?.[row.card.id];
   if (m?.status === 'ignored') return { state: 'archived', reason: 'ignored' };
-  if (row.card.resultSource || row.batch === state.insights || m?.restoredAt)
-    return { state: 'pending' };
+  if (row.card.resultSource || m?.restoredAt) return { state: 'pending' };
+  const cooled = cooledDown(row, now);
+  if (row.batch === state.insights)
+    return cooled
+      ? { state: 'archived', reason: 'cooled' }
+      : { state: 'pending' };
   // Raised again later under another card (handed off, ignored or still pending there): this earlier copy never
   // comes back (2026-10-20: O-1…O-6 returned beside O-8…O-14 once nothing expired the next day).
   if (
@@ -340,6 +375,7 @@ export function opportunityState(
     )
   )
     return { state: 'archived', reason: 'replaced' };
+  if (cooled) return { state: 'archived', reason: 'cooled' };
   // rowsFor keeps each card from the newest analysis that raised it.
   const quiet =
     (day(state.insights?.generatedAt) - day(row.batch.generatedAt)) / 86400000;
@@ -442,6 +478,9 @@ export function signalDisposition(
     return { next: 'hand' as const, dismissed: true, earlier };
   if (state.signalMeta?.[s.key]?.status === 'ignored')
     return { next: 'hand' as const, dismissed: true, ignored: true, earlier };
+  // Its opportunity expired with the discussion: nothing is left to do about the change either.
+  if (rows.some((r) => opportunityState(r, state).reason === 'cooled'))
+    return { next: 'hand' as const, cooled: true, earlier };
   const review = state.insights?.signalReviews?.[s.key];
   return review
     ? { next: 'hand' as const, verdict: review.verdict, earlier }

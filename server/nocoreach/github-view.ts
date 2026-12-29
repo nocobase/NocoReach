@@ -52,14 +52,66 @@ function figures(rows,activity,a,b){const m=k=>known(rows,k)?sum(rows,k):null,it
 // first in the table's order, the chart's default; then those that left it, the largest sum over the window's
 // snapshots first, at most TREND_LEFT of them. A day an item was not in the top ten is null (a gap, not zero).
 const TREND_LEFT=20;
+// Picks non-overlapping 14-day snapshots backwards from `endDate` (each snapshot read on day D covers [D-14, D-1]).
+// Any two chosen snapshots are at least 14 days apart so no calendar day is counted twice.
+function nonOverlappingSnapshots(all,startDate,endDate,maxCount=Infinity){
+ const picked=[];
+ let cursorEnd=endDate;
+ while(picked.length<maxCount){
+  const match=all.filter(d=>add(d,-1)<=cursorEnd&&add(d,-1)>=startDate).at(-1);
+  if(!match)break;
+  picked.push(match);
+  // Next snapshot's covered end (d-1) must be strictly before this snapshot's covered start (match-14),
+  // which means d <= match - 14.
+  cursorEnd=add(match,-15);
+ }
+ return picked.reverse();
+}
+function sumSnapshotSlice(store,dates,keyOf,decorate){
+ const by=new Map();
+ for(const d of dates){
+  for(const x of store[d]||[]){
+   const k=keyOf(x);
+   let o=by.get(k);
+   if(!o){o={...x,...decorate(x),key:k,count:0,uniques:0,appearances:0};by.set(k,o);}
+   o.count+=x.count||0;
+   o.uniques+=x.uniques||0;
+   o.appearances+=1;
+  }
+ }
+ return by;
+}
 function snapshots(store,w,keyOf,decorate){const all=Object.keys(store||{}).sort(),dates=all.filter(d=>add(d,-1)>=w.start&&add(d,-1)<=w.end);if(!dates.length)return null;
  const last=dates.at(-1),week=all.filter(d=>d<=add(last,-7)).at(-1)||null,before=new Map((week?store[week]:[]).map(x=>[keyOf(x),x.count])),latest=(store[last]||[]).slice().sort((x,y)=>y.count-x.count),total=latest.reduce((n,x)=>n+(x.count||0),0);
  const byDate=dates.map(d=>new Map((store[d]||[]).map(i=>[keyOf(i),i]))),seen=new Map();for(const m of byDate)for(const [k,x] of m)seen.set(k,x);
  const valuesOf=k=>byDate.map(m=>m.get(k)?.count??null);
- const series=Object.fromEntries(latest.map(x=>[keyOf(x),valuesOf(keyOf(x))]));
+ const series=Object.fromEntries([...seen.keys()].map(k=>[k,valuesOf(k)]));
  const rank=new Map(latest.map((x,i)=>[keyOf(x),i]));
  const lines=[...seen].map(([key,x])=>{const {count,uniques,...rest}=x,values=valuesOf(key);return {...rest,...decorate(x),key,values,rank:rank.get(key)??Infinity,sum:values.reduce((n,v)=>n+(v||0),0)};}).sort((a,b)=>(a.rank-b.rank)||(b.sum-a.sum)).slice(0,rank.size+TREND_LEFT).map(({rank,sum,...l})=>l);
- return {date:last,comparedWith:week,dates,series,lines,items:latest.map(x=>({...x,...decorate(x),key:keyOf(x),share:total?x.count/total:null,previous:week?(before.get(keyOf(x))??0):null}))};}
+ // Multi-window non-overlapping 14-day aggregation when the selected window spans >= 2 disjoint snapshots.
+ const segDates=nonOverlappingSnapshots(all,w.start,w.end);
+ let windowed=null;
+ if(segDates.length>=2){
+  const curMap=sumSnapshotSlice(store,segDates,keyOf,decorate);
+  const curList=[...curMap.values()].sort((a,b)=>b.count-a.count);
+  const curTotal=curList.reduce((n,x)=>n+x.count,0);
+  const prevEnd=add(segDates[0],-15);
+  const prevStart=add(prevEnd,-(segDates.length*14)+1);
+  const prevDates=w.all?[]:nonOverlappingSnapshots(all,prevStart,prevEnd,segDates.length);
+  const hasPrev=prevDates.length===segDates.length;
+  const prevMap=hasPrev?sumSnapshotSlice(store,prevDates,keyOf,decorate):null;
+  windowed={
+   snapshots:segDates.length,
+   days:segDates.length*14,
+   from:add(segDates[0],-14),
+   to:add(segDates.at(-1),-1),
+   comparedFrom:hasPrev?add(prevDates[0],-14):null,
+   comparedTo:hasPrev?add(prevDates.at(-1),-1):null,
+   dates:segDates,
+   items:curList.map(x=>({...x,share:curTotal?x.count/curTotal:null,previous:hasPrev?(prevMap.get(x.key)?.count??0):null})),
+  };
+ }
+ return {date:last,comparedWith:week,dates,series,lines,windowed,items:latest.map(x=>({...x,...decorate(x),key:keyOf(x),share:total?x.count/total:null,previous:week?(before.get(keyOf(x))??0):null}))};}
 function githubView(gh,act,v,{windowFor,end,own=[],running=false,token=false}){
  // A history read in full once (it has a read time) stays shown while reading it again fails.
  const activity=act&&act.repo===gh.repo&&(act.complete||act.at)?act:null,days=activity?activityDays(activity):{};
@@ -70,6 +122,7 @@ function githubView(gh,act,v,{windowFor,end,own=[],running=false,token=false}){
  const referrers=snapshots(gh.traffic?.referrers,w,x=>String(x.referrer||'').toLowerCase(),x=>({kind:referrerKind(x.referrer,own)}));
  const paths=snapshots(gh.traffic?.paths,w,x=>x.path,x=>({area:pathArea(x.path)}));
  const kinds={};for(const x of referrers?.items||[])kinds[x.kind]=(kinds[x.kind]||0)+x.count;const kindTotal=Object.values(kinds).reduce((a,b)=>a+b,0);
+ const winKinds={};for(const x of referrers?.windowed?.items||[])winKinds[x.kind]=(winKinds[x.kind]||0)+x.count;const winKindTotal=Object.values(winKinds).reduce((a,b)=>a+b,0);
  const releases=(activity?.releases||(gh.releases||[]).map(r=>({tag:r.tag,name:r.name,date:String(r.publishedAt||'').slice(0,10),url:r.url,downloads:null,assets:[]})));
  const open=activity?Object.values(activity.items).reduce((o,[,closed,,pr])=>{if(!closed)o[pr?'prs':'issues']++;return o;},{issues:0,prs:0}):null;
  // Contributors: commits in the period and the one before, the day of the first commit, outside or team (estimated).
@@ -90,7 +143,9 @@ function githubView(gh,act,v,{windowFor,end,own=[],running=false,token=false}){
   history:{state:history,error:history==='failed'?act.error:null,from:Object.keys(days).sort()[0]||null,savedSince},
   totals:{stars:latest?.stars??null,forks:latest?.forks??null,watchers:latest?.watchers??null,contributors:activity?firstCommit.size:(gh.profile?.contributors?.length??null),releases:releases.length||null,releaseDownloads:latest?.releaseDownloads??(activity?releases.reduce((n,r)=>n+(r.downloads||0),0):null),openIssues:open?.issues??latest?.openIssues??null,openPrs:open?.prs??null},
   figures:now,previous:before,daily:rows,previousDaily:prevRows,
-  sources:referrers?{date:referrers.date,total:kindTotal,kinds:Object.entries(kinds).sort((a,b)=>b[1]-a[1]).map(([kind,count])=>({kind,count,share:kindTotal?count/kindTotal:null})),ai:kinds.ai||0}:null,
+  sources:referrers?{date:referrers.date,total:kindTotal,kinds:Object.entries(kinds).sort((a,b)=>b[1]-a[1]).map(([kind,count])=>({kind,count,share:kindTotal?count/kindTotal:null})),ai:kinds.ai||0,
+   ...(referrers.windowed?{windowed:{snapshots:referrers.windowed.snapshots,days:referrers.windowed.days,from:referrers.windowed.from,to:referrers.windowed.to,total:winKindTotal,ai:winKinds.ai||0,kinds:Object.entries(winKinds).sort((a,b)=>b[1]-a[1]).map(([kind,count])=>({kind,count,share:winKindTotal?count/winKindTotal:null}))}}:{}),
+  }:null,
   composition:{languages:Object.entries(gh.profile?.languages||{}).sort((a,b)=>b[1]-a[1]).map(([name,bytes])=>({name,bytes,share:langTotal?bytes/langTotal:null})),topics:gh.profile?.topics||[]},
   tables:{referrers,paths,contributors,issues:opened(0),pulls:opened(1),releases:releases.slice(0,100).map(({assets,...r})=>({...r,files:(assets||[]).length})),
    discussions:gh.discussions?.enabled?gh.discussions.top:null,discussionsEnabled:gh.discussions?gh.discussions.enabled!==false:null,topIssues:gh.issues?.top||[]}};}

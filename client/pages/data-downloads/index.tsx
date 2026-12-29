@@ -13,7 +13,7 @@ import { $t } from "#i18n";
 // downloads are counted differently, so they are never added together.
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Package } from "lucide-react";
+import { ChevronDown, ChevronUp, Layers, Package } from "lucide-react";
 import { CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { nocobaseClient as api } from "#lib/nocoreach-api";
 import { cn } from "#lib/utils";
@@ -24,15 +24,17 @@ import { Card } from "#components/ui/card";
 import { StatTile } from "#components/seo/stat-tile";
 import { InfoTip, NotesTip } from "#components/reach/info-tip";
 import { Tag } from "#components/reach/tag";
+import { useBusinessAccess } from "#hooks/use-business-access";
 import { useProject } from "../reach-data";
-import { useFreshData } from "../workspace-cache";
+import { useFreshData, useWorkspaceCache } from "../workspace-cache";
 import { RangePicker } from '../range-picker';
 import { validRange, useRange } from '../range-state';
 import { HandOffBar } from "../hand-off-bar";
 import { Segmented } from "#components/reach/segmented";
 import { distTagLabel } from "./dist-tag";
+import { GroupsDialog } from "./groups-dialog";
 import { ReportCard } from "./tables";
-import { ago, bytes, change, CHANNEL, dateOf, kindLabel, num, otherName, pct, REGISTRY, type Item, type Row, type Share, type View } from "./model";
+import { ago, bytes, change, CHANNEL, dateOf, kindLabel, num, otherName, pct, REGISTRY, type Item, type PackageGroup, type Row, type Share, type View } from "./model";
 import "../data-views.css";
 import { formatDate, joinEntries } from '#lib/format';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '#components/ui/select';
@@ -43,13 +45,28 @@ const COLS: Record<number, string> = { 1: "lg:grid-cols-1", 2: "lg:grid-cols-2",
 export default function DataDownloads() {
   const { project } = useProject();
   const navigate = useNavigate();
+  const cache = useWorkspaceCache();
+  const { can: canConfigure } = useBusinessAccess("nrPackages.saveGroups", project?.id);
   const [range, setRange] = useRange();
   const [picked, setPicked] = useState<string | null>(null);
+  const [pickedGroup, setPickedGroup] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"auto" | "groups" | "packages">("auto");
+  const [editingGroups, setEditingGroups] = useState(false);
+  const [showEngineering, setShowEngineering] = useState(false);
   const custom = !validRange(range);
-  const { data: view, error } = useFreshData(project && !custom ? `data-view:downloads:${project.id}:${JSON.stringify(range)}` : null, () => api.action<View>("nrDataViews", "downloads", { method: "POST", body: { projectId: project!.id, ...range }, unwrap: "data" }));
-  const w = view?.window, items = view?.items ?? [];
+  const { data: view, error, reload } = useFreshData(project && !custom ? `data-view:downloads:${project.id}:${JSON.stringify(range)}` : null, () => api.action<View>("nrDataViews", "downloads", { method: "POST", body: { projectId: project!.id, ...range }, unwrap: "data" }));
+  const w = view?.window, items = view?.items ?? [], groups = view?.groups ?? [];
+  const hasGroups = groups.length > 0;
+  const grouped = hasGroups && viewMode !== "packages";
   const chosen = items.find((x) => x.id === picked) ?? items[0];
-  const cards = view?.connected ? [<ReleasesCard key="releases" view={view} />, ...(view.versions?.length ? [<VersionsCard key="versions" view={view} />] : []), ...(view.environment?.platforms.length || view.environment?.python.length ? [<EnvironmentCard key="environment" view={view} />] : [])] : [];
+  const chosenGroup = groups.find((g) => g.id === pickedGroup) ?? groups[0];
+  const cards = view?.connected ? [<ReleasesCard key="releases" view={view} />, ...(view.versions?.length ? [<VersionsCard key="versions" view={view} />] : [])] : [];
+  const hasEnvironment = Boolean(view?.environment?.platforms.length || view?.environment?.python.length);
+  const hasEngineering = Boolean(hasEnvironment || view?.coverage?.length);
+  const onGroupsSaved = () => {
+    if (project) cache.invalidate((k) => k.startsWith(`data-view:downloads:${project.id}:`));
+    reload();
+  };
   return (
     <PageContainer className="nr-data-page">
       <PageHeader info={view?.notes?.length ? <NotesTip notes={view.notes} /> : undefined} title={$t('common.downloads')} description={$t('dataDownloads.pageDescription')} />
@@ -60,13 +77,72 @@ export default function DataDownloads() {
       {view?.connected && chosen ? (
         <>
           {view.sync && !view.sync.ok && view.sync.errors.length ? <InlineError>{$t('dataDownloads.lastReadFailed', { 0: joinEntries(view.sync.errors.slice(0, 3)) })}</InlineError> : null}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="group" aria-label={$t('dataDownloads.figures')}>
-            {items.map((it) => <Tile key={it.id} item={it} active={it.id === chosen.id} onPick={() => setPicked(it.id)} />)}
-          </div>
-          <TrendCard key={chosen.id} view={view} item={chosen} />
+          {hasGroups || (canConfigure && items.filter((it) => it.registry !== "github").length >= 2) ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {hasGroups ? (
+                <Segmented
+                  label={$t('dataDownloads.viewMode')}
+                  value={grouped ? "groups" : "packages"}
+                  onChange={(v) => setViewMode(v === "packages" ? "packages" : "groups")}
+                  options={[
+                    { id: "groups", label: $t('dataDownloads.viewModeGroups') },
+                    { id: "packages", label: $t('dataDownloads.viewModePackages') },
+                  ]}
+                />
+              ) : <span />}
+              {canConfigure ? (
+                <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setEditingGroups(true)}>
+                  <Layers className="size-3.5" />
+                  {hasGroups ? $t('dataDownloads.manageGroups') : $t('dataDownloads.groupByProduct')}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {grouped && chosenGroup ? (
+            <>
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="group" aria-label={$t('dataDownloads.viewModeGroups')}>
+                {groups.map((g) => <GroupTile key={g.id} group={g} active={g.id === chosenGroup.id} onPick={() => setPickedGroup(g.id)} />)}
+              </div>
+              <GroupTrendCard key={chosenGroup.id} view={view} group={chosenGroup} groups={groups} />
+            </>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="group" aria-label={$t('dataDownloads.figures')}>
+                {items.map((it) => <Tile key={it.id} item={it} active={it.id === chosen.id} onPick={() => setPicked(it.id)} />)}
+              </div>
+              <TrendCard key={chosen.id} view={view} item={chosen} />
+            </>
+          )}
           {cards.length ? <div className={cn("grid gap-3", COLS[cards.length])}>{cards}</div> : null}
-          {view.coverage?.length ? <CoverageCard view={view} /> : null}
           <ReportCard view={view} projectId={project?.id} />
+          {hasEngineering ? (
+            <div className="flex flex-col gap-3">
+              <button
+                type="button"
+                aria-expanded={showEngineering}
+                onClick={() => setShowEngineering((v) => !v)}
+                className="flex w-fit items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {showEngineering ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                <span>{$t('dataDownloads.engineeringDetails')}</span>
+              </button>
+              {showEngineering ? (
+                <div className="flex flex-col gap-3">
+                  {hasEnvironment ? <EnvironmentCard view={view} /> : null}
+                  {view.coverage?.length ? <CoverageCard view={view} /> : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          {editingGroups && project ? (
+            <GroupsDialog
+              projectId={project.id}
+              items={items}
+              groups={groups}
+              onSaved={onGroupsSaved}
+              onClose={() => setEditingGroups(false)}
+            />
+          ) : null}
         </>
       ) : null}
       <HandOffBar projectId={project?.id} />
@@ -74,13 +150,154 @@ export default function DataDownloads() {
   );
 }
 
-// One package (or the release files): the period's count with its change; the whole tile picks the line (as on 访问).
+// Product/version line KPI card: headline figure from its primary representative package (or sum),
+// falling back to cumulative total when daily delta is not yet available (e.g. day-1 Docker/ACR counters).
+function GroupTile({ group: g, active, onPick }: { group: PackageGroup; active: boolean; onPick: () => void }) {
+  const kindText = kindLabel(g);
+  const label = `${g.name} · ${kindText}`;
+  const showingCumulative = g.value == null && g.total != null;
+  const value = showingCumulative
+    ? num(g.total)
+    : g.value == null
+      ? "—"
+      : `${g.kind === "downloads" ? "" : "+"}${num(g.value)}`;
+  const hintParts = [
+    showingCumulative
+      ? $t('dataDownloads.cumulativeOnlyHint')
+      : g.kind === "downloads"
+        ? [g.average != null ? $t('dataDownloads.dailyAverage', { 0: num(g.average) }) : null, g.total != null ? $t('dataDownloads.totalValue', { 0: num(g.total) }) : null].filter(Boolean).join(" · ")
+        : g.total != null
+          ? $t('dataDownloads.totalValue', { 0: num(g.total) })
+          : g.since
+            ? $t('dataDownloads.recordedSince', { 0: dateOf(g.since) })
+            : null,
+    g.mode === "primary"
+      ? $t('dataDownloads.groupPrimaryHint', { 0: g.primaryTitle, 1: num(g.members.length) })
+      : $t('dataDownloads.groupSumHint', { 0: num(g.members.length) }),
+  ].filter(Boolean);
+  return (
+    <div data-group-metric={g.id} className={cn("relative rounded-xl", active && "ring-2 ring-primary")}>
+      <button type="button" aria-pressed={active} aria-label={label} onClick={onPick} className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring/50" />
+      <Card className="pointer-events-none relative h-full gap-0 p-4">
+        <StatTile label={label} value={value} delta={g.change === null ? null : { change: g.change, better: g.change >= 0 }} hint={hintParts.join(" · ") || undefined} />
+      </Card>
+    </div>
+  );
+}
+
+// Grouped trend chart: compare same-kind product lines side-by-side (e.g. V2 vs V3), inspect one line against its
+// previous period, or normalize every product line to a 100-based growth index.
+function GroupTrendCard({ view, group, groups }: { view: View; group: PackageGroup; groups: PackageGroup[] }) {
+  const peers = groups.filter((g) => g.kind === group.kind);
+  const canCompare = peers.length > 1;
+  const [mode, setMode] = useState<string>(canCompare ? "compare" : "count");
+  const activeMode = mode === "compare" && !canCompare ? "count" : mode;
+  const daily = view.groupDaily ?? [];
+  const value = (r: Row | undefined, id: string) => (typeof r?.[id] === "number" ? (r[id] as number) : null);
+  const points = activeMode === "count"
+    ? daily.map((r, i) => ({ date: r.date, value: value(r, group.id), previous: view.previousGroupDaily?.[i] ? value(view.previousGroupDaily[i], group.id) : null }))
+    : activeMode === "compare"
+      ? daily.map((r) => ({ date: r.date, ...Object.fromEntries(peers.map((g) => [g.id, value(r, g.id)])) }))
+      : (() => {
+          const base = Object.fromEntries(groups.map((g) => [g.id, daily.map((r) => value(r, g.id)).find((x) => x) ?? null]));
+          return daily.map((r) => ({
+            date: r.date,
+            ...Object.fromEntries(groups.map((g) => {
+              const v = value(r, g.id), b = base[g.id];
+              return [g.id, v != null && b ? Math.round((v / b) * 1000) / 10 : null];
+            })),
+          }));
+        })();
+  const seriesGroups = activeMode === "compare" ? peers : groups;
+  const has = activeMode === "count"
+    ? daily.filter((r) => value(r, group.id) != null).length >= 2
+    : seriesGroups.some((g) => daily.filter((r) => value(r, g.id) != null).length >= 2);
+  const peerTotal = peers.reduce((s, g) => s + (g.value ?? 0), 0);
+  const kindText = kindLabel(group);
+  const title = activeMode === "compare"
+    ? $t('dataDownloads.compareGroupsTitle', { 0: kindText })
+    : activeMode === "count"
+      ? $t('dataDownloads.perDay', { 0: `${group.name} · ${kindText}` })
+      : $t('dataDownloads.growthIndex');
+  const options = [
+    ...(canCompare ? [{ id: "compare", label: $t('dataDownloads.compareMode') }] : []),
+    { id: "count", label: $t('dataDownloads.countMode') },
+    ...(groups.length > 1 ? [{ id: "index", label: $t('dataDownloads.growthIndex') }] : []),
+  ];
+  return (
+    <Card className="gap-0 py-0" data-group-trend={activeMode}>
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
+        <div className="flex items-center gap-1">
+          <h2 className="text-sm font-semibold">{title}</h2>
+          <InfoTip label={$t('common.howReadChart')}>
+            {activeMode === "compare" ? $t('dataDownloads.compareInfo') : activeMode === "count" ? $t('dataDownloads.trendInfo') : $t('dataDownloads.growthIndexInfo')}
+          </InfoTip>
+        </div>
+        {activeMode === "compare" && peerTotal > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
+            {peers.map((g, i) => (
+              <span key={g.id} className="inline-flex items-center gap-1">
+                <span className="size-2 rounded-full" style={{ background: COLORS[i % COLORS.length] }} aria-hidden="true" />
+                <span>{g.name}</span>
+                <span className="font-medium text-foreground">{pct(g.value != null ? g.value / peerTotal : null)}</span>
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {options.length > 1 ? (
+          <div className="ml-auto">
+            <Segmented label={$t('dataDownloads.chartMode')} options={options} value={activeMode} onChange={setMode} />
+          </div>
+        ) : null}
+      </div>
+      {has ? (
+        <div className="nr-chart-box px-4 py-3">
+          <ResponsiveContainer width="100%" height={260}>
+            <TrendChart key={activeMode} as={ComposedChart} data={points} margin={{ left: 0, right: 12, top: 8, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="date" tickFormatter={(d: string) => d.slice(5)} minTickGap={32} fontSize={11} />
+              <YAxis allowDecimals={false} fontSize={11} width={56} tickFormatter={(v: number) => num(v)} />
+              <Tooltip formatter={(v) => num(Number(v), activeMode === "index" ? 1 : 0)} labelFormatter={(d) => dateOf(String(d))} />
+              <ChartLegend order={activeMode === "count" ? ["value", "previous"] : seriesGroups.map((g) => g.id)} />
+              {activeMode === "count" ? (
+                <>
+                  <Area isAnimationActive={false} type="linear" dataKey="value" name={group.name} stroke="var(--chart-3)" fill="var(--chart-3)" fillOpacity={0.1} connectNulls={false} />
+                  <Line isAnimationActive={false} type="linear" dataKey="previous" name={$t('dataDownloads.previousPeriod')} stroke="var(--muted-foreground)" strokeDasharray="4 4" dot={false} />
+                </>
+              ) : (
+                seriesGroups.map((g, i) => (
+                  <Line key={g.id} isAnimationActive={false} type="linear" dataKey={g.id} name={`${g.name} (${g.primaryTitle})`} stroke={COLORS[i % COLORS.length]} strokeWidth={2} dot={false} connectNulls={false} />
+                ))
+              )}
+            </TrendChart>
+          </ResponsiveContainer>
+        </div>
+      ) : <p className="px-4 py-6 text-sm text-muted-foreground">{group.since ? $t('dataDownloads.noDaysInRange', { 0: dateOf(group.since) }) : $t('dataDownloads.shownAfterNextSync')}</p>}
+    </Card>
+  );
+}
+
+// One package (or the release files): the period's count with its change, showing cumulative total prominently
+// when daily delta is not yet available; the whole tile picks the line (as on 访问).
 function Tile({ item: it, active, onPick }: { item: Item; active: boolean; onPick: () => void }) {
   const label = `${it.kind === "assets" ? REGISTRY.github : it.title} · ${kindLabel(it)}`;
+  const showingCumulative = it.value == null && it.total != null;
   const hint = it.kind === "downloads"
-    ? [it.average != null ? $t('dataDownloads.dailyAverage', { 0: num(it.average) }) : null, it.latest ? `${$t('dataDownloads.latestVersion')} ${it.latest.version}` : null].filter(Boolean).join(" · ")
-    : it.value == null && it.since ? $t('dataDownloads.recordedSince', { 0: dateOf(it.since) }) : $t('dataDownloads.totalValue', { 0: num(it.total) });
-  const value = it.value == null ? "—" : `${it.kind === "downloads" ? "" : "+"}${num(it.value)}`;
+    ? [
+        it.average != null ? $t('dataDownloads.dailyAverage', { 0: num(it.average) }) : null,
+        it.total != null ? $t('dataDownloads.totalValue', { 0: num(it.total) }) : null,
+        it.latest ? `${$t('dataDownloads.latestVersion')} ${it.latest.version}` : null,
+      ].filter(Boolean).join(" · ")
+    : showingCumulative
+      ? [$t('dataDownloads.cumulativeOnlyHint'), it.since ? $t('dataDownloads.recordedSince', { 0: dateOf(it.since) }) : null].filter(Boolean).join(" · ")
+      : it.value == null && it.since
+        ? $t('dataDownloads.recordedSince', { 0: dateOf(it.since) })
+        : $t('dataDownloads.totalValue', { 0: num(it.total) });
+  const value = showingCumulative
+    ? num(it.total)
+    : it.value == null
+      ? "—"
+      : `${it.kind === "downloads" ? "" : "+"}${num(it.value)}`;
   return (
     <div data-metric={it.id} className={cn("relative rounded-xl", active && "ring-2 ring-primary")}>
       <button type="button" aria-pressed={active} aria-label={label} onClick={onPick} className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring/50" />

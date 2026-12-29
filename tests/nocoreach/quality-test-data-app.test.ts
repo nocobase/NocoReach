@@ -69,7 +69,7 @@ test('builds the quality dataset at startup, matching what the API enforces', as
     'nrTaskWork.get',
     'nrKnowledge.edit.member',
     'nrMembers.manage',
-    'page:mail.workspace/access',
+    'mail.workspace/use',
   ])
     expect(identity('member').grants).not.toContain(grant);
   expect(identity('viewer').grants).toContain('nrTaskWork.get.member');
@@ -84,9 +84,9 @@ test('builds the quality dataset at startup, matching what the API enforces', as
     expect.arrayContaining([
       'nrKnowledge.edit',
       'agents.agents/view',
-      'page:mail.workspace/access',
-      'settings:mail.admin/manage',
-      'mail:mail.management/view',
+      'mail.workspace/use',
+      'mail.admin/manage',
+      'mail.team/view',
     ]),
   );
   // Not a NocoReach member: refused on the Agents routes as well (server/access/plugin-boundary.ts).
