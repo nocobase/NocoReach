@@ -105,6 +105,11 @@ const NON_SNAPSHOT_PREFIXES = new Set([
   'socks5',
   'socks5h',
   'ytsearch5',
+  'urn',
+  'beh',
+  'mob',
+  'ref',
+  'res',
 ]);
 
 it('classifies every literal snapshot prefix and the task/report namespace factories', () => {

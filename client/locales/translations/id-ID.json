@@ -1,4 +1,278 @@
 {
+  "fileUi": {
+    "files.ooxmlLoadFailed": "Tidak dapat merender file Office Open XML ini.",
+    "files.ooxmlLoadTimedOut": "Pratinjau tidak selesai dimuat dalam waktu {{minutes}} menit.",
+    "files.previewRequestFailed": "Permintaan pratinjau gagal ({{status}}).",
+    "uploadFailed": "Pengunggahan file gagal.",
+    "fileLimitReached": "Jumlah maksimum file telah tercapai.",
+    "fileTooLarge": "File melebihi ukuran maksimum.",
+    "fileTypeNotAllowed": "Jenis file tidak diperbolehkan.",
+    "removalFailed": "Penghapusan file gagal.",
+    "urlNotAllowed": "File URL tidak diperbolehkan.",
+    "downloadFailed": "Pengunduhan file gagal.",
+    "invalidUrl": "File URL hilang atau tidak diizinkan.",
+    "pdfPreviewFailed": "Tidak dapat memuat pratinjau PDF.",
+    "pdfPreviewMarkup": "File URL mengembalikan HTML atau XML, bukan PDF.",
+    "previewFailed": "Tidak dapat memuat pratinjau file.",
+    "files.empty": "Tidak ada file.",
+    "files.preview": "Pratinjau",
+    "files.download": "Unduh",
+    "files.remove": "Hapus",
+    "files.chooseMany": "Pilih file",
+    "files.chooseOne": "Pilih berkas",
+    "files.retry": "Coba lagi",
+    "files.done": "Selesai",
+    "files.uploading": "Mengunggah",
+    "files.longWait": "Masih mengunggah. Tunggu atau batalkan.",
+    "files.failed": "Gagal",
+    "files.pending": "Tertunda",
+    "files.previous": "Berkas sebelumnya",
+    "files.next": "Berkas selanjutnya",
+    "files.loadingPreview": "Memuat pratinjau...",
+    "files.downloadFile": "Unduh berkas",
+    "files.previewUnavailable": "Pratinjau tidak tersedia untuk jenis file ini.",
+    "files.imageFailed": "Gambar ini tidak dapat ditampilkan. Mungkin rusak atau dalam format yang tidak didukung.",
+    "files.officeFailed": "Office Online tidak dapat memuat file ini.",
+    "files.officeUrl": "Office Online memerlukan file absolut URL yang dapat diakses internet.",
+    "files.cancelFile": "Batalkan {{filename}}",
+    "files.status.uploading": "Mengunggah",
+    "files.status.pending": "Tertunda",
+    "files.status.error": "Gagal"
+  },
+  "status.refreshing": "Memperbarui",
+  "settings": {
+    "title": "Pengaturan sistem",
+    "back": "Kembali",
+    "navigation": "Menu pengaturan",
+    "open": "Buka pengaturan sistem",
+    "leave": "Keluar dari pengaturan sistem",
+    "search": "Cari pengaturan",
+    "clearSearch": "Hapus pencarian",
+    "noMatches": "Tidak ada pengaturan yang cocok",
+    "personal": {
+      "title": "Pengaturan pribadi",
+      "navigation": "Menu pengaturan pribadi",
+      "empty": "Belum ada pengaturan pribadi.",
+      "appearance": {
+        "title": "Preferensi",
+        "description": "Pilih bahasa, skema warna, dan tema.",
+        "pageDescription": "Pilih bahasa, skema warna, dan tema khusus untuk akun Anda.",
+        "languageSection": "Bahasa",
+        "language": "Bahasa antarmuka",
+        "appearanceSection": "Skema warna dan tema",
+        "preset": "Tema"
+      }
+    },
+    "home": {
+      "empty": "Tidak ada pengaturan yang tersedia."
+    },
+    "cancel": "Batal",
+    "saving": "Menyimpan…",
+    "confirm": "Konfirmasi",
+    "discardTitle": "Buang perubahan?",
+    "discardHint": "Perubahan yang belum disimpan akan hilang."
+  },
+  "network.offline": "Anda sedang offline. Periksa jaringan Anda.",
+  "network.unstable": "Koneksi tidak stabil. Pembaruan otomatis dijeda. Menghubungkan kembali…",
+  "network.retry": "Coba lagi sekarang",
+  "network.showMore": "Tampilkan pemberitahuan lengkap",
+  "network.showLess": "Tampilkan lebih sedikit",
+  "status.deniedPage": "Anda tidak memiliki akses ke halaman ini.",
+  "status.reloadPage": "Muat ulang halaman",
+  "status.retryFailedDescription": "Gagal memuat. Perubahan yang belum disimpan dapat hilang jika halaman dimuat ulang.",
+  "navigation.contentFailed": "Gagal memuat menu.",
+  "databaseExplorer": {
+    "title": "Database",
+    "description": "Browse database connections, table structures, indexes and constraints, read-only.",
+    "refresh": "Refresh",
+    "connection": "Connection",
+    "chooseConnection": "Choose a connection",
+    "defaultConnection": "Default",
+    "schemaManagement": {
+      "managed": "Managed by the application",
+      "external": "Managed externally"
+    },
+    "tables": "Tables",
+    "tablesIn": "Tables in {{connection}}",
+    "searchTables": "Search by table name or title",
+    "clearSearch": "Clear search",
+    "tableCount_one": "{{count}} table",
+    "tableCount_other": "{{count}} tables",
+    "tablesMatched_one": "{{count}} matching table of {{total}}",
+    "tablesMatched_other": "{{count}} matching tables of {{total}}",
+    "loadingTables_one": "Loading tables… {{count}} read so far",
+    "loadingTables_other": "Loading tables… {{count}} read so far",
+    "truncated_one": "Only the first {{count}} table is listed; search covers only that table.",
+    "truncated_other": "Only the first {{count}} tables are listed; search covers these tables only.",
+    "partial_one": "Loading stopped after {{count}} table; search covers only that table.",
+    "partial_other": "Loading stopped after {{count}} tables; search covers these tables only.",
+    "selectedHidden": "The open table “{{table}}” does not match the search.",
+    "kind": {
+      "table": "Table",
+      "view": "View",
+      "materializedView": "Materialized view"
+    },
+    "kindLabel": "Kind",
+    "collectionName": "Name",
+    "tableName": "Table",
+    "schema": "Schema",
+    "tableComment": "Comment:",
+    "structureView": "Structure view",
+    "view": {
+      "logical": "Logical definition",
+      "physical": "Physical structure"
+    },
+    "fields": "Fields",
+    "fieldsOf": "Fields of {{table}}",
+    "searchFields": "Search by field name, title, description or type",
+    "fieldCount_one": "{{count}} field",
+    "fieldCount_other": "{{count}} fields",
+    "fieldsMatched_one": "{{count}} matching field of {{total}}",
+    "fieldsMatched_other": "{{count}} matching fields of {{total}}",
+    "column": {
+      "field": "Field",
+      "type": "Type and attributes",
+      "nullable": "Nullable",
+      "references": "References"
+    },
+    "primaryKey": "Primary key",
+    "attribute": {
+      "default": "Default {{value}}",
+      "autoIncrement": "Auto-increment",
+      "unique": "Unique",
+      "length": "Length {{value}}",
+      "precision": "Precision {{value}}",
+      "values_one": "{{count}} option",
+      "values_other": "{{count}} options"
+    },
+    "relation": {
+      "belongsTo": "Many to one",
+      "hasOne": "One to one",
+      "hasMany": "One to many",
+      "belongsToMany": "Many to many"
+    },
+    "indexes": "Indexes",
+    "constraints": "Constraints",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items",
+    "index": {
+      "partial": "Partial",
+      "valid": "Valid",
+      "invalid": "Invalid"
+    },
+    "sql": {
+      "viewDefinition": "View definition (read-only SQL)",
+      "copy": "Copy SQL",
+      "copied": "SQL copied",
+      "copyFailed": "Could not copy the SQL",
+      "expand": "Show all",
+      "collapse": "Show less"
+    },
+    "physical": {
+      "loading": "Reading the physical structure",
+      "columns": "Columns",
+      "foreignKeys": "Foreign keys",
+      "indexes": "Indexes",
+      "constraints": "Unique and check constraints",
+      "noDefault": "No default"
+    },
+    "yes": "Yes",
+    "no": "No",
+    "notReported": "Not reported",
+    "notApplicable": "Not applicable",
+    "relationNullable": "Relation, not a column",
+    "nullableTag": {
+      "yes": "Nullable",
+      "no": "Not null",
+      "unknown": "Nullability not reported"
+    },
+    "none": "None",
+    "warnings_one": "{{count}} inspection note",
+    "warnings_other": "{{count}} inspection notes",
+    "warningDescription": "Some details may be incomplete.",
+    "warning": {
+      "partial": "Only part of the {{aspect}} could be read.",
+      "incomplete": "Only part of the {{aspect}} could be read.",
+      "unsupported": "This database does not report {{aspect}}.",
+      "jsonDefault": "A JSON field’s default is not valid JSON; it is shown as the database wrote it."
+    },
+    "aspect": {
+      "columns": "columns",
+      "primaryKey": "primary key",
+      "uniqueConstraints": "unique constraints",
+      "indexes": "indexes",
+      "foreignKeys": "foreign keys",
+      "checkConstraints": "check constraints",
+      "comments": "comments",
+      "viewDefinition": "view definition",
+      "unknown": "structure"
+    },
+    "backToTables": "All tables",
+    "selectTable": "Select a table to view its fields.",
+    "loading": "Loading",
+    "signIn": "Sign in",
+    "retry": "Retry",
+    "notice": {
+      "unauthenticated": "Session expired",
+      "forbidden": "You do not have permission to browse databases",
+      "connectionNotFound": "This connection does not exist",
+      "tableNotFound": "This table does not exist on the connection",
+      "unresolvable": "This table’s stored definition does not match the database, so it cannot be shown. Ask an administrator to reconcile them.",
+      "nameConflict": "A table’s name does not fit the connection’s naming rules, or two tables get the same name under them, so the tables cannot be listed. Rename the table or change the connection’s naming settings.",
+      "tableNameConflict": "This table’s name does not fit the connection’s naming rules or gives the same name as another table, so its details cannot be shown. Rename the table or change the connection’s naming settings.",
+      "readDenied": "The database account is not allowed to read this schema",
+      "invalidRequest": "The database refused this request",
+      "timeout": "The database did not answer in time",
+      "unavailable": "The database is unavailable right now",
+      "failed": "Unable to load database information",
+      "noConnections": "No database connections are configured",
+      "noTables": "This connection has no tables",
+      "noFields": "This table has no fields",
+      "noResults": "No results"
+    }
+  },
+  "pendingFeedback": {
+    "working": "Working…",
+    "longWait": "This is taking longer than usual. You can keep waiting."
+  },
+  "taskProgress": {
+    "queued": "Waiting to start",
+    "running": "In progress",
+    "completed": "Completed",
+    "failed": "Failed",
+    "canceled": "Canceled",
+    "count": "{{processed}} of {{total}}",
+    "processed": "{{processed}} processed",
+    "background": "It keeps running if you leave this page."
+  },
+  "listFeedback": {
+    "loading": "Loading",
+    "empty": "No data yet",
+    "noResults": "No results",
+    "forbidden": "Access denied",
+    "unauthenticated": "Session expired",
+    "failed": "Unable to load list",
+    "refreshFailed": "Refresh failed; showing previous data",
+    "retry": "Retry",
+    "retrying": "Retrying…",
+    "clear": "Clear filters",
+    "signIn": "Sign in"
+  },
+  "formFeedback": {
+    "required": "Fill in this field.",
+    "invalidValue": "Check this value.",
+    "field": "This value was rejected. Check it and try again.",
+    "invalid": "Check the highlighted fields and try again.",
+    "failed": "Unable to save. Your input has been kept. Try again.",
+    "network": "Unable to connect. Check your connection and try again. Your input has been kept.",
+    "denied": "You cannot submit this form with your current access. Your input has been kept."
+  },
+  "routeOverlay.discardTitle": "Discard changes?",
+  "routeOverlay.discardDescription": "Your changes have not been saved and will be lost.",
+  "routeOverlay.keepEditing": "Keep editing",
+  "routeOverlay.discard": "Discard",
+  "auth.registrationAccepted": "Registration request submitted",
+  "auth.registrationGuidance": "Try signing in with the username and password you submitted. If this email already has an account, the new details will not take effect. Sign in with your original account or recover your password. Follow any verification instructions provided by the application before signing in.",
   "nocoreach.nav.demoData": "Manajemen demo",
   "nocoreach.nav.apiKeys": "Kunci API",
   "schedules": {
@@ -471,7 +745,8 @@
     "themes": {
       "default": "Lega",
       "compact": "Ringkas"
-    }
+    },
+    "saveFailed": "Gagal menyimpan preferensi. Coba lagi."
   },
   "app": {
     "title": "NocoReach"
@@ -506,7 +781,8 @@
     "breadcrumb": "Jejak navigasi",
     "breadcrumbMore": "Tampilkan tingkat di antaranya",
     "back": "Kembali",
-    "backTo": "Kembali ke {{label}}"
+    "backTo": "Kembali ke {{label}}",
+    "moreActions": "Tindakan lainnya"
   },
   "dataTable": {
     "noResults": "Tidak ada hasil.",
@@ -864,5 +1140,6 @@
   },
   "agentSetup.connectionsTitle": "Hubungkan data dengan agen Anda",
   "agentSetup.connectionsDescription": "Salin petunjuk ini ke Claude Code, Codex, atau agen pemrograman lainnya. Agen akan menginstal CLI NocoReach, masuk dengan akun Anda, dan menghubungkan sumber data proyek ini setelah Anda menyetujui rencananya.",
-  "agentSetup.connectionsPrompt": "Bantu saya menghubungkan sumber data proyek NocoReach \"{{project}}\" (ID {{projectId}}).\n\n1. Instal CLI NocoReach:\n{{install}}\n\n2. Mulai proses masuk melalui browser:\n{{login}}\nTampilkan URL verifikasi dan kodenya. Tunggu saya memeriksa dan menyetujui kode tersebut di browser; jangan menyetujuinya atas nama saya.\n\n3. Setelah saya menyetujui, jalankan `nocoreach whoami` untuk memverifikasi akun yang digunakan, lalu jalankan `nocoreach connect guide --json` dan ikuti langkah-langkahnya untuk proyek {{projectId}}. Tunjukkan rencana Anda dan tunggu konfirmasi saya sebelum menghubungkan apa pun. Jangan meminta kata sandi, token, atau kunci API saya, dan jangan gunakan token unduhan sebagai kunci API; jika sumber data memerlukan kredensial, berikan tautannya agar saya dapat memasukkannya di browser."
+  "agentSetup.connectionsPrompt": "Bantu saya menghubungkan sumber data proyek NocoReach \"{{project}}\" (ID {{projectId}}).\n\n1. Instal CLI NocoReach:\n{{install}}\n\n2. Mulai proses masuk melalui browser:\n{{login}}\nTampilkan URL verifikasi dan kodenya. Tunggu saya memeriksa dan menyetujui kode tersebut di browser; jangan menyetujuinya atas nama saya.\n\n3. Setelah saya menyetujui, jalankan `nocoreach whoami` untuk memverifikasi akun yang digunakan, lalu jalankan `nocoreach connect guide --json` dan ikuti langkah-langkahnya untuk proyek {{projectId}}. Tunjukkan rencana Anda dan tunggu konfirmasi saya sebelum menghubungkan apa pun. Jangan meminta kata sandi, token, atau kunci API saya, dan jangan gunakan token unduhan sebagai kunci API; jika sumber data memerlukan kredensial, berikan tautannya agar saya dapat memasukkannya di browser.",
+  "nocoreach.nav.events": "Peristiwa"
 }

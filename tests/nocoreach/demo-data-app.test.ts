@@ -1188,7 +1188,7 @@ describe('demo configuration permissions', () => {
       title: 'Configuration reader',
       grants: [
         {
-          resource: { type: 'settings', id: 'demoMode.configuration' },
+          resource: { type: 'resource', id: 'demoMode.configuration' },
           actions: [{ action: 'read' }],
         },
       ],

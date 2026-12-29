@@ -1,4 +1,278 @@
 {
+  "fileUi": {
+    "files.ooxmlLoadFailed": "無法呈現此 Office Open XML 檔案。",
+    "files.ooxmlLoadTimedOut": "預覽未在 {{minutes}} 分鐘內完成載入。",
+    "files.previewRequestFailed": "預覽請求失敗 ({{status}})。",
+    "uploadFailed": "檔案上傳失敗。",
+    "fileLimitReached": "已達到最大檔案數。",
+    "fileTooLarge": "檔案超出最大大小。",
+    "fileTypeNotAllowed": "不允許的檔案型別。",
+    "removalFailed": "檔案刪除失敗。",
+    "urlNotAllowed": "不允許使用檔案 URL。",
+    "downloadFailed": "檔案下載失敗。",
+    "invalidUrl": "檔案 URL 遺失或不允許。",
+    "pdfPreviewFailed": "無法載入 PDF 預覽。",
+    "pdfPreviewMarkup": "檔案 URL 傳回 HTML 或 XML，而不是 PDF。",
+    "previewFailed": "無法載入檔案預覽。",
+    "files.empty": "沒有檔案。",
+    "files.preview": "預覽",
+    "files.download": "下載",
+    "files.remove": "刪除",
+    "files.chooseMany": "選擇檔案",
+    "files.chooseOne": "選擇檔案",
+    "files.retry": "重試",
+    "files.done": "已完成",
+    "files.uploading": "上傳中",
+    "files.longWait": "仍在上傳，可繼續等待或取消。",
+    "files.failed": "失敗",
+    "files.pending": "待處理",
+    "files.previous": "上一個檔案",
+    "files.next": "下一個檔案",
+    "files.loadingPreview": "載入預覽...",
+    "files.downloadFile": "下載檔案",
+    "files.previewUnavailable": "此檔案型別無法預覽。",
+    "files.imageFailed": "此影像無法顯示。它可能已損壞或格式不受支援。",
+    "files.officeFailed": "Office Online 無法載入此檔案。",
+    "files.officeUrl": "Office Online 需要可透過 Internet 存取的絕對檔案 URL。",
+    "files.cancelFile": "取消 {{filename}}",
+    "files.status.uploading": "上傳中",
+    "files.status.pending": "待處理",
+    "files.status.error": "失敗"
+  },
+  "status.refreshing": "正在重新整理",
+  "settings": {
+    "title": "系統設定",
+    "back": "返回",
+    "navigation": "設定導覽",
+    "open": "開啟系統設定",
+    "leave": "離開系統設定",
+    "search": "搜尋設定",
+    "clearSearch": "清除搜尋",
+    "noMatches": "沒有符合的設定",
+    "personal": {
+      "title": "個人設定",
+      "navigation": "個人設定導覽",
+      "empty": "目前沒有個人設定。",
+      "appearance": {
+        "title": "偏好設定",
+        "description": "選擇介面語言、色彩模式和主題。",
+        "pageDescription": "選擇介面語言、色彩模式和主題。變更只套用至您的帳號。",
+        "languageSection": "語言",
+        "language": "介面語言",
+        "appearanceSection": "色彩模式與主題",
+        "preset": "主題"
+      }
+    },
+    "home": {
+      "empty": "目前沒有可管理的設定。"
+    },
+    "cancel": "取消",
+    "saving": "儲存中…",
+    "confirm": "確認",
+    "discardTitle": "捨棄變更？",
+    "discardHint": "尚未儲存的變更將會遺失。"
+  },
+  "network.offline": "已離線。請檢查網路連線。",
+  "network.unstable": "網路不穩定，頁面暫時無法自動更新，正在重新連線…",
+  "network.retry": "立即重試",
+  "network.showMore": "顯示完整通知",
+  "network.showLess": "收合",
+  "status.deniedPage": "您沒有存取此頁面的權限。",
+  "status.reloadPage": "重新載入頁面",
+  "status.retryFailedDescription": "仍無法載入。重新載入頁面可能會遺失尚未儲存的變更。",
+  "navigation.contentFailed": "無法載入此導覽。",
+  "databaseExplorer": {
+    "title": "Database",
+    "description": "Browse database connections, table structures, indexes and constraints, read-only.",
+    "refresh": "Refresh",
+    "connection": "Connection",
+    "chooseConnection": "Choose a connection",
+    "defaultConnection": "Default",
+    "schemaManagement": {
+      "managed": "Managed by the application",
+      "external": "Managed externally"
+    },
+    "tables": "Tables",
+    "tablesIn": "Tables in {{connection}}",
+    "searchTables": "Search by table name or title",
+    "clearSearch": "Clear search",
+    "tableCount_one": "{{count}} table",
+    "tableCount_other": "{{count}} tables",
+    "tablesMatched_one": "{{count}} matching table of {{total}}",
+    "tablesMatched_other": "{{count}} matching tables of {{total}}",
+    "loadingTables_one": "Loading tables… {{count}} read so far",
+    "loadingTables_other": "Loading tables… {{count}} read so far",
+    "truncated_one": "Only the first {{count}} table is listed; search covers only that table.",
+    "truncated_other": "Only the first {{count}} tables are listed; search covers these tables only.",
+    "partial_one": "Loading stopped after {{count}} table; search covers only that table.",
+    "partial_other": "Loading stopped after {{count}} tables; search covers these tables only.",
+    "selectedHidden": "The open table “{{table}}” does not match the search.",
+    "kind": {
+      "table": "Table",
+      "view": "View",
+      "materializedView": "Materialized view"
+    },
+    "kindLabel": "Kind",
+    "collectionName": "Name",
+    "tableName": "Table",
+    "schema": "Schema",
+    "tableComment": "Comment:",
+    "structureView": "Structure view",
+    "view": {
+      "logical": "Logical definition",
+      "physical": "Physical structure"
+    },
+    "fields": "Fields",
+    "fieldsOf": "Fields of {{table}}",
+    "searchFields": "Search by field name, title, description or type",
+    "fieldCount_one": "{{count}} field",
+    "fieldCount_other": "{{count}} fields",
+    "fieldsMatched_one": "{{count}} matching field of {{total}}",
+    "fieldsMatched_other": "{{count}} matching fields of {{total}}",
+    "column": {
+      "field": "Field",
+      "type": "Type and attributes",
+      "nullable": "Nullable",
+      "references": "References"
+    },
+    "primaryKey": "Primary key",
+    "attribute": {
+      "default": "Default {{value}}",
+      "autoIncrement": "Auto-increment",
+      "unique": "Unique",
+      "length": "Length {{value}}",
+      "precision": "Precision {{value}}",
+      "values_one": "{{count}} option",
+      "values_other": "{{count}} options"
+    },
+    "relation": {
+      "belongsTo": "Many to one",
+      "hasOne": "One to one",
+      "hasMany": "One to many",
+      "belongsToMany": "Many to many"
+    },
+    "indexes": "Indexes",
+    "constraints": "Constraints",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items",
+    "index": {
+      "partial": "Partial",
+      "valid": "Valid",
+      "invalid": "Invalid"
+    },
+    "sql": {
+      "viewDefinition": "View definition (read-only SQL)",
+      "copy": "Copy SQL",
+      "copied": "SQL copied",
+      "copyFailed": "Could not copy the SQL",
+      "expand": "Show all",
+      "collapse": "Show less"
+    },
+    "physical": {
+      "loading": "Reading the physical structure",
+      "columns": "Columns",
+      "foreignKeys": "Foreign keys",
+      "indexes": "Indexes",
+      "constraints": "Unique and check constraints",
+      "noDefault": "No default"
+    },
+    "yes": "Yes",
+    "no": "No",
+    "notReported": "Not reported",
+    "notApplicable": "Not applicable",
+    "relationNullable": "Relation, not a column",
+    "nullableTag": {
+      "yes": "Nullable",
+      "no": "Not null",
+      "unknown": "Nullability not reported"
+    },
+    "none": "None",
+    "warnings_one": "{{count}} inspection note",
+    "warnings_other": "{{count}} inspection notes",
+    "warningDescription": "Some details may be incomplete.",
+    "warning": {
+      "partial": "Only part of the {{aspect}} could be read.",
+      "incomplete": "Only part of the {{aspect}} could be read.",
+      "unsupported": "This database does not report {{aspect}}.",
+      "jsonDefault": "A JSON field’s default is not valid JSON; it is shown as the database wrote it."
+    },
+    "aspect": {
+      "columns": "columns",
+      "primaryKey": "primary key",
+      "uniqueConstraints": "unique constraints",
+      "indexes": "indexes",
+      "foreignKeys": "foreign keys",
+      "checkConstraints": "check constraints",
+      "comments": "comments",
+      "viewDefinition": "view definition",
+      "unknown": "structure"
+    },
+    "backToTables": "All tables",
+    "selectTable": "Select a table to view its fields.",
+    "loading": "Loading",
+    "signIn": "Sign in",
+    "retry": "Retry",
+    "notice": {
+      "unauthenticated": "Session expired",
+      "forbidden": "You do not have permission to browse databases",
+      "connectionNotFound": "This connection does not exist",
+      "tableNotFound": "This table does not exist on the connection",
+      "unresolvable": "This table’s stored definition does not match the database, so it cannot be shown. Ask an administrator to reconcile them.",
+      "nameConflict": "A table’s name does not fit the connection’s naming rules, or two tables get the same name under them, so the tables cannot be listed. Rename the table or change the connection’s naming settings.",
+      "tableNameConflict": "This table’s name does not fit the connection’s naming rules or gives the same name as another table, so its details cannot be shown. Rename the table or change the connection’s naming settings.",
+      "readDenied": "The database account is not allowed to read this schema",
+      "invalidRequest": "The database refused this request",
+      "timeout": "The database did not answer in time",
+      "unavailable": "The database is unavailable right now",
+      "failed": "Unable to load database information",
+      "noConnections": "No database connections are configured",
+      "noTables": "This connection has no tables",
+      "noFields": "This table has no fields",
+      "noResults": "No results"
+    }
+  },
+  "pendingFeedback": {
+    "working": "正在处理…",
+    "longWait": "耗时比平常更长，您可以继续等待。"
+  },
+  "taskProgress": {
+    "queued": "等待开始",
+    "running": "进行中",
+    "completed": "已完成",
+    "failed": "失败",
+    "canceled": "已取消",
+    "count": "{{processed}} / {{total}}",
+    "processed": "已处理 {{processed}}",
+    "background": "离开此页面后任务会继续运行。"
+  },
+  "listFeedback": {
+    "loading": "加载中",
+    "empty": "暂无数据",
+    "noResults": "无结果",
+    "forbidden": "无权访问",
+    "unauthenticated": "会话已过期",
+    "failed": "列表加载失败",
+    "refreshFailed": "刷新失败，仍显示旧数据",
+    "retry": "重试",
+    "retrying": "正在重试…",
+    "clear": "清空筛选",
+    "signIn": "登录"
+  },
+  "formFeedback": {
+    "required": "请填写此字段。",
+    "invalidValue": "请检查此值。",
+    "field": "此字段的值未通过校验，请检查并修改后重试。",
+    "invalid": "请检查标记的字段后重试。",
+    "failed": "保存失败，已保留您的输入，请重试。",
+    "network": "无法连接，请检查网络后重试。已保留您的输入。",
+    "denied": "当前权限无法提交此表单。已保留您的输入。"
+  },
+  "routeOverlay.discardTitle": "放弃修改？",
+  "routeOverlay.discardDescription": "修改尚未保存，离开后将丢失。",
+  "routeOverlay.keepEditing": "继续编辑",
+  "routeOverlay.discard": "放弃",
+  "auth.registrationAccepted": "注册请求已提交",
+  "auth.registrationGuidance": "请尝试使用刚填写的用户名和密码登录。如果此邮箱已有账户，新填写的信息不会生效，请使用原账户登录或找回密码。如应用提供了验证指引，请先完成验证。",
   "nocoreach.nav.demoData": "示範管理",
   "nocoreach.nav.apiKeys": "API 金鑰",
   "schedules": {
@@ -471,7 +745,8 @@
     "themes": {
       "default": "寬鬆",
       "compact": "緊湊"
-    }
+    },
+    "saveFailed": "無法儲存偏好設定，請重試。"
   },
   "app": {
     "title": "NocoReach"
@@ -506,7 +781,8 @@
     "breadcrumb": "麵包屑",
     "breadcrumbMore": "顯示中間層級",
     "back": "返回",
-    "backTo": "返回{{label}}"
+    "backTo": "返回{{label}}",
+    "moreActions": "更多操作"
   },
   "dataTable": {
     "noResults": "暫無資料。",
@@ -864,5 +1140,6 @@
   },
   "agentSetup.connectionsTitle": "透過電腦上的 Agent 串接資料",
   "agentSetup.connectionsDescription": "將以下指引複製到 Claude Code、Codex 或其他程式開發 Agent。它會安裝 NocoReach CLI，以你的身分登入，並在你確認計畫後串接此專案的資料來源。",
-  "agentSetup.connectionsPrompt": "請協助我串接 NocoReach 專案「{{project}}」（ID {{projectId}}）的資料來源。\n\n1. 安裝 NocoReach CLI：\n{{install}}\n\n2. 發起瀏覽器登入：\n{{login}}\n向我顯示驗證網址和驗證碼，等我在瀏覽器中核對並核准，請勿代替我核准。\n\n3. 我核准後，執行 `nocoreach whoami` 核對登入帳號，再執行 `nocoreach connect guide --json`，依照其中的步驟為專案 {{projectId}} 串接資料來源。串接前，請先向我說明計畫並等我確認。請勿索取我的密碼、權杖或 API 金鑰，也不要將下載權杖當作 API 金鑰使用；若資料來源需要憑證，請提供連結，由我在瀏覽器中填寫。"
+  "agentSetup.connectionsPrompt": "請協助我串接 NocoReach 專案「{{project}}」（ID {{projectId}}）的資料來源。\n\n1. 安裝 NocoReach CLI：\n{{install}}\n\n2. 發起瀏覽器登入：\n{{login}}\n向我顯示驗證網址和驗證碼，等我在瀏覽器中核對並核准，請勿代替我核准。\n\n3. 我核准後，執行 `nocoreach whoami` 核對登入帳號，再執行 `nocoreach connect guide --json`，依照其中的步驟為專案 {{projectId}} 串接資料來源。串接前，請先向我說明計畫並等我確認。請勿索取我的密碼、權杖或 API 金鑰，也不要將下載權杖當作 API 金鑰使用；若資料來源需要憑證，請提供連結，由我在瀏覽器中填寫。",
+  "nocoreach.nav.events": "事件"
 }

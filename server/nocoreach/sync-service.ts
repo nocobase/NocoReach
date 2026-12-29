@@ -55,14 +55,26 @@ class SyncService{
  repo(name: string): LegacyRepository{return (this.p as {db: LegacyDatabase}).db.getRepository(name);}
  // Replace the maps so an earlier build cannot repopulate the cache after a demo reset.
  resetCache(): void {this.cache=new Map();this.building=new Map();this.transactionCaches=new WeakMap();}
- async link(id): Promise<LegacyRecord>{const link=await this.p.link(id);if(!link||!this.p.env(secretKey(id))||!link.get('ga4PropertyId')||!link.get('gscSiteUrl')||link.get('status')==='disconnected')throw Object.assign(new Error(systemMessageText('sync.authorizeConfirmGa4Search')),{status:409,code:'NOCOREACH_GOOGLE_NOT_CONNECTED'});const p=await this.p.project(id);if(String(p.analyticsPropertyId)!==link.get('ga4PropertyId')||p.searchConsoleProperty!==link.get('gscSiteUrl'))throw Object.assign(new Error(systemMessageText('sync.connectedResourceNotMatchProject')),{status:409});return link;}
+ async link(id): Promise<LegacyRecord>{const link=await this.p.link(id);const hasAuth=Boolean(this.p.env?.(secretKey(id))||process.env.GOOGLE_APPLICATION_CREDENTIALS);if(!link||!hasAuth||!link.get('ga4PropertyId')||!link.get('gscSiteUrl')||link.get('status')==='disconnected')throw Object.assign(new Error(systemMessageText('sync.authorizeConfirmGa4Search')),{status:409,code:'NOCOREACH_GOOGLE_NOT_CONNECTED'});const p=await this.p.project(id);if(String(p.analyticsPropertyId)!==link.get('ga4PropertyId')||p.searchConsoleProperty!==link.get('gscSiteUrl'))throw Object.assign(new Error(systemMessageText('sync.connectedResourceNotMatchProject')),{status:409});return link;}
  async lock(transaction): Promise<boolean>{const [rows]=await this.p.db.sequelize.query("SELECT pg_try_advisory_xact_lock(hashtext('nocoreach-google-sync')) AS locked",{transaction});return rows[0].locked;}
  async enqueue(id,days=7,trigger='manual'){
   if(![7,28,56].includes(days))throw Object.assign(new Error(systemMessageText('sync.syncRanges72856')),{status:400});const mockSnapshot=(this.p as Connections).mock?.enabled?(this.p as Connections).mock.capture(String(id)):null;
   return this.p.db.sequelize.transaction(async (transaction: LegacyTransaction)=>{if(!await this.lock(transaction))throw Object.assign(new Error(systemMessageText('sync.syncProgressTryAgainLater')),{status:409});const link=await this.link(id);if(trigger==='scheduled'&&!link.get('scheduleEnabled'))return {jobs:[]};const existing=(await this.repo('nrSyncJobs').find({filter:{projectId:id,status:{$in:[...active,'paused']}},transaction})).filter(j=>j.get('trigger')!==PAGE_HISTORY);if(existing.length)return {alreadyQueued:true,jobs:existing.map(r=>r.toJSON())};
-   // Three days of reporting lag, explicit rather than treating pending Google data as zero.
-   const end=shift(calendarDateInTimeZone('America/Los_Angeles',mockSnapshot?new Date(mockSnapshot.clock):new Date()),-3),start=shift(end,-days+1),jobs=[];
-   for(const source of ['ga4','gsc'])jobs.push((await this.repo('nrSyncJobs').create({values:{projectId:id,source,resource:link.get(source==='ga4'?'ga4PropertyId':'gscSiteUrl'),status:'queued',startDate:start,endDate:end,cursor:start,attempts:0,recordCount:0,trigger},transaction})).toJSON());
+   // Search Console finalizes roughly three days late in Pacific time, while GA4 is ready
+   // through yesterday in the property's own time zone. Syncing each source to its own end date
+   // keeps GA4 up to date (rolling the last 7 days so GA4's 24-48h settling updates cleanly)
+   // without pulling unsettled Search Console days.
+   const clock=mockSnapshot?new Date(mockSnapshot.clock):new Date();
+   const project=await this.p.project(id);
+   const ga4Zone=project?.analyticsPropertyTimeZone||'UTC';
+   const gscEnd=shift(calendarDateInTimeZone('America/Los_Angeles',clock),-3);
+   let ga4End=gscEnd;
+   try{ga4End=shift(calendarDateInTimeZone(ga4Zone,clock),-1);}catch{ga4End=shift(calendarDateInTimeZone('UTC',clock),-1);}
+   const jobs=[];
+   for(const source of ['ga4','gsc']){
+    const end=source==='ga4'?ga4End:gscEnd,start=shift(end,-days+1);
+    jobs.push((await this.repo('nrSyncJobs').create({values:{projectId:id,source,resource:link.get(source==='ga4'?'ga4PropertyId':'gscSiteUrl'),status:'queued',startDate:start,endDate:end,cursor:start,attempts:0,recordCount:0,trigger},transaction})).toJSON());
+   }
    if(mockSnapshot)for(const job of jobs)await this.mockSnapshots().create({values:{key:`mock-google-run:${(job as {id: string}).id}`,payload:mockSnapshot},transaction});
    await this.p.db.getRepository('nrGoogleLinks').update({filterByTk:link.id,values:{nextSyncAt:new Date(Date.now()+86400000).toISOString()},transaction});return {jobs};
   });

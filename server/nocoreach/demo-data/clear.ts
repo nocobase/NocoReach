@@ -45,6 +45,7 @@ export const PROJECT_SNAPSHOTS = new Set([
   'daily-analysis',
   'demo-backup',
   'demo-edition',
+  'event-config',
   'ga4-reports',
   'github',
   'github-activity',

@@ -116,8 +116,8 @@ describe('application config', () => {
       ),
     ).toEqual([
       expect.objectContaining({
-        path: 'secrets.keys.1',
-        message: expect.stringContaining('too short'),
+        path: 'secrets',
+        message: expect.stringContaining('at least 32 random bytes'),
       }),
     ]);
   });
@@ -171,7 +171,7 @@ describe('application config', () => {
       rootDir: templateRootDir,
       configPath,
     });
-    expect(defaults.config.get('scheduler')).toEqual({});
+    expect(defaults.config.get('scheduler.jobs')).toBeUndefined();
     expect(defaults.config.get('mail.providers')).toEqual({});
 
     const runtime = await resolveStandaloneAppRuntime(appRuntime, {
@@ -226,7 +226,7 @@ describe('application config', () => {
     },
   );
 
-  it('loads only explicit env overrides and restores defaults on reload', async () => {
+  it('keeps bootstrap settings stable on reload and reads only explicit overrides', async () => {
     const runtime = await resolveStandaloneAppRuntime(appRuntime, {
       rootDir: templateRootDir,
       configPath,
@@ -245,7 +245,14 @@ describe('application config', () => {
     delete runtime.env.APP_SERVER_PORT;
     delete runtime.env.APP_SERVER_START_LOG;
     await runtime.config.reload();
-    expect(runtime.config.get('server.port')).toBe(13000);
-    expect(runtime.config.get('server.startLog')).toBe(true);
+    expect(runtime.config.get('server.port')).toBe(14001);
+    expect(runtime.config.get('server.startLog')).toBe(false);
+    const restarted = await resolveStandaloneAppRuntime(appRuntime, {
+      rootDir: templateRootDir,
+      configPath,
+      env: {},
+    });
+    expect(restarted.config.get('server.port')).toBe(13000);
+    expect(restarted.config.get('server.startLog')).toBe(true);
   });
 });

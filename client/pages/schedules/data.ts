@@ -40,6 +40,7 @@ export const ANALYSIS_SCHEDULE = 'nocoreach.daily-analysis';
 
 /** "HH:mm" of a daily cron such as `0 9 * * *`, or null for any other schedule. */
 export function dailyTime(cron: string): string | null {
+  if (!cron) return null;
   const fields = cron.trim().split(/\s+/);
   const [minute, hour, ...rest] =
     fields.length === 6 ? fields.slice(1) : fields;

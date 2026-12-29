@@ -511,10 +511,10 @@ test('multiple roles union actions on their own data selections and revoke on th
   });
   expect((await call('1')).status).toBe(200);
   expect((await call('2')).status).toBe(403);
-  expect((await client.fetch('/agents/runs')).status).toBe(403);
+  expect((await client.fetch('/settings/agents/runs')).status).toBe(403);
   expect(
     (
-      await client.fetch('/agents/workspaces/nocoreachTask/1:task:run/reset', {
+      await client.fetch('/settings/agents/workspaces/nocoreachTask/1:task:run/reset', {
         method: 'POST',
         headers: { origin: 'http://localhost' },
       })

@@ -1,3 +1,11 @@
+/**
+ * Files on a record or a message, presented: safe images as thumbnails and everything else as a chip with its name,
+ * size and a download (`AttachmentList`); the files waiting to go with a message (`PendingAttachments`); and a section
+ * of a record's files that takes uploads by picking, pasting or dropping (`AttachmentPanel`). Purely presentational:
+ * the consumer gives the files and hears about previews, uploads and removals. Without `onPreview`, images open in
+ * the item's own dialog and other files download. Every word comes from `labels`, English by default; `{name}`-style
+ * placeholders are filled in here.
+ */
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -104,6 +112,8 @@ function bytes(size: number | undefined, locale: string | undefined): string {
 }
 
 export interface AttachmentListProps {
+  /** Override downloads, for example to validate URLs or authenticate a request. */
+  readonly onDownload?: (file: AttachmentFile) => void;
   readonly files: readonly AttachmentFile[];
   /** Previews a file the consumer's way, stepping through `files` from `index`; every file opens it. */
   readonly onPreview?: (
@@ -120,6 +130,7 @@ export interface AttachmentListProps {
 
 export function AttachmentList({
   files,
+  onDownload,
   onPreview,
   onRemove,
   removingId = null,
@@ -169,6 +180,7 @@ export function AttachmentList({
         <ul className='flex flex-wrap gap-2' aria-label={labels.images}>
           {images.map((file) => (
             <li key={file.id} className='group relative'>
+              {/* ui-component-exception: the whole thumbnail is the preview target; Button's height, padding, centering, border, hover and press offset would all have to be overridden */}
               <button
                 type='button'
                 className='block size-20 overflow-hidden rounded-md border bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:size-24'
@@ -204,14 +216,15 @@ export function AttachmentList({
                 aria-hidden='true'
               />
               {onPreview ? (
-                <button
-                  type='button'
-                  className='min-w-0 truncate text-left hover:underline focus-visible:underline focus-visible:outline-none'
+                <Button
+                  variant='link'
+                  className='h-auto min-w-0 shrink justify-start rounded-sm p-0 font-normal text-foreground'
                   aria-label={fill(labels.preview, { name: file.name })}
                   onClick={() => open(file)}
                 >
-                  {file.name}
-                </button>
+                  {/* Button is inline-flex: the ellipsis needs a block of its own. */}
+                  <span className='truncate'>{file.name}</span>
+                </Button>
               ) : (
                 <a
                   href={file.downloadUrl}
@@ -229,8 +242,13 @@ export function AttachmentList({
                 size='icon-xs'
                 className='shrink-0 text-muted-foreground'
                 aria-label={fill(labels.download, { name: file.name })}
-                render={<a href={file.downloadUrl} download={file.name} />}
-                nativeButton={false}
+                render={
+                  onDownload ? undefined : (
+                    <a href={file.downloadUrl} download={file.name} />
+                  )
+                }
+                nativeButton={Boolean(onDownload)}
+                onClick={onDownload ? () => onDownload(file) : undefined}
               >
                 <DownloadIcon />
               </Button>

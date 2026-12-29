@@ -5,7 +5,8 @@ import { ArticleDelivery } from './articles/delivery.js';
 import { imageCheck } from './articles/image-check.js';
 import { assertPristineMockDataset } from './mock-isolation.js';
 import { systemMessageText } from '../../shared/i18n/messages.js';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createSign, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import * as g from './google-client.js';
 import { ProxyProfiles } from './proxy-profiles.js';
 import { OutboundNetwork, unreachableOf } from './outbound-network.js';
@@ -128,7 +129,22 @@ export class Connections{
  async projectIds(){return this.projects.ids();}
  async link(id){return this.db.getRepository('nrGoogleLinks').findOne({filter:{projectId:id}});}
  async metadata(id,values){const r=this.db.getRepository('nrGoogleLinks'),existing=await this.link(id);return existing?await r.update({filterByTk:existing.id,values}):await r.create({values:{projectId:id,...values}});}
- async token(id,signal){const refresh=this.env(secretKey(id));if(!refresh)throw Object.assign(new Error(systemMessageText('application.authorizeGoogleAccountFirst')),{status:409});const c=this.config(id);let tokens;try{tokens=await this.googleJson(id,g.GOOGLE_ENDPOINTS.token,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:c.clientId,client_secret:c.clientSecret,refresh_token:refresh,grant_type:'refresh_token'}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)});}catch(e){if(e?.code==='invalid_grant')await this.authFailed(id,refresh);throw e;}if(!tokens.access_token)throw new Error('No access token');return tokens.access_token;}
+ async serviceAccountToken(id,signal){
+  const file=process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  if(!file)return '';
+  const key=JSON.parse(readFileSync(file,'utf8'));
+  if(key.type!=='service_account'||!key.client_email||!key.private_key)return '';
+  const now=Math.floor(Date.now()/1000);
+  const b64=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
+  const header=b64({alg:'RS256',typ:'JWT'});
+  const claim=b64({iss:key.client_email,scope:'https://www.googleapis.com/auth/analytics.readonly',aud:key.token_uri||g.GOOGLE_ENDPOINTS.token,iat:now,exp:now+3600});
+  const unsigned=`${header}.${claim}`;
+  const sig=createSign('RSA-SHA256').update(unsigned).sign(key.private_key,'base64url');
+  const tokens=await this.googleJson(id,key.token_uri||g.GOOGLE_ENDPOINTS.token,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:`${unsigned}.${sig}`}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)});
+  if(!tokens.access_token)throw new Error('No access token');
+  return tokens.access_token;
+ }
+ async token(id,signal){const refresh=this.env(secretKey(id));if(!refresh){if(process.env.GOOGLE_APPLICATION_CREDENTIALS){const sa=await this.serviceAccountToken(id,signal);if(sa)return sa;}throw Object.assign(new Error(systemMessageText('application.authorizeGoogleAccountFirst')),{status:409});}const c=this.config(id);let tokens;try{tokens=await this.googleJson(id,g.GOOGLE_ENDPOINTS.token,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:c.clientId,client_secret:c.clientSecret,refresh_token:refresh,grant_type:'refresh_token'}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)});}catch(e){if(e?.code==='invalid_grant')await this.authFailed(id,refresh);throw e;}if(!tokens.access_token)throw new Error('No access token');return tokens.access_token;}
  // Every Google read gets its access through token() (sync, data views, Traffic, the search index), so a refused
  // authorization (invalid_grant: revoked, or ended after seven days in Testing) is recorded here, once, on the link:
  // Data sources › Google shows it, and the next authorization clears it (google-oauth-callback.ts). Only for the
@@ -221,7 +237,7 @@ export class Connections{
   this.workshop=new WorkshopService(this);this.workshop.register();
   const wrap=fn=>async(ctx,next)=>{await requireAccess(ctx);try{const values=ctx.action.params.values||{},id=projectId(values.projectId||ctx.action.params.projectId||ctx.request.query.projectId);await this.project(id);ctx.body=await fn.call(this,ctx,id,values);await next();}catch(e){if(e.status&&e.status<500)ctx.throw(e.status,e.message);ctx.throw(502,unreachableOf(e)?.message||systemMessageText('application.connectionRequestNotCompleteCheck'));}};
   this.app.resourceManager.define({name:'nrGoogle',actions:{
-   status:wrap(async function(this: Connections,ctx,id){const link=await this.link(id);const base=this.env(CONFIG+'BASE_URL'),authorized=Boolean(this.env(secretKey(id))),authFailedAt=authorized&&link?.get('authFailedAt')||null;return {configured:Boolean(this.mock?.enabled||(this.env(CONFIG+'CLIENT_ID')&&this.env(CONFIG+'CLIENT_SECRET')&&base)),redirectUri:this.mock?.enabled?CALLBACK_PATH():base?callbackUri(base):null,simulated:Boolean(this.mock?.enabled),authorized,authFailedAt,testingWeek:Boolean(authFailedAt)&&lastedTestingWeek(link.get('authorizedAt'),authFailedAt),failedAttempt:failedAttempt(link),connection:link?.toJSON()||null,ga4PropertyName:(await this.project(id)).analyticsPropertyName||null,syncEnabled:Boolean(link?.get('scheduleEnabled'))};}),
+   status:wrap(async function(this: Connections,ctx,id){const link=await this.link(id);const base=this.env(CONFIG+'BASE_URL'),authorized=Boolean(this.env(secretKey(id))||process.env.GOOGLE_APPLICATION_CREDENTIALS),authFailedAt=authorized&&link?.get('authFailedAt')||null;return {configured:Boolean(this.mock?.enabled||(this.env(CONFIG+'CLIENT_ID')&&this.env(CONFIG+'CLIENT_SECRET')&&base)||process.env.GOOGLE_APPLICATION_CREDENTIALS),redirectUri:this.mock?.enabled?CALLBACK_PATH():base?callbackUri(base):null,simulated:Boolean(this.mock?.enabled),authorized,authFailedAt,testingWeek:Boolean(authFailedAt)&&lastedTestingWeek(link.get('authorizedAt'),authFailedAt),failedAttempt:failedAttempt(link),connection:link?.toJSON()||null,ga4PropertyName:(await this.project(id)).analyticsPropertyName||null,syncEnabled:Boolean(link?.get('scheduleEnabled'))};}),
    configure:wrap(async function(ctx,id,v){const clientId=String(v.clientId||'').trim(),secret=ctx.request.headers['x-noreach-google-secret'];const redirectUri=callbackUri(String(v.baseUrl||''));if(!clientId.endsWith('.apps.googleusercontent.com')||!secret)ctx.throw(400,systemMessageText('application.provideValidClientIdClient'));if(this.env(CONFIG+'CLIENT_ID')&&this.env(CONFIG+'CLIENT_ID')!==clientId)ctx.throw(409,systemMessageText('application.migratingExistingConnectionsReviewedBefore'));await this.variable(CONFIG+'CLIENT_ID',clientId);await this.variable(CONFIG+'CLIENT_SECRET',String(secret),true);await this.variable(CONFIG+'BASE_URL',new URL(redirectUri).origin);return {configured:true,redirectUri};}),
    authorize:wrap(async function(this: Connections,ctx,id){if(this.mock?.enabled)this.network.mockContext('google',String(id));const c=this.config();const state=g.createOAuthState(),nonce=randomBytes(32).toString('hex');await ctx.cache.set(g.stateCacheKey(state),{id,userId:String(ctx.auth.user.id),nonceHash:createHash('sha256').update(nonce).digest('hex')},600000);ctx.cookies.set('nr_google_oauth',nonce,{httpOnly:true,sameSite:'lax',secure:c.redirectUri.startsWith('https:'),maxAge:600000,path:CALLBACK_PATH(),signed:false});return {authorizationUrl:this.mock?.enabled?`${CALLBACK_PATH()}?${new URLSearchParams({state,code:'simulated-local-consent'}).toString()}`:g.buildAuthorizationUrl({...c,state}),simulated:Boolean(this.mock?.enabled)};}),
    callback:(ctx: LegacyContext,next: () => Promise<unknown>)=>googleOAuthCallback(this,ctx,next),

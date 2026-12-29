@@ -1,20 +1,18 @@
 import { useState } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useMatch } from 'react-router';
 import { useCan } from '@nocobase/app-plugin-authorization/client';
-import {
-  agentsRoute,
-  modelsRoute,
-  usageRoute,
-} from '@nocobase/app-plugin-agents/client/routes';
 import { $t } from '#i18n';
 import { PageContainer, PageHeader } from '#components/reach/page';
 import { Skeleton } from '#components/ui/skeleton';
 import { lineTabClass, lineTabListClass } from '#components/reach/line-tabs';
 import type { AgentSettingsContext } from '../../online-agent/edit.js';
 import { AgentRoles } from './roles.js';
-import { RUNTIMES_ACCESS, routeAccess } from './access.js';
-
-const runnerAccess = routeAccess(agentsRoute);
+import {
+  MODELS_ACCESS,
+  RUNNER_ACCESS,
+  RUNTIMES_ACCESS,
+  USAGE_ACCESS,
+} from './access.js';
 
 // One page for the AIs in NocoReach (2026-10-22 user decision): who does the work comes first, then four tabs, model
 // services, runtimes, local agents and usage. Model services, runtimes and usage are the Agents plugin's own pages,
@@ -48,10 +46,10 @@ export default function AgentsPage() {
 }
 
 function useTabs() {
-  const runner = useCan(runnerAccess);
+  const runner = useCan(RUNNER_ACCESS);
   const runtimes = useCan(RUNTIMES_ACCESS);
-  const models = useCan(routeAccess(modelsRoute));
-  const usage = useCan(routeAccess(usageRoute));
+  const models = useCan(MODELS_ACCESS);
+  const usage = useCan(USAGE_ACCESS);
   // A tab whose check is pending or failed stays hidden; its route still checks a URL opened directly.
   return {
     pending: [runner, runtimes, models, usage].some((check) => check.isPending),

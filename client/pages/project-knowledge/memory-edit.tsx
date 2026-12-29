@@ -24,6 +24,7 @@ import {
 } from '../../../shared/followed-topics';
 import { confirmAction } from '#components/reach/confirm';
 import { ListSkeleton } from '#components/reach/states';
+import { OwnDiscardQuestion } from '#components/route-overlay';
 import { RouteDialog } from '#components/route-dialog';
 import { Button } from '#components/ui/button';
 import { useRouteOverlay } from '#components/use-route-overlay';
@@ -106,6 +107,7 @@ export default function MemoryEditDialog(): ReactElement {
         )
       }
     >
+      <OwnDiscardQuestion />
       {canSave ? (
         <EditForm
           name={name}

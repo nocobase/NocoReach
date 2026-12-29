@@ -20,7 +20,7 @@ import {rowsFor,opportunityState,opportunityKeepDays,citedSignals,reasonLine,pen
 import {chipOf,titleOf,statusOf,ChangeDetail,watchedLabel} from './insights-view';
 import {verdictsOf,watchDays,watchOf,recentlyEnded,daysBetween} from './watch';
 import {taskRecords} from '../reach-data';
-import {taskListKey} from '../task-list-key';
+import {strategyTasksKey} from '../task-list-key';
 import {useOptionalWorkspaceCache} from '../workspace-cache';
 import {insightsState} from './insights-state';
 import type {Signal,WatchRecord} from './model';
@@ -31,9 +31,10 @@ import {taskStanding,TASK_TAG,type TaskStanding} from './task-standing';
 import {playbookRequest,localizePlaybookList,type PlaybookList} from '../playbook-model';
 import {ResultSourcePanel} from '../results/source.js';
 import {GrowthTags,GrowthRow,EvidenceTableView,DiscussionWeeks} from './growth';
+import {SourceLinks,ExistingPage} from './source-links';
 import {NewTopicNote} from './follow-topic';
 import {CATEGORY} from './growth-category';
-import {GROWTH_CATEGORIES,categoryOf,growthOf,isGrowthCategory,newPageOf,type GrowthCategory} from '../../../shared/growth.js';
+import {GROWTH_CATEGORIES,HN_EXPIRE_HOURS,categoryOf,growthOf,isGrowthCategory,newPageOf,type GrowthCategory} from '../../../shared/growth.js';
 import {Segmented} from '#components/reach/segmented';
 import {isHot} from '../../../shared/workshop-recommend.js';
 import {CONTENT_WORKSHOP} from '#lib/features';
@@ -72,14 +73,14 @@ export default function OpportunityLibrary(){
 function Library({project,projectError}:{project?:Project;projectError:string}){
  const navigate=useNavigate();const [params,setParams]=useSearchParams();
  // What Insights or another page read shows at once while both are read again (the state Insights last showed is only read here, never written).
- const cache=useOptionalWorkspaceCache(),cachedState=project&&cache?insightsState(cache,project.id).shown:undefined,cachedTasks=project?cache?.peek<WatchTask[]>(taskListKey(project.id)):undefined;
+ const cache=useOptionalWorkspaceCache(),cachedState=project&&cache?insightsState(cache,project.id).shown:undefined,cachedTasks=project?cache?.peek<WatchTask[]>(strategyTasksKey(project.id)):undefined;
  const [state,setState]=useState<StrategyState|undefined>(cachedState),[rawPlaybooks,setRawPlaybooks]=useState<PlaybookList>(),[error,setError]=useMessageState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState<HandOffResult>(),[tasks,setTasks]=useState<WatchTask[]>(()=>cachedTasks??[]),[watchKey,setWatchKey]=useState<string>(),[handing,setHanding]=useState<Row>();
  const playbooks=localizePlaybookList(rawPlaybooks);
- useEffect(()=>{if(!project)return;void request<StrategyState>(project.id,'state').then(s=>{setState(s);setError('');}).catch(()=>setError(() => ($t('strategy.notLoadOpportunitiesTryAgain'))));void playbookRequest<PlaybookList>('list',project.id).then(setRawPlaybooks).catch(()=>undefined);void taskRecords<WatchTask>(project.id).then(rows=>{setTasks(rows);cache?.replace(taskListKey(project.id),rows);}).catch(()=>undefined);},[project?.id]);
+ useEffect(()=>{if(!project)return;void request<StrategyState>(project.id,'state').then(s=>{setState(s);setError('');}).catch(()=>setError(() => ($t('strategy.notLoadOpportunitiesTryAgain'))));void playbookRequest<PlaybookList>('list',project.id).then(setRawPlaybooks).catch(()=>undefined);void taskRecords<WatchTask>(project.id,'strategy').then(rows=>{setTasks(rows);cache?.replace(strategyTasksKey(project.id),rows);}).catch(()=>undefined);},[project?.id]);
  const byId=new Map(tasks.map(t=>[String(t.id),t]));
  // Content workshop's tasks made from an opportunity (v4): listed with its own tasks, never as its hand-off.
  const workshopTasks=(id:string)=>tasks.filter(t=>{const s=t.evidence?.work?.repurpose?.source;return s?.kind==='opportunity'&&s.id===id;});
- const reloadTasks=()=>{if(project)void taskRecords<WatchTask>(project.id).then(rows=>{setTasks(rows);cache?.replace(taskListKey(project.id),rows);}).catch(()=>undefined);};
+ const reloadTasks=()=>{if(project)void taskRecords<WatchTask>(project.id,'strategy').then(rows=>{setTasks(rows);cache?.replace(strategyTasksKey(project.id),rows);}).catch(()=>undefined);};
  const rows:Item[]=state?rowsFor(state).map(r=>{const st=opportunityState(r,state),t=st.state==='task'&&r.taskId?byId.get(String(r.taskId)):undefined;return {...r,...st,...(t?{task:taskStanding({work:t.evidence?.work,status:t.status})}:{}),...(st.state==='task'&&r.tasks.length>1?{taskStates:r.tasks.map(x=>standingOf(byId.get(String(x.taskId))))}:{})};}):[];
  const linked=rows.find(r=>r.card.id===params.get('item'));
  const asked=params.get('tab');
@@ -114,7 +115,7 @@ function Library({project,projectError}:{project?:Project;projectError:string}){
    setNotice(handOffResult(row,r,pb?.kind));}
   catch{setError(() => ($t('strategy.notHandOffOpportunityKept')));}finally{setBusy(false);}}
  function handed(row:Row,r:HandOffDone){setHanding(undefined);setState(r.state);setError('');refreshNavBadges();go({tab:'done',item:row.card.id});
-  setNotice({ok:true,text:()=>$t('opportunityTasks.created',{0:r.taskIds.length})});if(project)void taskRecords<WatchTask>(project.id).then(setTasks).catch(()=>undefined);}
+  setNotice({ok:true,text:()=>$t('opportunityTasks.created',{0:r.taskIds.length})});if(project)void taskRecords<WatchTask>(project.id,'strategy').then(setTasks).catch(()=>undefined);}
  function openRow(r:Item){if(r.state==='pending')go({tab:'pending',item:r.card.id});else go({item:r.card.id});}
  // Adapt into short posts (v4): a live Trending now opportunity opens Content workshop's step 2 over this page.
  const repurpose=(r:Item)=>{const p=new URLSearchParams(params);p.set('opportunity',r.card.id);void navigate({pathname:'repurpose',search:`?${p}`});};
@@ -286,9 +287,11 @@ function Detail({row,project,tasks,workshop,busy,onGive,onIgnore,onRestore,onOpe
    {card.resultSource&&<ResultSourcePanel source={card.resultSource}/>}
    <div className="flex flex-wrap items-center gap-1">{growth?<GrowthTags growth={growth}/>:<>{c&&<Tag tone={c.tone}>{c.text}</Tag>}{sourcesOf(row).map(s=><Tag key={s} tone="grey">{s}</Tag>)}</>}{priority&&<Tag tone={priority[0]}>{priority[1]()}</Tag>}{effort&&<Tag tone="grey">{effort()}</Tag>}{confidence&&<Tag tone={confidence[0]}>{confidence[1]()}</Tag>}</div>
    <h2 className="flex flex-wrap items-baseline gap-2 text-lg font-semibold leading-snug"><No row={row}/><span>{card.title}</span></h2>
-   <p className="nr-footnote">{card.resultSource?$t('results.manualConfirmed',{0:day(row.firstSeenAt)}):$tj('strategy.firstFoundValue',{0:day(row.firstSeenAt),1:row.state==='pending'?$t('strategy.analysis',{0:day(row.batch.generatedAt)}):row.state==='task'?several?$t('strategy.handedOffAgent'):`${TASK_TAG[row.task??'todo'][1]()}${row.taskNo?$t('strategy.task',{0:taskNo(row.taskNo)}):''}`:row.reason==='ignored'?$t('strategy.dismissedLaterAnalysesCannotSuggest'):row.reason==='replaced'?$t('strategy.expiredRaisedAgain'):$t('strategy.expiredLatestAnalysisNotSuggest',{0:opportunityKeepDays})})}{growth?.topic&&!growth.topic.followed&&project&&<> · <NewTopicNote projectId={project.id} topic={growth.topic} followed={project.memory?.topics??[]}/></>}</p>
+   <p className="nr-footnote">{card.resultSource?$t('results.manualConfirmed',{0:day(row.firstSeenAt)}):$tj('strategy.firstFoundValue',{0:day(row.firstSeenAt),1:row.state==='pending'?$t('strategy.analysis',{0:day(row.batch.generatedAt)}):row.state==='task'?several?$t('strategy.handedOffAgent'):`${TASK_TAG[row.task??'todo'][1]()}${row.taskNo?$t('strategy.task',{0:taskNo(row.taskNo)}):''}`:row.reason==='ignored'?$t('strategy.dismissedLaterAnalysesCannotSuggest'):row.reason==='replaced'?$t('strategy.expiredRaisedAgain'):row.reason==='cooled'?$t('strategy.expiredCooled',{0:HN_EXPIRE_HOURS}):$t('strategy.expiredLatestAnalysisNotSuggest',{0:opportunityKeepDays})})}{growth?.topic&&!growth.topic.followed&&project&&<> · <NewTopicNote projectId={project.id} topic={growth.topic} followed={project.memory?.topics??[]}/></>}</p>
   </div>
   {growth&&<GrowthRow growth={growth}/>}
+  {/* What it was found in, to open: What happened, which links to it otherwise, is not shown for a growth. */}
+  {growth&&<SourceLinks row={row}/>}
   {growth?.weeks&&<DiscussionWeeks weeks={growth.weeks}/>}
   {happened&&<Block title={$t('strategy.briefWhatHappened')}>{happened}{link?.url&&<a className="ml-1 inline-flex align-middle text-muted-foreground hover:text-foreground" href={link.url} target="_blank" rel="noreferrer" aria-label={$t('strategy.openPage',{0:titleOf(link)})}><ExternalLinkIcon className="size-3.5"/></a>}</Block>}
   {(card.meaning||card.skill)&&<Block title={$t('strategy.briefWhyWorthDoing')}>{card.meaning}{card.priorityReason&&<span className="mt-1 block text-xs text-muted-foreground">{card.priorityReason}</span>}{card.skill&&<Link to={`/skills?skill=${encodeURIComponent(card.skill.id)}`} className="mt-1 block w-fit text-xs text-primary hover:underline" data-found-by-skill={card.skill.id}>{$t('analysisSkills.foundBy',{0:card.skill.name})} ›</Link>}</Block>}
@@ -296,7 +299,7 @@ function Detail({row,project,tasks,workshop,busy,onGive,onIgnore,onRestore,onOpe
   {card.suggestion&&<Block title={$t('strategy.briefWhatToDo')}>{card.suggestion}</Block>}
   {/* Where says which of the three it is (2026-11-10): a new page, an existing page or off the site. */}
   {newPage?<Block title={$t('strategy.briefWhere')}><span className="block break-words">{$t('growth.where.newPage',{0:newPage.section})}</span>{newPage.linkFrom.length>0&&<span className="block break-words">{$t('growth.where.linkFrom',{0:newPage.linkFrom.join(' · ')})}</span>}</Block>
-   :card.target?.trim()?<Block title={$t('strategy.briefWhere')}><span className='break-words' data-where='existing'>{$t('growth.where.existing',{0:card.target})}</span></Block>
+   :card.target?.trim()?<Block title={$t('strategy.briefWhere')}><ExistingPage target={card.target}/></Block>
    :card.offsite?.trim()&&<Block title={$t('strategy.briefWhere')}><span className='break-words' data-where='offsite'>{$t('growth.where.offsite',{0:card.offsite})}</span></Block>}
   {(several||workshop.length>0)&&<OpportunityTasks row={row} tasks={tasks} extra={workshop}/>}
   <div className="flex flex-wrap items-center gap-2 border-t pt-3">

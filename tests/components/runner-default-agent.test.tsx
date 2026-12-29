@@ -4,10 +4,10 @@ import {
   createTestI18nRuntime,
   TestI18nProvider,
 } from '@nocobase/i18n/testing';
-import agentsZhCN from '../../node_modules/@nocobase/app-plugin-agents/dist/client/locales/zh-CN.js';
+import agentsZhCN from '../../node_modules/@nocobase/app-plugin-agents/client/locales/zh-CN.ts';
 import LocalAgentsPage from '../../client/pages/agents/runner';
 
-vi.mock('@nocobase/app-plugin-agents/client/kit', () => ({
+vi.mock('@nocobase/app-plugin-agents/client/page-kit/agents', () => ({
   RunnerAgentsSection: () => (
     <section aria-labelledby='agents-runner-heading'>
       <h2 id='agents-runner-heading'>运行环境上报的本地 Agent</h2>
@@ -28,7 +28,7 @@ test('uses the plugin description and list, without the project default or a vis
       <LocalAgentsPage />
     </TestI18nProvider>,
   );
-  expect(screen.getByText(agentsZhCN.agents.description)).toBeVisible();
+  expect(screen.getByText(agentsZhCN.agents.emptyDescription)).toBeVisible();
   expect(screen.getByText('Runner list')).toBeInTheDocument();
   expect(screen.queryByRole('combobox')).toBeNull();
   expect(screen.queryByText('项目默认 Agent')).toBeNull();

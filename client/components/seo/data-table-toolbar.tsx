@@ -10,11 +10,12 @@ import { Tabs, TabsList } from "#components/ui/tabs";
 import { InfoTip } from "#components/reach/info-tip";
 
 /**
- * A table's row filters (All 658 | Blog 375 | Docs 199 …) as a segmented control at the left of its toolbar row, the
- * search and other filters (`tools`) after it on the same row, `actions` at the right (2026-10-22 decision D1: line
- * tabs only switch a page's sections under its header; what a table shows is chosen in its toolbar, like the tasks'
- * quick views). Pass `TabsTrigger`s as children. `description` and `info` are an ⓘ beside the segments, not a grey
- * line (decision D5). On a narrow screen the row wraps: the segments first, then the tools under them.
+ * Two-tier card report header:
+ * - Row 1 (Primary tabs): card-header line tabs (`variant="line"`) at the left, optional ⓘ beside them,
+ *   and card-level `actions` (export, external link, quick search) at the right.
+ * - Row 2 (Sub-bar, only rendered when `subBar` or `tools` is provided): tinted secondary bar dedicated to
+ *   flat sub-view pills (`subBar`) on the left and contextual filters / search (`tools`) on the right.
+ * Keeping primary sections and secondary controls on separate tiers makes hierarchy unmistakable across every report card.
  */
 export function DataTableTabs({
   value,
@@ -22,31 +23,49 @@ export function DataTableTabs({
   actions,
   description,
   info,
+  subBar,
   tools,
   children,
 }: {
   value: string;
   onValueChange: (value: string) => void;
   actions?: ReactNode;
-  /** A short note about the active filter, in an ⓘ beside the segments. */
+  /** A short note about the active section, in an ⓘ beside the tabs. */
   description?: ReactNode;
-  /** An ⓘ about the active filter, beside the segments (a segment cannot hold a button). */
+  /** An ⓘ about the active section, beside the tabs. */
   info?: ReactNode;
-  /** Search and other filters, on the same row after the segments. */
+  /** Flat secondary view switchers for the active tab, rendered at the left of Row 2. */
+  subBar?: ReactNode;
+  /** Contextual filters and search input, rendered in Row 2 (right-aligned when `subBar` is present). */
   tools?: ReactNode;
   children: ReactNode;
 }) {
+  const hasSecondaryRow = Boolean(subBar || tools);
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
-      <div className="flex max-w-full items-center gap-1">
-        <Tabs value={value} onValueChange={(next) => onValueChange(String(next))} className="max-w-full">
-          <TabsList variant="segmented">{children}</TabsList>
-        </Tabs>
-        {description ? <InfoTip label={$t('common.info')}>{description}</InfoTip> : null}
-        {info}
+    <div data-slot="card-tabs">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-4">
+        <div className="flex max-w-full items-center gap-1.5">
+          <Tabs value={value} onValueChange={(next) => onValueChange(String(next))} className="max-w-full">
+            <TabsList variant="line">{children}</TabsList>
+          </Tabs>
+          {description ? <InfoTip label={$t('common.info')}>{description}</InfoTip> : null}
+          {info}
+        </div>
+        {actions ? <div className="ml-auto flex flex-wrap items-center gap-2 py-1.5">{actions}</div> : null}
       </div>
-      {tools}
-      {actions ? <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {hasSecondaryRow ? (
+        <div
+          data-slot="card-tabs-subbar"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-muted/20 px-4 py-2"
+        >
+          {subBar}
+          {tools ? (
+            <div className={subBar ? "ml-auto flex flex-wrap items-center gap-2" : "flex flex-1 flex-wrap items-center gap-2"}>
+              {tools}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

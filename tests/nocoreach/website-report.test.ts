@@ -3,6 +3,7 @@
 import { test, vi, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
 import { WebsiteReport, TABLES, FIRST_TABLES, REST_TABLES } from '../../server/nocoreach/website-report.js';
+import { countFilterDimensions, GA4_MAX_DIMENSIONS } from '../../server/nocoreach/traffic-integrity.js';
 import { DataViews, websiteView, windowFor } from '../../server/nocoreach/data-views.js';
 import { GA4_PARTIAL_CACHE_MS } from '../../shared/ga4-cache.js';
 
@@ -42,7 +43,7 @@ test('period: deduplicated totals for both periods, the daily line and the first
  assert.deepEqual(Object.keys(v.tables).sort(),[...FIRST_TABLES].sort());assert.deepEqual(v.missing,[]);assert.equal(v.complete,true);
  assert.deepEqual(v.tables.sourceMedium.map(r=>r.ai||null),[null,'ChatGPT','Perplexity']);assert.equal(v.ai,undefined,'the AI share is GA4\'s own AI Assistant channel');
  const t=await g.periodTables('1','123',w),later=calls.slice(2);
- assert.deepEqual(later.map(c=>c.body.requests.length),[5,4],'the other nine reports, read apart, in one round');
+ assert.deepEqual(later.map(c=>c.body.requests.length),[5,4,4],'the other thirteen reports, read apart, in batches');
  assert.deepEqual(changeRequests(later).map(dimsOf),['landingPagePlusQueryString','pagePath'],'landing pages and pages read for both periods');
  assert.equal(later.flatMap(c=>c.body.requests).filter(r=>dimsOf(r)==='landingPagePlusQueryString').length,1,'landing pages read once, for their table and the change');
  // A table read with its change is sorted as that change, as the table keeps its first rows.
@@ -333,11 +334,225 @@ test('the whole period reads no changes: paired tables for the current period al
  const {g,calls}=fake((method,body)=>({reports:body.requests.map(r=>{const d=dimsOf(r),m=r.metrics.map(x=>x.name);
   return d==='landingPagePlusQueryString'||d==='sessionDefaultChannelGroup'?report([d],m,[[[d==='landingPagePlusQueryString'?'/':'Direct'],m.map(()=>3)]]):report(r.dimensions.map(x=>x.name),m,[]);})}));
  const v=await g.period('1','123',w),t=await g.periodTables('1','123',w),requests=calls.flatMap(c=>c.body.requests);
- assert.deepEqual(calls.map(c=>c.body.requests.length),[5,2,5,3],'seven reports, then eight');
+ assert.deepEqual(calls.map(c=>c.body.requests.length),[5,2,5,4,3],'seven reports, then twelve');
  assert.deepEqual(requests.filter(r=>r.dateRanges.length===2).map(dimsOf),['','date'],'only the figures and the line are read over two ranges');
  assert.equal(requests.filter(r=>dimsOf(r)==='pagePath').length,0,'no pages behind a change');
  for(const [name,dim] of [['channel','sessionDefaultChannelGroup'],['landing','landingPagePlusQueryString']]){const r=requests.find(x=>dimsOf(x)===dim);
   assert.equal(r.limit,String(TABLES[name].limit),`${name} with its table's own limit`);assert.equal(r.orderBys[0].metric.metricName,'sessions');}
  assert.deepEqual([v.tables.channel.map(r=>r.key),t.tables.landing.map(r=>r.key)],[['Direct'],['/']]);
  assert.deepEqual([v.changes,t.changes,t.missing,t.complete],[{},{},[],true]);
+});
+
+test('acquisitionExtra: reads first-user attribution, strips internal referrers, and filters (not set) UTMs',async()=>{
+ const w=windowFor('2026-10-10','7');
+ const {g}=fake((method,body)=>({reports:body.requests.map(r=>{
+  const d=dimsOf(r),m=r.metrics.map(x=>x.name),by=o=>m.map(k=>o[k]??1);
+  if(d==='firstUserDefaultChannelGroup')return report(['firstUserDefaultChannelGroup'],m,[[['Organic Search'],by({sessions:80,activeUsers:60})]]);
+  if(d==='firstUserSource,firstUserMedium')return report(['firstUserSource','firstUserMedium'],m,[[['chatgpt.com','referral'],by({sessions:12,activeUsers:10})]]);
+  if(d==='firstUserCampaignName')return report(['firstUserCampaignName'],m,[[['launch-q4'],by({sessions:20,activeUsers:18})]]);
+  if(d==='pageReferrer')return report(['pageReferrer'],m,[
+   [['https://www.nocobase.com/docs'],by({sessions:50})],
+   [['https://docs.nocobase.com/guide'],by({sessions:25})],
+   [['https://news.ycombinator.com/item?id=123'],by({sessions:40})],
+   [['(not set)'],by({sessions:10})],
+  ]);
+  if(d==='sessionManualAdContent')return report(['sessionManualAdContent'],m,[[['hero-cta'],by({sessions:15})],[['(not set)'],by({sessions:90})]]);
+  if(d==='sessionManualTerm')return report(['sessionManualTerm'],m,[[['open source nocode'],by({sessions:9})],[['(not set)'],by({sessions:80})]]);
+  return report(r.dimensions.map(x=>x.name),m,[]);
+ })}));
+ g.p.project=async()=>({domains:['nocobase.com']});
+ const res=await g.acquisitionExtra('1','123',w);
+ assert.equal(res.complete,true);
+ assert.deepEqual(res.tables.firstChannel.map(r=>r.key),['Organic Search']);
+ assert.equal(res.tables.firstSourceMedium[0].ai,'ChatGPT');
+ assert.deepEqual(res.tables.firstCampaign.map(r=>r.key),['launch-q4']);
+ assert.deepEqual(res.tables.referrerUrl.map(r=>r.key),['https://news.ycombinator.com/item?id=123']);
+ assert.deepEqual(res.tables.utmContent.map(r=>r.key),['hero-cta']);
+ assert.deepEqual(res.tables.utmTerm.map(r=>r.key),['open source nocode']);
+});
+
+test('pageFlow: normalizes page paths and returns internal hosts',async()=>{
+ const w=windowFor('2026-10-10','7');
+ const {g}=fake((method,body)=>({reports:body.requests.map(r=>report(['pageReferrer','pagePath'],r.metrics.map(x=>x.name),[
+  [['https://www.nocobase.com/','/docs/'],[120,80,90]],
+  [['https://google.com/','/pricing'],[50,40,45]],
+  [['','/zero'],[0,0,0]],
+ ]))} ));
+ g.p.project=async()=>({domains:['https://www.nocobase.com/']});
+ const res=await g.pageFlow('1','123',w,{hosts:['docs.nocobase.com']});
+ assert.equal(res.complete,true);
+ assert.deepEqual(res.internalHosts,['nocobase.com','docs.nocobase.com']);
+ assert.deepEqual(res.edges.map(e=>[e.referrer,e.path,e.views]),[
+  ['https://www.nocobase.com/','/docs',120],
+  ['https://google.com/','/pricing',50],
+ ]);
+});
+
+test('retention: parses stickiness, 7x24 heatmap, cohorts, and retries cohort without filter on HTTP 400',async()=>{
+ const w=windowFor('2026-10-10','7');
+ const calls=[];
+ const g=new WebsiteReport({token:async()=>'t',app:{logger:{warn:()=>{}}}});
+ g.timeZone=async()=>'UTC';
+ g.post=async(id,property,method,body)=>{
+  calls.push({method,body});
+  if(method==='batchRunReports'){
+   return {reports:body.requests.map(r=>{
+    const d=dimsOf(r),m=r.metrics.map(x=>x.name);
+    if(d==='date')return report(['date'],m,[[['20261010'],[100,400,1000,0.1,0.4,0.25]],[['20261009'],[90,380,950,0.095,0.4,0.24]]]);
+    if(d==='dayOfWeek,hour')return report(['dayOfWeek','hour'],m,[[['1','14'],[55,40,110,35]],[['9','99'],[5,5,5,5]]]);
+    return report(r.dimensions.map(x=>x.name),m,[]);
+   })};
+  }
+  if(method==='runReport'){
+   if(body.dimensionFilter){const err=new Error('bad filter');err.status=400;throw err;}
+   const isWeekly=body.cohortSpec.cohortsRange.granularity==='WEEKLY';
+   const nth=isWeekly?'cohortNthWeek':'cohortNthDay';
+   const cName=body.cohortSpec.cohorts[0].name;
+   return report(['cohort',nth],['cohortActiveUsers','cohortTotalUsers'],[[[cName,'0'],[100,100]],[[cName,'1'],[35,100]]]);
+  }
+  return null;
+ };
+ const res=await g.retention('1','123',w,{hosts:['www.nocobase.com']});
+ assert.equal(res.complete,true);
+ assert.deepEqual(res.stickiness.map(s=>[s.date,s.dau,s.dauPerMau]),[['2026-10-09',90,0.095],['2026-10-10',100,0.1]]);
+ assert.deepEqual(res.heatmap,[{dayOfWeek:1,hour:14,sessions:55,users:40,views:110,engaged:35}]);
+ assert.equal(res.weeklyCohort.length,1);
+ assert.deepEqual(res.weeklyCohort[0].offsets.slice(0,2),[100,35]);
+ assert.equal(res.dailyCohort.length,1);
+ assert.deepEqual(res.dailyCohort[0].offsets.slice(0,2),[100,35]);
+ const cohortCalls=calls.filter(c=>c.method==='runReport');
+ assert.equal(cohortCalls.length,4,'both cohorts retried without dimensionFilter after 400');
+});
+
+test('demographics: captures subjectToThresholding metadata flag',async()=>{
+ const w=windowFor('2026-10-10','7');
+ const {g}=fake((method,body)=>({reports:body.requests.map(r=>({
+  ...report(r.dimensions.map(d=>d.name),r.metrics.map(m=>m.name),[]),
+  metadata:{subjectToThresholding:true},
+ }))}));
+ const res=await g.demographics('1','123',w);
+ assert.equal(res.thresholded,true);
+ assert.deepEqual(res.tables,{age:[],gender:[],interest:[]});
+});
+
+test('adsRevenue: calculates CPC, CTR, ROAS and channel revenue',async()=>{
+ const w=windowFor('2026-10-10','7');
+ const {g}=fake((method,body)=>({reports:body.requests.map(r=>{
+  const d=dimsOf(r),m=r.metrics.map(x=>x.name),by=o=>m.map(k=>o[k]??0);
+  if(!d)return {...report([],m,[[[],by({advertiserAdCost:200,advertiserAdClicks:100,advertiserAdImpressions:2000,totalRevenue:1000,purchaseRevenue:900,transactions:5,keyEvents:20})]]),metadata:{currencyCode:'USD'}};
+  if(d==='sessionGoogleAdsCampaignName')return report([d],m,[[['Brand Search'],by({advertiserAdCost:200,advertiserAdClicks:100,advertiserAdImpressions:2000,sessions:95,engagedSessions:70,keyEvents:15,totalRevenue:1000})],[['(not set)'],by({})]]);
+  if(d==='sessionDefaultChannelGroup')return report([d],m,[[['Paid Search'],by({sessions:95,activeUsers:80,transactions:5,totalRevenue:1000,purchaseRevenue:900,keyEvents:15})]]);
+  return report(r.dimensions.map(x=>x.name),m,[]);
+ })}));
+ const res=await g.adsRevenue('1','123',w);
+ assert.equal(res.currencyCode,'USD');
+ assert.equal(res.summary.cpc,2);
+ assert.equal(res.summary.ctr,0.05);
+ assert.equal(res.summary.roas,5);
+ assert.deepEqual(res.campaigns.map(c=>[c.key,c.cpc,c.roas]),[['Brand Search',2,5]]);
+ assert.deepEqual(res.revenueByChannel.map(c=>[c.channel,c.revenue,c.transactions]),[['Paid Search',1000,5]]);
+});
+
+test('eventFunnel: parses v1alpha runFunnelReport steps, breakdowns, and next actions',async()=>{
+ const w=windowFor('2026-10-10','7');
+ const seen=[];
+ const g=new WebsiteReport({token:async()=>'t',app:{logger:{warn:()=>{}}}});
+ g.timeZone=async()=>'UTC';
+ g.post=async(id,property,method,body,baseUrl)=>{
+  seen.push({method,body,baseUrl});
+  return {
+   funnelTable:{rows:[
+    {dimensionValues:[{value:'Visit'},{value:'RESERVED_TOTAL'}],metricValues:[{value:'1000'},{value:'0.4'},{value:'600'},{value:'0.6'}]},
+    {dimensionValues:[{value:'Visit'},{value:'desktop'}],metricValues:[{value:'700'},{value:'0.45'},{value:'385'},{value:'0.55'}]},
+    {dimensionValues:[{value:'Demo'},{value:'RESERVED_TOTAL'}],metricValues:[{value:'400'},{value:'1'},{value:'0'},{value:'0'}]},
+    {dimensionValues:[{value:'Demo'},{value:'desktop'}],metricValues:[{value:'315'},{value:'1'},{value:'0'},{value:'0'}]},
+   ]},
+   funnelVisualization:{rows:[
+    {dimensionValues:[{value:'Visit'},{value:'docs_click'}],metricValues:[{value:'210'}]},
+    {dimensionValues:[{value:'Visit'},{value:'RESERVED_TOTAL'}],metricValues:[{value:'1000'}]},
+   ]},
+  };
+ };
+ const empty=await g.eventFunnel('1','123',w,{steps:[{name:'OnlyOne',events:['page_view']}]});
+ assert.deepEqual(empty.steps,[]);
+ assert.equal(seen.length,0,'skips API call when fewer than 2 steps');
+ const res=await g.eventFunnel('1','123',w,{
+  steps:[{name:'Visit',events:['page_view']},{name:'Demo',events:['demo_click','demo_launch']}],
+  breakdown:'deviceCategory',
+  openFunnel:true,
+ });
+ assert.equal(seen.length,1);
+ assert.equal(seen[0].method,'runFunnelReport');
+ assert.ok(String(seen[0].baseUrl).includes('v1alpha'));
+ assert.equal(seen[0].body.funnel.isOpenFunnel,true);
+ assert.deepEqual(res.breakdowns,['desktop']);
+ assert.equal(res.steps.length,2);
+ assert.deepEqual([res.steps[0].users,res.steps[0].rateFromStart,res.steps[1].users,res.steps[1].rateFromStart],[1000,1,400,0.4]);
+ assert.deepEqual(res.steps[0].breakdown.desktop,{users:700,completionRate:0.45});
+ assert.deepEqual(res.steps[0].nextActions,[{action:'docs_click',users:210}]);
+});
+
+test('human trafficMode with nonProdHosts and behavioralClusters stays within GA4 9-dimension limit for row drill-downs, aiTraffic, and eventAttribution',async()=>{
+ const w=windowFor('2026-10-10','28');
+ const assertWithinGa4Limit=r=>{
+  const dims=new Set([...(r.dimensions||[]).map(d=>d.name),...countFilterDimensions(r.dimensionFilter)]);
+  if(dims.size>GA4_MAX_DIMENSIONS){
+   throw Object.assign(
+    new Error(`Requests are limited to 9 dimensions in a nested request. Through DimensionExpression and DimensionFilter, this request is for ${dims.size} dimensions.`),
+    {status:400,code:'google_api_error'},
+   );
+  }
+ };
+ const answerOne=r=>{
+  assertWithinGa4Limit(r);
+  const d=dimsOf(r),m=r.metrics.map(x=>x.name),by=o=>m.map(k=>o[k]??1);
+  if(d==='date')return report(['date','dateRange'],m,[[['20261010','current'],by({sessions:12,activeUsers:10})],[['20260912','previous'],by({sessions:8,activeUsers:7})]]);
+  if(!d)return report(['dateRange'],m,[[['current'],by({sessions:12,activeUsers:10})],[['previous'],by({sessions:8,activeUsers:7})]]);
+  if(d==='sessionDefaultChannelGroup,sessionSource,sessionMedium')return report(['sessionDefaultChannelGroup','sessionSource','sessionMedium','dateRange'],m,[[['Referral','chatgpt.com','referral','current'],by({sessions:12,activeUsers:10})]]);
+  if(d==='sessionSource,sessionMedium')return report(['sessionSource','sessionMedium'],m,[[['chatgpt.com','referral'],by({eventCount:12,activeUsers:10,keyEvents:2})]]);
+  return report(r.dimensions.map(x=>x.name),m,[]);
+ };
+ const {g}=fake((method,body)=>{
+  if(method==='batchRunReports')return {reports:body.requests.map(answerOne)};
+  if(method==='runReport')return answerOne(body);
+  return null;
+ });
+ g.integrity=async()=>({
+  filterSpec:{
+   nonProdHosts:['localhost','127.0.0.1'],
+   behavioralClusters:[{
+    screenResolution:'1920x1080',
+    channel:'Direct',
+    country:'China',
+    osVersion:'Windows 11',
+    browser:'Chrome',
+    newVsReturning:'new',
+   }],
+  },
+ });
+ g.metadata=async()=>({data:null,ok:true});
+
+ // All 2-dimension tables that previously hit 10 dimensions (especially sourceMedium used by ?by=ai)
+ for(const [table,dims] of [
+  ['sourceMedium',{sessionSource:'chatgpt.com',sessionMedium:'referral'}],
+  ['city',{city:'Beijing',countryId:'CN'}],
+  ['language',{languageCode:'zh',language:'Chinese'}],
+  ['deviceModel',{mobileDeviceBranding:'Apple',mobileDeviceModel:'iPhone'}],
+  ['page',{pagePath:'/docs'}],
+  ['event',{eventName:'demo_click'}],
+ ]){
+  const detail=await g.row('1','123',w,{table,dims,trafficMode:'human'});
+  assert.equal(detail.totals.current.users,10,`${table} totals loaded under trafficMode=human`);
+  assert.equal(detail.daily.length,1,`${table} daily loaded under trafficMode=human`);
+ }
+
+ // AI traffic with trafficMode=human
+ const ai=await g.aiTraffic('1','123',w,{trafficMode:'human'});
+ assert.equal(ai.complete,true);
+ assert.deepEqual(ai.missing,[]);
+
+ // Event attribution with trafficMode=human (srcRep previously hit 10 dimensions)
+ const attr=await g.eventAttribution('1','123',w,{eventName:'demo_click',trafficMode:'human'});
+ assert.equal(attr.sources.length,1);
+ assert.equal(attr.sources[0].source,'chatgpt.com');
 });

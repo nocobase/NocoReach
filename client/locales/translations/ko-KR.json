@@ -1,4 +1,278 @@
 {
+  "fileUi": {
+    "files.ooxmlLoadFailed": "Unable to render this Office Open XML file.",
+    "files.ooxmlLoadTimedOut": "The preview did not finish loading within {{minutes}} minutes.",
+    "files.previewRequestFailed": "Preview request failed ({{status}}).",
+    "uploadFailed": "File upload failed.",
+    "fileLimitReached": "The maximum number of files has been reached.",
+    "fileTooLarge": "File exceeds the maximum size.",
+    "fileTypeNotAllowed": "File type is not allowed.",
+    "removalFailed": "File removal failed.",
+    "urlNotAllowed": "File URL is not allowed.",
+    "downloadFailed": "File download failed.",
+    "invalidUrl": "File URL is missing or not allowed.",
+    "pdfPreviewFailed": "Unable to load the PDF preview.",
+    "pdfPreviewMarkup": "The file URL returned HTML or XML instead of a PDF.",
+    "previewFailed": "Unable to load the file preview.",
+    "files.empty": "No files.",
+    "files.preview": "Preview",
+    "files.download": "Download",
+    "files.remove": "Remove",
+    "files.chooseMany": "Choose files",
+    "files.chooseOne": "Choose file",
+    "files.retry": "Retry",
+    "files.done": "Done",
+    "files.uploading": "Uploading",
+    "files.longWait": "Still uploading. Keep waiting or cancel.",
+    "files.failed": "Failed",
+    "files.pending": "Pending",
+    "files.previous": "Previous file",
+    "files.next": "Next file",
+    "files.loadingPreview": "Loading preview...",
+    "files.downloadFile": "Download file",
+    "files.previewUnavailable": "Preview is unavailable for this file type.",
+    "files.imageFailed": "This image could not be displayed. It may be corrupted or in an unsupported format.",
+    "files.officeFailed": "Office Online could not load this file.",
+    "files.officeUrl": "Office Online requires an internet-accessible absolute file URL.",
+    "files.cancelFile": "Cancel {{filename}}",
+    "files.status.uploading": "Uploading",
+    "files.status.pending": "Pending",
+    "files.status.error": "Failed"
+  },
+  "status.refreshing": "새로 고치는 중",
+  "settings": {
+    "title": "시스템 설정",
+    "back": "뒤로",
+    "navigation": "설정 메뉴",
+    "open": "시스템 설정 열기",
+    "leave": "시스템 설정 나가기",
+    "search": "설정 검색",
+    "clearSearch": "검색 지우기",
+    "noMatches": "일치하는 설정 없음",
+    "personal": {
+      "title": "개인 설정",
+      "navigation": "개인 설정 메뉴",
+      "empty": "아직 개인 설정이 없습니다.",
+      "appearance": {
+        "title": "환경설정",
+        "description": "화면 언어, 색상 모드, 테마를 선택하세요.",
+        "pageDescription": "내 계정에만 적용할 화면 언어, 색상 모드, 테마를 선택하세요.",
+        "languageSection": "언어",
+        "language": "화면 언어",
+        "appearanceSection": "색상 모드 및 테마",
+        "preset": "테마"
+      }
+    },
+    "home": {
+      "empty": "사용 가능한 설정이 없습니다."
+    },
+    "cancel": "취소",
+    "saving": "저장 중…",
+    "confirm": "확인",
+    "discardTitle": "변경 사항을 취소할까요?",
+    "discardHint": "저장하지 않은 변경 사항이 사라집니다."
+  },
+  "network.offline": "오프라인입니다. 네트워크 연결을 확인하세요.",
+  "network.unstable": "연결이 불안정하여 자동 업데이트를 일시 중지했습니다. 다시 연결 중…",
+  "network.retry": "지금 다시 시도",
+  "network.showMore": "전체 알림 보기",
+  "network.showLess": "접기",
+  "status.deniedPage": "이 페이지에 접근할 권한이 없습니다.",
+  "status.reloadPage": "페이지 새로고침",
+  "status.retryFailedDescription": "불러오지 못했습니다. 새로고침하면 저장하지 않은 변경 사항이 사라질 수 있습니다.",
+  "navigation.contentFailed": "메뉴를 불러오지 못했습니다.",
+  "databaseExplorer": {
+    "title": "Database",
+    "description": "Browse database connections, table structures, indexes and constraints, read-only.",
+    "refresh": "Refresh",
+    "connection": "Connection",
+    "chooseConnection": "Choose a connection",
+    "defaultConnection": "Default",
+    "schemaManagement": {
+      "managed": "Managed by the application",
+      "external": "Managed externally"
+    },
+    "tables": "Tables",
+    "tablesIn": "Tables in {{connection}}",
+    "searchTables": "Search by table name or title",
+    "clearSearch": "Clear search",
+    "tableCount_one": "{{count}} table",
+    "tableCount_other": "{{count}} tables",
+    "tablesMatched_one": "{{count}} matching table of {{total}}",
+    "tablesMatched_other": "{{count}} matching tables of {{total}}",
+    "loadingTables_one": "Loading tables… {{count}} read so far",
+    "loadingTables_other": "Loading tables… {{count}} read so far",
+    "truncated_one": "Only the first {{count}} table is listed; search covers only that table.",
+    "truncated_other": "Only the first {{count}} tables are listed; search covers these tables only.",
+    "partial_one": "Loading stopped after {{count}} table; search covers only that table.",
+    "partial_other": "Loading stopped after {{count}} tables; search covers these tables only.",
+    "selectedHidden": "The open table “{{table}}” does not match the search.",
+    "kind": {
+      "table": "Table",
+      "view": "View",
+      "materializedView": "Materialized view"
+    },
+    "kindLabel": "Kind",
+    "collectionName": "Name",
+    "tableName": "Table",
+    "schema": "Schema",
+    "tableComment": "Comment:",
+    "structureView": "Structure view",
+    "view": {
+      "logical": "Logical definition",
+      "physical": "Physical structure"
+    },
+    "fields": "Fields",
+    "fieldsOf": "Fields of {{table}}",
+    "searchFields": "Search by field name, title, description or type",
+    "fieldCount_one": "{{count}} field",
+    "fieldCount_other": "{{count}} fields",
+    "fieldsMatched_one": "{{count}} matching field of {{total}}",
+    "fieldsMatched_other": "{{count}} matching fields of {{total}}",
+    "column": {
+      "field": "Field",
+      "type": "Type and attributes",
+      "nullable": "Nullable",
+      "references": "References"
+    },
+    "primaryKey": "Primary key",
+    "attribute": {
+      "default": "Default {{value}}",
+      "autoIncrement": "Auto-increment",
+      "unique": "Unique",
+      "length": "Length {{value}}",
+      "precision": "Precision {{value}}",
+      "values_one": "{{count}} option",
+      "values_other": "{{count}} options"
+    },
+    "relation": {
+      "belongsTo": "Many to one",
+      "hasOne": "One to one",
+      "hasMany": "One to many",
+      "belongsToMany": "Many to many"
+    },
+    "indexes": "Indexes",
+    "constraints": "Constraints",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items",
+    "index": {
+      "partial": "Partial",
+      "valid": "Valid",
+      "invalid": "Invalid"
+    },
+    "sql": {
+      "viewDefinition": "View definition (read-only SQL)",
+      "copy": "Copy SQL",
+      "copied": "SQL copied",
+      "copyFailed": "Could not copy the SQL",
+      "expand": "Show all",
+      "collapse": "Show less"
+    },
+    "physical": {
+      "loading": "Reading the physical structure",
+      "columns": "Columns",
+      "foreignKeys": "Foreign keys",
+      "indexes": "Indexes",
+      "constraints": "Unique and check constraints",
+      "noDefault": "No default"
+    },
+    "yes": "Yes",
+    "no": "No",
+    "notReported": "Not reported",
+    "notApplicable": "Not applicable",
+    "relationNullable": "Relation, not a column",
+    "nullableTag": {
+      "yes": "Nullable",
+      "no": "Not null",
+      "unknown": "Nullability not reported"
+    },
+    "none": "None",
+    "warnings_one": "{{count}} inspection note",
+    "warnings_other": "{{count}} inspection notes",
+    "warningDescription": "Some details may be incomplete.",
+    "warning": {
+      "partial": "Only part of the {{aspect}} could be read.",
+      "incomplete": "Only part of the {{aspect}} could be read.",
+      "unsupported": "This database does not report {{aspect}}.",
+      "jsonDefault": "A JSON field’s default is not valid JSON; it is shown as the database wrote it."
+    },
+    "aspect": {
+      "columns": "columns",
+      "primaryKey": "primary key",
+      "uniqueConstraints": "unique constraints",
+      "indexes": "indexes",
+      "foreignKeys": "foreign keys",
+      "checkConstraints": "check constraints",
+      "comments": "comments",
+      "viewDefinition": "view definition",
+      "unknown": "structure"
+    },
+    "backToTables": "All tables",
+    "selectTable": "Select a table to view its fields.",
+    "loading": "Loading",
+    "signIn": "Sign in",
+    "retry": "Retry",
+    "notice": {
+      "unauthenticated": "Session expired",
+      "forbidden": "You do not have permission to browse databases",
+      "connectionNotFound": "This connection does not exist",
+      "tableNotFound": "This table does not exist on the connection",
+      "unresolvable": "This table’s stored definition does not match the database, so it cannot be shown. Ask an administrator to reconcile them.",
+      "nameConflict": "A table’s name does not fit the connection’s naming rules, or two tables get the same name under them, so the tables cannot be listed. Rename the table or change the connection’s naming settings.",
+      "tableNameConflict": "This table’s name does not fit the connection’s naming rules or gives the same name as another table, so its details cannot be shown. Rename the table or change the connection’s naming settings.",
+      "readDenied": "The database account is not allowed to read this schema",
+      "invalidRequest": "The database refused this request",
+      "timeout": "The database did not answer in time",
+      "unavailable": "The database is unavailable right now",
+      "failed": "Unable to load database information",
+      "noConnections": "No database connections are configured",
+      "noTables": "This connection has no tables",
+      "noFields": "This table has no fields",
+      "noResults": "No results"
+    }
+  },
+  "pendingFeedback": {
+    "working": "Working…",
+    "longWait": "This is taking longer than usual. You can keep waiting."
+  },
+  "taskProgress": {
+    "queued": "Waiting to start",
+    "running": "In progress",
+    "completed": "Completed",
+    "failed": "Failed",
+    "canceled": "Canceled",
+    "count": "{{processed}} of {{total}}",
+    "processed": "{{processed}} processed",
+    "background": "It keeps running if you leave this page."
+  },
+  "listFeedback": {
+    "loading": "Loading",
+    "empty": "No data yet",
+    "noResults": "No results",
+    "forbidden": "Access denied",
+    "unauthenticated": "Session expired",
+    "failed": "Unable to load list",
+    "refreshFailed": "Refresh failed; showing previous data",
+    "retry": "Retry",
+    "retrying": "Retrying…",
+    "clear": "Clear filters",
+    "signIn": "Sign in"
+  },
+  "formFeedback": {
+    "required": "Fill in this field.",
+    "invalidValue": "Check this value.",
+    "field": "This value was rejected. Check it and try again.",
+    "invalid": "Check the highlighted fields and try again.",
+    "failed": "Unable to save. Your input has been kept. Try again.",
+    "network": "Unable to connect. Check your connection and try again. Your input has been kept.",
+    "denied": "You cannot submit this form with your current access. Your input has been kept."
+  },
+  "routeOverlay.discardTitle": "Discard changes?",
+  "routeOverlay.discardDescription": "Your changes have not been saved and will be lost.",
+  "routeOverlay.keepEditing": "Keep editing",
+  "routeOverlay.discard": "Discard",
+  "auth.registrationAccepted": "Registration request submitted",
+  "auth.registrationGuidance": "Try signing in with the username and password you submitted. If this email already has an account, the new details will not take effect. Sign in with your original account or recover your password. Follow any verification instructions provided by the application before signing in.",
   "nocoreach.nav.apiKeys": "API 키",
   "schedules": {
     "title": "자동 실행",
@@ -470,7 +744,8 @@
     "themes": {
       "default": "여유롭게",
       "compact": "촘촘하게"
-    }
+    },
+    "saveFailed": "설정을 저장하지 못했습니다. 다시 시도하세요."
   },
   "app": {
     "title": "NocoReach"
@@ -505,7 +780,8 @@
     "breadcrumb": "이동 경로",
     "breadcrumbMore": "중간 단계 표시",
     "back": "뒤로",
-    "backTo": "{{label}} 화면으로 돌아가기"
+    "backTo": "{{label}} 화면으로 돌아가기",
+    "moreActions": "추가 작업"
   },
   "dataTable": {
     "noResults": "결과가 없습니다.",
@@ -829,5 +1105,6 @@
   "nocoreach.nav.connections": "데이터 소스",
   "nocoreach.nav.proxyProfiles": "네트워크",
   "nocoreach.nav.demoData": "데모 관리",
-  "nocoreach.nav.members": "구성원 및 역할"
+  "nocoreach.nav.members": "구성원 및 역할",
+  "nocoreach.nav.events": "이벤트"
 }

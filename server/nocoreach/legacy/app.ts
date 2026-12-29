@@ -162,7 +162,7 @@ export class LegacyApp {
     readonly logger: LegacyLogger,
     variables: LegacyVariables,
   ) {
-    this.resourceManager = { define: (o) => this.resources.define(o) };
+    this.resourceManager = { define: this.resources.define.bind(this.resources) };
     // `acl.use` guarded NocoBase's own table API from NocoReach members; NocoBase 3 has no generic table API to guard.
     this.acl = { allow: (r, a, l) => this.resources.allow(r, a, l), use: () => {} };
     this.cronJobManager = {

@@ -40,7 +40,7 @@ export class LegacyWorkflows {
   /** The Scheduler's row of a schedule, or null when it has not been synchronized (or Scheduler is not installed). */
   async definition(key: string): Promise<Values | null> {
     try {
-      const filter = toFilter({ key });
+      const filter = toFilter({ scope: '@nocobase/app-plugin-scheduler', jobName: key });
       const rows = (await this.db.repository('scheduleDefinitions').findMany({ ...(filter ? { filter } : {}), limit: 1 })) as Values[];
       return rows[0] ?? null;
     } catch {

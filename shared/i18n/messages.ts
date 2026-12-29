@@ -146,6 +146,8 @@ const currentSystemText = new Map<string, MessageKey>(
     'taskExecution.pageAlreadyLinked',
     'taskExecution.relatedPagesFull',
     'taskExecution.handOffPageNotLinkable',
+    // Hot discussion offers only Hacker News stories of the last 24 hours (2026-12-23); the old help stays as its alias.
+    'analysisRules.topicHotHelp',
   ].map((key) => [chinese[key as MessageKey], key as MessageKey]),
 );
 

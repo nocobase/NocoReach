@@ -1,3 +1,4 @@
+import { NavigationGuardProvider } from '@nocobase/app-client';
 import {
   ClientApplicationContext,
   realtimeClientToken,
@@ -237,14 +238,16 @@ async function setup() {
     <I18nProvider runtime={runtime}>
       <ClientApplicationContext.Provider value={app}>
         <MemoryRouter>
-          <Navigations />
-          <AuthorizationProvider>
-            <PermissionGenerationProvider>
-              <WorkspaceCacheProvider>
-                {visible && <ClientRoute route={route} />}
-              </WorkspaceCacheProvider>
-            </PermissionGenerationProvider>
-          </AuthorizationProvider>
+          <NavigationGuardProvider>
+            <Navigations />
+            <AuthorizationProvider>
+              <PermissionGenerationProvider>
+                <WorkspaceCacheProvider>
+                  {visible && <ClientRoute route={route} />}
+                </WorkspaceCacheProvider>
+              </PermissionGenerationProvider>
+            </AuthorizationProvider>
+          </NavigationGuardProvider>
         </MemoryRouter>
       </ClientApplicationContext.Provider>
     </I18nProvider>
@@ -399,6 +402,7 @@ afterEach(() => {
   cleanup();
   disconnect?.();
   setDictionary(null);
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -537,7 +541,8 @@ describe('Insights behind an access re-check', () => {
     const release = view.holdPermissions();
     await reconnect(view);
     const later = Date.now() + 11_000;
-    vi.spyOn(Date, 'now').mockReturnValue(later);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(later);
     release();
     await pageShown();
     await settle();

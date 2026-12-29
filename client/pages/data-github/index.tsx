@@ -200,17 +200,37 @@ function HealthCard({ view }: { view: View }) {
   );
 }
 
-// Referring sites of the latest snapshot in the period by kind: own sites, AI assistants, search, communities, content.
+// Referring sites in the period by kind: uses non-overlapping 14-day segments when the range spans multiple snapshots.
 function SourcesCard({ view }: { view: View }) {
   const s = view.sources;
+  const active = s?.windowed && s.windowed.total ? s.windowed : s;
+  const isWindowed = Boolean(s?.windowed && active === s.windowed);
   return (
     <Card className="gap-3 px-4" data-sources="">
-      <Head title={$t('dataGithub.sources')} info={$t('dataGithub.sourcesInfo', { 0: formatDate(s?.date) })} />
-      {s && s.total ? (
+      <Head
+        title={$t('dataGithub.sources')}
+        info={
+          isWindowed && s?.windowed
+            ? $t('dataGithub.sourcesWindowedInfo', {
+                0: num(s.windowed.snapshots),
+                1: formatDate(s.windowed.from),
+                2: formatDate(s.windowed.to),
+                3: num(s.windowed.days),
+              })
+            : $t('dataGithub.sourcesInfo', { 0: formatDate(s?.date) })
+        }
+      />
+      {active && active.total ? (
         <>
-          <Bars rows={s.kinds.map((k) => ({ key: k.kind, name: KIND[k.kind].label(), share: k.share, accent: k.kind === "ai", value: num(k.count) }))} />
+          <Bars rows={active.kinds.map((k) => ({ key: k.kind, name: KIND[k.kind].label(), share: k.share, accent: k.kind === "ai", value: num(k.count) }))} />
           <p className="border-t border-border pt-2 text-xs text-muted-foreground">
-            {s.ai ? $t('dataGithub.aiReferralViews', { 0: num(s.ai) }) : $t('dataGithub.noAiReferrals')} · {$t('dataGithub.snapshotOf', { 0: formatDate(s.date) })}
+            {active.ai ? $t('dataGithub.aiReferralViews', { 0: num(active.ai) }) : $t('dataGithub.noAiReferrals')} ·{" "}
+            {isWindowed && s?.windowed
+              ? $t('dataGithub.windowedSummaryShort', {
+                  0: num(s.windowed.snapshots),
+                  1: num(s.windowed.days),
+                })
+              : $t('dataGithub.snapshotOf', { 0: formatDate(s?.date) })}
           </p>
         </>
       ) : <p className="text-sm text-muted-foreground">{view.history?.state === "token" ? $t('dataGithub.shownOnceTrafficConnected') : trafficSince(view)}</p>}

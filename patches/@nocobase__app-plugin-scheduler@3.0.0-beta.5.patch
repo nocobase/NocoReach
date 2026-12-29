@@ -1,0 +1,234 @@
+diff --git a/dist/server/governor.js b/dist/server/governor.js
+--- a/dist/server/governor.js
++++ b/dist/server/governor.js
+@@ -1185,8 +1185,7 @@
+      * Records a manual run before it is enqueued, so whichever instance runs it finds who asked for it. The row stays
+      * `pending` until the firing starts.
+      */
+-    async recordManual(definition, userId) {
+-        const jobId = randomUUID();
++    async recordManual(definition, userId, jobId = randomUUID()) {
+         const occurrenceId = occurrenceIdOf(definition.id, jobId);
+         const now = this.now();
+         await this.db()
+diff --git a/dist/server/legacy-compat.d.ts b/dist/server/legacy-compat.d.ts
+--- a/dist/server/legacy-compat.d.ts
++++ b/dist/server/legacy-compat.d.ts
+@@ -46,6 +46,7 @@
+ export interface ScheduleExecutionContext {
+     readonly scheduleId: string;
+     readonly occurrenceId: string;
++    readonly recordedId?: string;
+ }
+ /** @deprecated */
+ export interface ScheduleTargetReference extends JsonObject {
+@@ -103,6 +104,12 @@
+  */
+ export interface SchedulerService {
+     /** @deprecated Shut your own `ScheduleExecutor` down in your provider's `shutdown()`. */
++    registerTimingResolver(key: string, resolve: () => Promise<{ cron: string; timezone: string }>): void;
++    refreshSchedule(key: string): Promise<import('../shared/types.js').ScheduleDetailView>;
++    triggerSchedule(key: string, requestId: string): Promise<{ occurrenceId: string }>;
++    sync(): Promise<void>;
++    list(): Promise<readonly (import('../shared/types.js').ScheduleView & {key: string})[]>;
++    listOccurrences(scheduleId: string): Promise<readonly import('../shared/types.js').OccurrenceView[]>;
+     drain(): Promise<void>;
+     /** @deprecated Put the work in the `execute` of a job registered with `ScheduleExecutor.addJob()`. */
+     registerTarget<TConfig extends JsonObject>(target: ScheduleTargetType<TConfig>): ScheduleTargetHandle;
+@@ -157,6 +164,12 @@
+     private warn;
+     /** The jobs every former definition runs as. */
+     jobs(): readonly ScheduleJob[];
++    registerTimingResolver(key: string, resolve: () => Promise<{ cron: string; timezone: string }>): void;
++    refreshSchedule(key: string): Promise<import('../shared/types.js').ScheduleDetailView>;
++    triggerSchedule(key: string, requestId: string): Promise<{ occurrenceId: string }>;
++    sync(): Promise<void>;
++    list(): Promise<readonly (import('../shared/types.js').ScheduleView & {key: string})[]>;
++    listOccurrences(scheduleId: string): Promise<readonly import('../shared/types.js').OccurrenceView[]>;
+     drain(): Promise<void>;
+     registerTarget<TConfig extends JsonObject>(target: ScheduleTargetType<TConfig>): ScheduleTargetHandle;
+     defineSchedule(definition: ScheduleDefinition): void;
+diff --git a/dist/server/legacy-compat.js b/dist/server/legacy-compat.js
+--- a/dist/server/legacy-compat.js
++++ b/dist/server/legacy-compat.js
+@@ -1,5 +1,6 @@
+ import { createServiceToken, } from '@nocobase/service-provider';
+ import { CronExpressionParser } from 'cron-parser';
++import { occurrenceIdOf } from './store.js';
+ import { SCHEDULE_OUTCOME, } from './governor.js';
+ /**
+  * The former service's token. Resolving it creates nothing else; calling `defineSchedule` runs the schedule on the
+@@ -65,9 +66,54 @@
+     jobs() {
+         return [...this.definitions.values()];
+     }
++    // NocoReach owns editable timing; the scheduler keeps its leases and history.
++    timing = new Map();
++    operations = new Set();
++    draining;
+     drain() {
+-        this.warn('drain');
+-        return this.options.drain();
++        return this.draining ??= Promise.allSettled([...this.operations]).then(() => this.options.drain());
++    }
++    async track(work) {
++        if (this.draining) throw new Error('Scheduler is draining');
++        const pending = Promise.resolve().then(work);
++        this.operations.add(pending);
++        try { return await pending; } finally { this.operations.delete(pending); }
++    }
++    registerTimingResolver(key, resolve) {
++        if (this.timing.has(legacyJobName(key))) throw new Error('Duplicate timing resolver');
++        this.timing.set(legacyJobName(key), resolve);
++    }
++    async resolveTiming(job) {
++        const resolve = this.timing.get(job.name);
++        if (!resolve) return job;
++        const { cron, timezone } = await resolve();
++        return { ...job, options: { ...job.options, cron, tz: timezone } };
++    }
++    async sync() {
++        for (const name of this.definitions.keys()) await this.refreshSchedule(name);
++    }
++    refreshSchedule(key) {
++        return this.track(async () => {
++            const name = legacyJobName(key);
++            const job = this.definitions.get(name);
++            if (!job) throw new Error('Unknown schedule');
++            await this.options.replace(await this.resolveTiming(job));
++            const row = await this.options.definition(name);
++            return this.options.admin().detail(row.id, (_, fallback) => fallback);
++        });
++    }
++    triggerSchedule(key, requestId) {
++        return this.track(async () => {
++            const row = await this.options.definition(legacyJobName(key));
++            if (!row || !this.definitions.has(row.jobName)) throw new Error('Unknown schedule');
++            return this.options.admin().run(row.id, undefined, requestId);
++        });
++    }
++    async list() {
++        return (await this.options.admin().list({ page: 1, pageSize: 100 }, (_, fallback) => fallback, false)).data;
++    }
++    async listOccurrences(scheduleId) {
++        return (await this.options.admin().occurrences({ scheduleId, limit: 100 })).data;
+     }
+     registerTarget(target) {
+         this.warn('registerTarget');
+@@ -120,7 +166,7 @@
+                 overlap: 'skip',
+                 // Former schedules could always be switched off; they never could be run by hand.
+                 pausable: true,
+-                manualTrigger: false,
++                manualTrigger: normalized.key.startsWith('nocoreach.'),
+             },
+             execute: async ({ jobId }) => {
+                 const { type, config } = normalized.target;
+@@ -136,6 +182,9 @@
+                 const result = await target.start(config, {
+                     scheduleId: name,
+                     occurrenceId: jobId,
++                    ...(normalized.key.startsWith('nocoreach.') ? {
++                        recordedId: occurrenceIdOf((await this.options.definition(name)).id, jobId),
++                    } : {}),
+                 });
+                 switch (result.state) {
+                     case 'completed':
+diff --git a/dist/server/providers/scheduler.js b/dist/server/providers/scheduler.js
+--- a/dist/server/providers/scheduler.js
++++ b/dist/server/providers/scheduler.js
+@@ -79,6 +79,9 @@
+         container.singleton(schedulerServiceToken, () => {
+             this.legacy ??= new LegacySchedulerService({
+                 logger,
++                admin: () => container.resolve(schedulerAdministrationToken),
++                definition: (name) => governor.findDefinition(SCHEDULER_SCOPE, name),
++                replace: (job) => this.executor.addJob(job),
+                 addJob: (job) => this.started ? this.executor?.addJob(job) : undefined,
+                 drain: () => this.executor?.shutdown() ?? Promise.resolve(),
+                 complete: (jobNames, jobId, reference, completion) => governor.completeWaiting(SCHEDULER_SCOPE, jobNames, jobId, reference, completion),
+@@ -100,7 +103,7 @@
+         }));
+         // Schedules defined through the deprecated service before this start; later ones are added as they come.
+         for (const job of this.legacy?.jobs() ?? [])
+-            await executor.addJob(job);
++            await executor.addJob(await this.legacy.resolveTiming(job));
+         this.started = true;
+         await executor.setup();
+     }
+@@ -142,6 +145,7 @@
+         }
+     }
+     async shutdown() {
++        await this.legacy?.drain();
+         this.started = false;
+         // Other plugins' firings keep reporting to the governor until the jobs service shuts their executors down.
+         await this.executor?.shutdown();
+diff --git a/dist/server/service.js b/dist/server/service.js
+--- a/dist/server/service.js
++++ b/dist/server/service.js
+@@ -2,7 +2,7 @@
+ import { createServiceToken, } from '@nocobase/service-provider';
+ import { RETRYABLE_STATUSES, SCHEDULER_ERROR_REASONS, } from '../shared/types.js';
+ import { readSettingsView, updateSchedulerSettings } from './config.js';
+-import { OccurrenceNotFoundError, dateOf, isoOf, jsonOf, leaseOf, numberOf, occurrenceView, } from './store.js';
++import { occurrenceIdOf, OccurrenceNotFoundError, dateOf, isoOf, jsonOf, leaseOf, numberOf, occurrenceView, } from './store.js';
+ import { upcomingRuns } from './upcoming.js';
+ const SCHEDULER = 'scheduler';
+ /** How many upcoming firings a Schedule's detail lists. */
+@@ -189,11 +189,29 @@
+         return error('UNAVAILABLE', SCHEDULER_ERROR_REASONS.unavailable, 'The jobs backend could not be changed; the schedule is on only if it was on and the backend still holds its rule.');
+     }
+     /** Runs a schedule now, recorded as `manual` and without moving its planned firings. */
+-    async run(id, userId) {
++    manualRequests = new Map();
++    async run(id, userId, requestId) {
++        if (requestId === undefined) return this.runOnce(id, userId);
++        const occurrenceId = occurrenceIdOf(id, requestId);
++        const active = this.manualRequests.get(occurrenceId);
++        if (active) return active;
++        const work = (async () => {
++            if (!await this.store.occurrence(occurrenceId)) {
++                try { await this.runOnce(id, userId, requestId); }
++                catch (error) {
++                    if (!await this.store.occurrence(occurrenceId)) throw error;
++                }
++            }
++            return { occurrenceId };
++        })();
++        this.manualRequests.set(occurrenceId, work);
++        try { return await work; } finally { this.manualRequests.delete(occurrenceId); }
++    }
++    async runOnce(id, userId, requestId) {
+         const row = await this.store.requireDefinition(id);
+         this.assertManual(row);
+         this.assertActive(row);
+-        return this.enqueue(row, userId);
++        return this.enqueue(row, userId, requestId);
+     }
+     /** Runs a failed or interrupted firing's schedule again, as a new manual run. */
+     async retry(occurrenceId, userId) {
+@@ -212,11 +230,11 @@
+             throw error('ABORTED', SCHEDULER_ERROR_REASONS.notRetryable, `Only a failed or interrupted run can be retried; this one is ${status === 'running' ? 'still running' : status}.`);
+         return this.enqueue(await this.store.requireDefinition(row.id), userId);
+     }
+-    async enqueue(row, userId) {
++    async enqueue(row, userId, requestId) {
+         const executor = this.executor(row);
+         if (row.overlap !== 'allow' && this.running(row))
+             throw error('ABORTED', SCHEDULER_ERROR_REASONS.alreadyRunning, 'This schedule is running; it does not allow overlapping runs.');
+-        const manual = await this.options.governor.recordManual(row, userId);
++        const manual = await this.options.governor.recordManual(row, userId, requestId);
+         let receipt;
+         try {
+             receipt = await executor.triggerNow(String(row.jobName), {
+@@ -405,6 +423,9 @@
+                 sourceType: row.sourceType === 'managed' ? 'managed' : 'code',
+                 scope: row.scope ?? '',
+                 jobName,
++                key: jobName,
++                targetState: active ? 'ready' : 'unavailable',
++                completedCount: succeeded.get(row.id) ?? 0,
+                 backendName: row.backendName ?? 'memory',
+                 visibility: row.visibility === 'system' ? 'system' : 'business',
+                 title,

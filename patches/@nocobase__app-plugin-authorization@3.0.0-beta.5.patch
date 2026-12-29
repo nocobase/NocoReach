@@ -1,0 +1,98 @@
+diff --git a/client/authorization-client.ts b/client/authorization-client.ts
+--- a/client/authorization-client.ts
++++ b/client/authorization-client.ts
+@@ -439,6 +439,26 @@
+     for (const listener of this.invalidationListeners) listener();
+   }
+ 
++  // Recover events lost during reconnect without remounting an unchanged page.
++  async revalidate(): Promise<void> {
++    const previous = this.cached;
++    if (!previous) return;
++    try {
++      const [before, after] = await Promise.all([
++        previous,
++        this.api.request<DataResponse<AuthorizationSnapshot>>({
++          path: 'authorization/permissions',
++        }).then((response) => response.data),
++      ]);
++      if (this.cached !== previous || JSON.stringify(before) === JSON.stringify(after)) return;
++      this.cached = Promise.resolve(after);
++      this.currentRevision += 1;
++      for (const listener of this.invalidationListeners) listener();
++    } catch {
++      if (this.cached === previous) this.invalidate();
++    }
++  }
++
+   onInvalidated(listener: () => void): () => void {
+     this.invalidationListeners.add(listener);
+     return () => {
+diff --git a/client/service-provider.ts b/client/service-provider.ts
+--- a/client/service-provider.ts
++++ b/client/service-provider.ts
+@@ -3,7 +3,6 @@
+   apiClientToken,
+   ClientApplication,
+   realtimeClientToken,
+-  watchReadiness,
+ } from '@nocobase/app-client';
+ import type { ClientServiceProviderConstructor } from '@nocobase/app-client/plugins';
+ import { authenticationPermissionCheckToken } from '@nocobase/app-plugin-authentication/client';
+@@ -52,21 +51,30 @@
+     if (this.unsubscribePermissionsChanged) return Promise.resolve();
+     const authz = this.app.container.resolve(authorizationClientToken);
+     const realtime = this.app.container.resolve(realtimeClientToken);
+-    const barrier = watchReadiness(
+-      realtime,
+-      [
+-        AUTHORIZATION_PERMISSIONS_CHANGED_TOPIC,
+-        AUTHORIZATION_GLOBAL_PERMISSIONS_CHANGED_TOPIC,
+-      ],
+-      {
+-        onEvent: () => authz.invalidate(),
+-        onRecovery: () => authz.invalidate(),
+-      },
+-    );
+-    authz.waitForRealtime(barrier.wait);
+-    this.unsubscribePermissionsChanged = barrier.close;
+-    this.releaseReadiness = () =>
+-      authz.waitForRealtime(() => Promise.resolve());
++    let timer: ReturnType<typeof setTimeout> | undefined;
++    let running = false;
++    let again = false;
++    let closed = false;
++    const schedule = () => {
++      clearTimeout(timer);
++      if (closed) return;
++      timer = setTimeout(async () => {
++        if (running) { again = true; return; }
++        running = true;
++        try { await authz.revalidate(); }
++        finally {
++          running = false;
++          if (again) { again = false; schedule(); }
++        }
++      }, 50);
++    };
++    const listeners = [AUTHORIZATION_PERMISSIONS_CHANGED_TOPIC, AUTHORIZATION_GLOBAL_PERMISSIONS_CHANGED_TOPIC]
++      .map((topic) => realtime.watch(topic, { onReady: schedule, onEvent: () => authz.invalidate() }));
++    this.unsubscribePermissionsChanged = () => {
++      closed = true;
++      clearTimeout(timer);
++      for (const listener of listeners) listener.close();
++    };
+     return Promise.resolve();
+   }
+ 
+diff --git a/dist/client/authorization-client.d.ts b/dist/client/authorization-client.d.ts
+--- a/dist/client/authorization-client.d.ts
++++ b/dist/client/authorization-client.d.ts
+@@ -367,6 +367,7 @@
+     /** Drop the previous identity's queue without waiting for its HTTP response. */
+     resetSession(): void;
+     invalidate(): void;
++    revalidate(): Promise<void>;
+     onInvalidated(listener: () => void): () => void;
+     listPermissionSets(): Promise<readonly PermissionSet[]>;
+     getPermissionSet(key: string): Promise<PermissionSet>;

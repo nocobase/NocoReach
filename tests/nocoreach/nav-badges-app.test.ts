@@ -64,6 +64,28 @@ test('badge API reads every project task through the real repository and preserv
     },
   });
   expect((await plugin.taskExecution.tasks(a)).length).toBe(2001);
+  // Compressed and identity responses must expose exactly the same authorized rows.
+  const list = (accept: string) =>
+    admin.fetch('/nocoreach/nrTaskWork/list', {
+      method: 'POST',
+      headers: {
+        origin: 'http://localhost',
+        'content-type': 'application/json',
+        'accept-encoding': accept,
+      },
+      body: JSON.stringify({ projectId: a, view: 'page' }),
+    });
+  const zipped = await list('gzip');
+  expect(zipped.headers.get('content-encoding')).toBe('gzip');
+  expect(zipped.headers.get('vary')).toContain('Accept-Encoding');
+  expect(zipped.headers.has('content-length')).toBe(false);
+  const decoded = await new Response(
+    zipped.body!.pipeThrough(new DecompressionStream('gzip')),
+  ).text();
+  const original = await list('gzip;q=0');
+  expect(original.headers.has('content-encoding')).toBe(false);
+  expect(decoded).toBe(await original.text());
+  expect((JSON.parse(decoded) as { data: unknown[] }).data).toHaveLength(2001);
   const path = '/nocoreach/nrStrategy/badges';
   const call = (id: string) =>
     admin.fetch(path, {

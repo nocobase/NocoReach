@@ -17,7 +17,6 @@ import {
 import {
   createMemoryRouter,
   MemoryRouter,
-  Outlet,
   Route,
   RouterProvider,
   Routes,
@@ -127,24 +126,19 @@ function setup(path = '/proxy-profiles', network = false) {
   const router = createMemoryRouter(
     [
       {
+        path: '/proxy-profiles',
         element: (
           <NavigationGuardProvider>
-            <Outlet />
-          </NavigationGuardProvider>
-        ),
-        children: [
-          {
-            path: '/proxy-profiles',
-            element: network ? (
+            {network ? (
               <ConnectionNetwork projectId='1' source='ga4' />
             ) : (
               <ProfilePage />
-            ),
-            children: [
-              { path: 'new', element: <EditProfile /> },
-              { path: ':profileId/edit', element: <EditProfile /> },
-            ],
-          },
+            )}
+          </NavigationGuardProvider>
+        ),
+        children: [
+          { path: 'new', element: <EditProfile /> },
+          { path: ':profileId/edit', element: <EditProfile /> },
         ],
       },
     ],

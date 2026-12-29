@@ -29,6 +29,7 @@ const fixture = vi.hoisted(() => ({
 }));
 vi.mock('@nocobase/app-client', async (original) => ({
   ...(await original<typeof import('@nocobase/app-client')>()),
+  useClientApplication: () => ({ config: { get: () => 'page' } }),
   useApiClient: () => ({ request: fixture.request }),
   useToaster: () => ({ show: fixture.notify }),
 }));
@@ -315,13 +316,14 @@ test('account menu offers invitations with their count only while one is pending
   accountMenu();
   fireEvent.click(screen.getByRole('button', { name: 'Open account menu' }));
   const items = screen.getAllByRole('menuitem');
-  expect(items[0]).toHaveAttribute('href', '/member-invitations');
-  expect(items[0]).toHaveTextContent('2');
-  expect(items[1]).toHaveTextContent('Use NocoReach in your agent');
+  expect(items[0]).toHaveTextContent('Personal settings');
+  expect(items[1]).toHaveAttribute('href', '/member-invitations');
+  expect(items[1]).toHaveTextContent('2');
+  expect(items[2]).toHaveTextContent('Use NocoReach in your agent');
   // Change password is NocoReach copy, which this test leaves in the default Chinese.
-  expect(items[2]).toHaveTextContent('修改密码');
-  expect(items[3]).toHaveTextContent('Language');
-  fireEvent.click(items[1]);
+  expect(items[3]).toHaveTextContent('修改密码');
+  expect(items[4]).toHaveTextContent('Language');
+  fireEvent.click(items[2]);
   expect(await prompt()).toBeVisible();
 });
 
@@ -329,7 +331,8 @@ test('account menu leaves out invitations when none is pending', () => {
   accountMenu();
   fireEvent.click(screen.getByRole('button', { name: 'Open account menu' }));
   const items = screen.getAllByRole('menuitem');
-  expect(items[0]).toHaveTextContent('Use NocoReach in your agent');
+  expect(items[0]).toHaveTextContent('Personal settings');
+  expect(items[1]).toHaveTextContent('Use NocoReach in your agent');
   expect(
     screen
       .getAllByRole('menuitem')

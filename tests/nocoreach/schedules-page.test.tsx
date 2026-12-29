@@ -344,14 +344,14 @@ describe('automatic runs', () => {
     ).toHaveAttribute('href', '/schedules/schedule-1?page=2');
     expect(mocks.api.request).toHaveBeenCalledWith(
       expect.objectContaining({
-        path: 'scheduler/schedules?page=2&pageSize=20',
+        path: 'scheduler/schedules?page=2&pageSize=20&visibility=business',
       }),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
     await waitFor(() =>
       expect(mocks.api.request).toHaveBeenCalledWith(
         expect.objectContaining({
-          path: 'scheduler/schedules?page=1&pageSize=20',
+          path: 'scheduler/schedules?page=1&pageSize=20&visibility=business',
         }),
       ),
     );

@@ -21,7 +21,7 @@ import {
   PopoverTitle,
 } from '#components/ui/popover';
 import { cn } from 'cn';
-import { useThemePreset } from './theme-context';
+import { useAppTheme, useThemeContext } from './theme-context';
 import { themePresets } from './theme-presets';
 
 const COLOR_MODES = [
@@ -30,10 +30,9 @@ const COLOR_MODES = [
   { id: 'system', icon: Monitor },
 ] as const;
 
-/** The account menu shares the standalone control's browser-local preferences. */
+/** Keep the NocoReach mode summary and density choices in sync with personal preferences. */
 export function ThemeSettingsMenu(): ReactElement {
-  const { theme, setTheme } = useTheme();
-  const { preset, setPreset } = useThemePreset();
+  const { mode: theme, setMode: setTheme, preset, setPreset } = useAppTheme();
   const { t } = useTranslation();
   const current = COLOR_MODES.find((mode) => mode.id === theme);
   return (
@@ -100,7 +99,7 @@ export function ThemeSettings({
   className,
 }: { className?: string } = {}): ReactElement {
   const { theme, setTheme } = useTheme();
-  const { preset, setPreset } = useThemePreset();
+  const { preset, showPreset: setPreset } = useThemeContext();
   const { t } = useTranslation();
   const id = useId();
   const title = t('appearance.title', { defaultValue: 'Appearance' });

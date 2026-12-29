@@ -385,12 +385,14 @@ test('Google local OAuth consent, resource selection and frozen background sync 
   );
   const queued = await data(call('nrGoogle', 'syncNow', { days: 7 }));
   expect(queued.jobs).toHaveLength(2);
-  expect(
-    queued.jobs.every(
-      (job: any) =>
-        job.startDate === '2026-08-23' && job.endDate === '2026-08-29',
-    ),
-  ).toBe(true);
+  expect(queued.jobs.find((job: any) => job.source === 'ga4')).toMatchObject({
+    startDate: '2026-08-25',
+    endDate: '2026-08-31',
+  });
+  expect(queued.jobs.find((job: any) => job.source === 'gsc')).toMatchObject({
+    startDate: '2026-08-23',
+    endDate: '2026-08-29',
+  });
   const frozen = await connection
     .repository('nrSnapshots')
     .findMany({ filter: { key: `mock-google-run:${queued.jobs[0].id}` } });

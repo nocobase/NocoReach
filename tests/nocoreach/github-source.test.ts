@@ -57,7 +57,9 @@ test('Discussions: read with the token through GraphQL, last 90 days ranked by d
  const s=summarizeDiscussions(repo,now);assert.equal(s.total,2);assert.equal(s.answered,0);assert.deepEqual(s.categories,{'Q&A':1,Show:1});assert.deepEqual(s.top.map(d=>d.title),['How to deploy?','Show and tell']);
  assert.equal(summarizeDiscussions({hasDiscussionsEnabled:false},now).enabled,false);
  const token='github_pat_'+'x'.repeat(30);const h=harness((path,auth)=>{if(path==='/graphql')return {body:{data:{repository:repo}}};if(path==='/repos/org/repo')return {body:{full_name:'org/repo',html_url:'h',stargazers_count:1,forks_count:0}};if(path.startsWith('/search/issues'))return {body:{items:[]}};if(path.includes('/traffic/'))return {body:path.endsWith('views')?{views:[]}:path.endsWith('clones')?{clones:[]}:[]};return {body:[]};},token);
- await h.gh.connect('1','https://github.com/org/repo');assert.equal(h.payload.discussions.total,2);assert.ok(h.calls.some(c=>c.url.endsWith('/graphql')&&c.auth===`Bearer ${token}`));
+ // The last 90 days are counted from now: read on the day the fixtures are from.
+ vi.useFakeTimers({toFake:['Date'],now:new Date(now)});try{await h.gh.connect('1','https://github.com/org/repo');}finally{vi.useRealTimers();}
+ assert.equal(h.payload.discussions.total,2);assert.ok(h.calls.some(c=>c.url.endsWith('/graphql')&&c.auth===`Bearer ${token}`));
  const noToken=harness(path=>path==='/repos/org/repo'?{body:{full_name:'org/repo',html_url:'h',stargazers_count:1,forks_count:0}}:{body:path.startsWith('/search')?{items:[]}:[]});await noToken.gh.connect('1','https://github.com/org/repo');assert.equal(noToken.payload.discussions,undefined);assert.ok(!noToken.calls.some(c=>c.url.endsWith('/graphql')));
 });
 
