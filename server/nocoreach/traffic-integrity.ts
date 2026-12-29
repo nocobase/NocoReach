@@ -360,18 +360,36 @@ export function buildBotExpression(
   return { orGroup: { expressions } };
 }
 
+export const GA4_MAX_DIMENSIONS = 9;
+
+export function countFilterDimensions(
+  filter: unknown,
+  out = new Set<string>(),
+): Set<string> {
+  if (!filter || typeof filter !== 'object') return out;
+  const o = filter as Record<string, unknown>;
+  if (typeof o.fieldName === 'string' && o.fieldName) out.add(o.fieldName);
+  for (const v of Object.values(o)) {
+    if (Array.isArray(v)) v.forEach((item) => countFilterDimensions(item, out));
+    else if (v && typeof v === 'object') countFilterDimensions(v, out);
+  }
+  return out;
+}
+
 export function buildTrafficFilter({
   trafficMode,
   hosts,
   nonProdHosts,
   behavioralClusters,
   sourceQuery = false,
+  queryDimensions,
 }: {
   trafficMode: TrafficMode;
   hosts: string[];
   nonProdHosts: string[];
   behavioralClusters: BehavioralClusterSpec[];
   sourceQuery?: boolean;
+  queryDimensions?: readonly string[];
 }) {
   const hostFilter = hosts.length
     ? inList('hostName', hosts)
@@ -379,9 +397,52 @@ export function buildTrafficFilter({
       ? { notExpression: inList('hostName', nonProdHosts) }
       : undefined;
 
-  if (trafficMode === 'all') return hostFilter;
+  if (trafficMode === 'all') {
+    if (!queryDimensions) return hostFilter;
+    const base = new Set(queryDimensions.filter(Boolean));
+    return hostFilter &&
+      new Set([...base, ...countFilterDimensions(hostFilter)]).size <=
+        GA4_MAX_DIMENSIONS
+      ? hostFilter
+      : undefined;
+  }
 
-  const botExpr = buildBotExpression(behavioralClusters, { sourceQuery });
-  if (trafficMode === 'bot') return andFilter(hostFilter, botExpr);
-  return andFilter(hostFilter, { notExpression: botExpr });
+  const wrap = (botExpr: unknown) =>
+    trafficMode === 'bot'
+      ? andFilter(hostFilter, botExpr)
+      : andFilter(hostFilter, { notExpression: botExpr });
+
+  const full = wrap(buildBotExpression(behavioralClusters, { sourceQuery }));
+  if (!queryDimensions) return full;
+
+  const base = new Set(queryDimensions.filter(Boolean));
+  const fits = (filter: unknown) =>
+    new Set([...base, ...countFilterDimensions(filter)]).size <=
+    GA4_MAX_DIMENSIONS;
+
+  if (fits(full)) return full;
+
+  // When the query already references sessionSource (e.g., sourceMedium / AI drill-down,
+  // event source attribution, AI traffic), swapping Direct channel -> sessionSource='(direct)'
+  // saves one unique dimension while preserving Layer 1 and Direct Layer 2 clusters.
+  if (!sourceQuery && base.has('sessionSource')) {
+    const sourceFull = wrap(
+      buildBotExpression(behavioralClusters, { sourceQuery: true }),
+    );
+    if (fits(sourceFull)) return sourceFull;
+  }
+
+  // For 3+ non-overlapping query dimensions (e.g., row drill-downs on city, language, or
+  // deviceModel where date + 2 key dims + 7 filter dims = 10), keep hostName + Layer 1
+  // deterministic rules (5 dims) so GA4 never rejects the request with HTTP 400.
+  if (behavioralClusters.length > 0) {
+    const layer1 = wrap(
+      buildBotExpression([], {
+        sourceQuery: sourceQuery || base.has('sessionSource'),
+      }),
+    );
+    if (fits(layer1)) return layer1;
+  }
+
+  return hostFilter && fits(hostFilter) ? hostFilter : undefined;
 }

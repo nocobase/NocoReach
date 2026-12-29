@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildBotExpression,
   buildTrafficFilter,
+  countFilterDimensions,
   detectBehavioralClusters,
   detectReferralSpam,
   detectResolutionClusters,
+  GA4_MAX_DIMENSIONS,
   isNonProdHost,
 } from '../../server/nocoreach/traffic-integrity.js';
 
@@ -143,5 +145,90 @@ describe('traffic-integrity (universal anomaly detection)', () => {
       behavioralClusters: [],
     });
     expect(human).toBeTruthy();
+  });
+
+  it('keeps total GA4 dimensions within the 9-dimension limit for 3-dim drill-down queries', () => {
+    const behavioralClusters = [
+      {
+        screenResolution: '1920x1080',
+        channel: 'Direct',
+        country: 'China',
+        osVersion: 'Windows 11',
+        browser: 'Chrome',
+        newVsReturning: 'new',
+      },
+    ];
+    const nonProdHosts = ['localhost', '127.0.0.1'];
+    const totalDims = (queryDimensions: string[], filter: unknown) =>
+      new Set([...queryDimensions, ...countFilterDimensions(filter)]).size;
+
+    // sourceMedium / AI drill-down: date + sessionSource + sessionMedium (3 dims)
+    // Swaps Direct channel -> sessionSource='(direct)' so Layer 1 + Direct Layer 2 stay within 9 dims.
+    const aiRowDims = ['date', 'sessionSource', 'sessionMedium'];
+    const aiRowFilter = buildTrafficFilter({
+      trafficMode: 'human',
+      hosts: [],
+      nonProdHosts,
+      behavioralClusters,
+      queryDimensions: aiRowDims,
+    });
+    const aiRowFields = countFilterDimensions(aiRowFilter);
+    expect(totalDims(aiRowDims, aiRowFilter)).toBeLessThanOrEqual(
+      GA4_MAX_DIMENSIONS,
+    );
+    expect(aiRowFields.has('sessionDefaultChannelGroup')).toBe(false);
+    expect(aiRowFields.has('hostName')).toBe(true);
+    expect(aiRowFields.has('country')).toBe(true);
+    expect(aiRowFields.has('operatingSystemWithVersion')).toBe(true);
+
+    // Event attribution source breakdown: eventName + sessionSource + sessionMedium
+    const eventSrcDims = ['eventName', 'sessionSource', 'sessionMedium'];
+    const eventSrcFilter = buildTrafficFilter({
+      trafficMode: 'human',
+      hosts: [],
+      nonProdHosts,
+      behavioralClusters,
+      queryDimensions: eventSrcDims,
+    });
+    expect(totalDims(eventSrcDims, eventSrcFilter)).toBeLessThanOrEqual(
+      GA4_MAX_DIMENSIONS,
+    );
+    expect(countFilterDimensions(eventSrcFilter).has('country')).toBe(true);
+
+    // Non-source 2-dim row drill-downs (city, language, deviceModel): date + 2 dims
+    // Drops Layer 2 (country, operatingSystemWithVersion) while preserving hostName + Layer 1 (8 dims total).
+    for (const rowDims of [
+      ['date', 'city', 'countryId'],
+      ['date', 'languageCode', 'language'],
+      ['date', 'mobileDeviceBranding', 'mobileDeviceModel'],
+    ]) {
+      const f = buildTrafficFilter({
+        trafficMode: 'human',
+        hosts: [],
+        nonProdHosts,
+        behavioralClusters,
+        queryDimensions: rowDims,
+      });
+      const fields = countFilterDimensions(f);
+      expect(totalDims(rowDims, f)).toBeLessThanOrEqual(GA4_MAX_DIMENSIONS);
+      expect(fields.has('hostName')).toBe(true);
+      expect(fields.has('screenResolution')).toBe(true);
+      expect(fields.has('browser')).toBe(true);
+    }
+
+    // 1-dim row drill-down (page): date + pagePath = 2 dims + 7 filter dims = 9 dims (keeps full Layer 1 + Layer 2).
+    const pageRowDims = ['date', 'pagePath'];
+    const pageRowFilter = buildTrafficFilter({
+      trafficMode: 'human',
+      hosts: [],
+      nonProdHosts,
+      behavioralClusters,
+      queryDimensions: pageRowDims,
+    });
+    expect(totalDims(pageRowDims, pageRowFilter)).toBe(9);
+    expect(
+      countFilterDimensions(pageRowFilter).has('sessionDefaultChannelGroup'),
+    ).toBe(true);
+    expect(countFilterDimensions(pageRowFilter).has('country')).toBe(true);
   });
 });
