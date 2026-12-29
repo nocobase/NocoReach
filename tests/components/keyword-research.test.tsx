@@ -321,3 +321,117 @@ test('switching country resets the language to the new country’s default, also
     'ms',
   ]);
 });
+
+// Answers for status and list: a value, or an error the request throws.
+const answer = (overrides: Record<string, () => unknown>) => {
+  const base = action.getMockImplementation()!;
+  action.mockImplementation(
+    async (
+      resource: string,
+      name: string,
+      options: { body: Record<string, unknown> },
+    ) =>
+      name in overrides ? overrides[name]() : base(resource, name, options),
+  );
+};
+const fail = (message: string) => () => {
+  throw new Error(message);
+};
+const recentRun = {
+  id: '7',
+  status: 'completed',
+  count: 12,
+  spec: {
+    view: 'suggestions',
+    target: 'open source crm',
+    locationCode: 2840,
+    language: 'en',
+  },
+  createdAt: '2026-11-25T08:00:00Z',
+  completedAt: '2026-11-25T08:00:01Z',
+};
+
+test('a failed connection read says so with a retry, not the connect prompt, and keeps the history', async () => {
+  const user = userEvent.setup();
+  let status = fail('Network down');
+  answer({ status: () => status(), list: () => [recentRun] });
+  mount();
+  expect(
+    await screen.findByText($t('keywordResearch.notCheckConnection')),
+  ).toBeInTheDocument();
+  expect(screen.getByText('Network down')).toBeInTheDocument();
+  expect(screen.queryByText($t('common.connectDataforseoFirst'))).toBeNull();
+  expect(
+    screen.queryByRole('textbox', { name: $t('common.keywords') }),
+  ).toBeNull();
+  expect(await screen.findByText('open source crm')).toBeInTheDocument();
+
+  status = () => ({
+    configured: true,
+    verifiedAt: '2026-11-01',
+    monthlyBudgetUsd: 5,
+  });
+  await user.click(screen.getByRole('button', { name: $t('common.retry') }));
+  expect(
+    await screen.findByRole('textbox', { name: $t('common.keywords') }),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByText($t('keywordResearch.notCheckConnection')),
+  ).toBeNull();
+  expect(screen.getByText('open source crm')).toBeInTheDocument();
+});
+
+test('a failed history read says so with a retry, not "no research yet", and the query form stays', async () => {
+  const user = userEvent.setup();
+  let list = fail('Server error');
+  answer({ list: () => list() });
+  mount();
+  expect(
+    await screen.findByText($t('keywordResearch.notLoadResearchHistory')),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByText($t('keywordResearch.noKeywordResearchYet')),
+  ).toBeNull();
+  expect(
+    screen.getByRole('textbox', { name: $t('common.keywords') }),
+  ).toBeInTheDocument();
+
+  list = () => [recentRun];
+  await user.click(screen.getByRole('button', { name: $t('common.retry') }));
+  expect(await screen.findByText('open source crm')).toBeInTheDocument();
+  expect(
+    screen.queryByText($t('keywordResearch.notLoadResearchHistory')),
+  ).toBeNull();
+});
+
+test('a connection that is not verified still asks to connect, and an empty history still says no research yet', async () => {
+  answer({
+    status: () => ({
+      configured: false,
+      verifiedAt: null,
+      monthlyBudgetUsd: 5,
+    }),
+  });
+  const { unmount } = mount();
+  expect(
+    await screen.findByText($t('common.connectDataforseoFirst')),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByText($t('keywordResearch.notCheckConnection')),
+  ).toBeNull();
+  unmount();
+  answer({
+    status: () => ({
+      configured: true,
+      verifiedAt: '2026-11-01',
+      monthlyBudgetUsd: 5,
+    }),
+  });
+  mount();
+  expect(
+    await screen.findByText($t('keywordResearch.noKeywordResearchYet')),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByText($t('keywordResearch.notLoadResearchHistory')),
+  ).toBeNull();
+});
