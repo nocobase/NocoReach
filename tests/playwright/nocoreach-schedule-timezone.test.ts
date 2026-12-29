@@ -79,6 +79,7 @@ test('selects a scheduling timezone, recalculates the next run, and retains it o
   expect(result.cron).toBe('0 9 * * *');
   expect(new Date(result.nextRunAt).getUTCHours()).toBe(1);
   await expect(dialog).toHaveCount(0);
+  await page.waitForURL(`${base}/schedules`);
   await page.reload();
   // The row names the timezone plainly; the IANA id is under Technical details.
   await expect(schedule.getByText('Daily at 09:00')).toBeVisible();
