@@ -156,10 +156,14 @@ async function download(
           Accept: transport?.accept || ACCEPT,
           'Accept-Encoding': 'identity',
         },
+        // Answer later, as a real lookup does. Answering at once connects before the request listens for socket
+        // errors, so a connect that fails immediately (EADDRNOTAVAIL while the network changes) would stop the server.
         lookup: (_host, opts, cb) =>
-          opts.all
-            ? cb(null, [{ address: addresses[0].address, family: 4 }])
-            : cb(null, addresses[0].address, 4),
+          setImmediate(() =>
+            opts.all
+              ? cb(null, [{ address: addresses[0].address, family: 4 }])
+              : cb(null, addresses[0].address, 4),
+          ),
       },
       (res) => {
         if ([301, 302, 303, 307, 308].includes(res.statusCode)) {
